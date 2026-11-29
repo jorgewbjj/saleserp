@@ -65,6 +65,15 @@ npm run typecheck
 4. Rode `npm start` com PM2 ou systemd, atrás do proxy com HTTPS.
 5. Gere `SESSION_SECRET` com `openssl rand -hex 32`.
 
+## Atualização automática no VPS
+
+O VPS verifica a branch `main` do GitHub a cada 5 minutos (`deploy/atualizar.sh`, via systemd timer).
+Quando há versão nova: backup do banco em `~/backups-erp` (guarda os 20 últimos), baixa o código,
+reconstrói e sobe. Se o build falhar, volta para a versão anterior. Histórico em `~/saleserp-deploy.log`.
+
+Instalação (uma vez): chave de leitura no GitHub (Deploy key), `git clone` em `~/saleserp` e
+`bash ~/saleserp/deploy/instalar-auto-update.sh`. Forçar agora: `~/saleserp/deploy/atualizar.sh --forcar`.
+
 ## Próximos passos
 
 - Ajustar os leitores com os PDFs reais do sistema atual.
