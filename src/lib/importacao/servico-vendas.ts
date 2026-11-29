@@ -2,6 +2,7 @@ import type { Prisma } from "@prisma/client";
 import { comEscopo, ESCOPO_SISTEMA } from "../db";
 import { normalizarNome } from "./texto";
 import type { RelatorioVendas } from "./vendas-produto";
+import { compararComGravado } from "./comparacao-vendas";
 
 const data = (iso: string) => new Date(`${iso}T00:00:00Z`);
 
@@ -17,12 +18,13 @@ export async function confirmarVendasProduto(importacaoId: string, conteudo: Pri
   if (!rel.base) throw new Error("Relatório sem data base.");
   const base = data(rel.base);
   const representante = rel.representante ?? "GERAL";
-  // Meses cobertos só em parte pelo período não substituem o que já está gravado
-  const parciais = new Set(rel.mesesParciais ?? []);
-  const usar = rel.meses.map((m) => !parciais.has(m.rotulo));
-  const mesesUsados = rel.meses.filter((_, i) => usar[i]);
-
   return comEscopo(ESCOPO_SISTEMA, async (tx) => {
+    // Decide mês a mês na hora de gravar (o banco pode ter mudado desde a prévia):
+    // entra mês novo ou de valor maior; mês igual, menor ou parcial fica como está.
+    const comp = await compararComGravado(tx, rel, importacaoId);
+    const usar = comp.meses.map((m) => m.acao === "novo" || m.acao === "substituir");
+    const mesesUsados = rel.meses.filter((_, i) => usar[i]);
+
     // Clientes
     const existentes = await tx.cliente.findMany({ select: { id: true, codigo: true, razaoSocial: true, vendedorId: true } });
     const porCodigo = new Map(existentes.filter((c) => c.codigo).map((c) => [c.codigo!, c]));
@@ -86,11 +88,10 @@ export async function confirmarVendasProduto(importacaoId: string, conteudo: Pri
         });
       }
     }
-    const removidas = await tx.vendaMensal.deleteMany({
-      where: { representante, OR: mesesUsados.map((m) => ({ ano: m.ano, mes: m.mes })) },
-    });
-    if (!mesesUsados.length) throw new Error("Nenhum mês completo no relatório para gravar.");
-    await tx.vendaMensal.createMany({ data: [...vendas.values()] });
+    const removidas = mesesUsados.length
+      ? await tx.vendaMensal.deleteMany({ where: { representante, OR: mesesUsados.map((m) => ({ ano: m.ano, mes: m.mes })) } })
+      : { count: 0 };
+    if (mesesUsados.length) await tx.vendaMensal.createMany({ data: [...vendas.values()] });
 
     // Preços e margem na data base
     await tx.precoCliente.deleteMany({ where: { data: base, clienteId: { in: [...cli.values()].map((c) => c.id) } } });
@@ -127,10 +128,16 @@ export async function confirmarVendasProduto(importacaoId: string, conteudo: Pri
     }
 
     const resumo = {
+      mesesGravados: mesesUsados.map((m) => m.rotulo),
+      mesesMantidos: comp.meses.filter((m) => m.acao === "manter").map((m) => m.rotulo),
+      mesesIguais: comp.meses.filter((m) => m.acao === "igual").map((m) => m.rotulo),
       clientes: rel.clientes.length, clientesNovos, produtos: nomes.size, produtosNovos,
       vendas: vendas.size, vendasSubstituidas: removidas.count, precos: precos.size,
     };
-    await tx.importacao.update({ where: { id: importacaoId }, data: { status: "CONFIRMADA" } });
+    await tx.importacao.update({
+      where: { id: importacaoId },
+      data: { status: "CONFIRMADA", conteudo: { ...(conteudo as object), comparacao: comp, resultado: resumo } as unknown as Prisma.InputJsonValue },
+    });
     await tx.auditoria.create({
       data: { usuarioId, acao: "importacao.confirmar", entidade: "importacao", entidadeId: importacaoId, dados: resumo },
     });

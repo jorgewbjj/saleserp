@@ -2,6 +2,7 @@ import type { Prisma, TipoImportacao } from "@prisma/client";
 import { comEscopo, prisma, ESCOPO_SISTEMA } from "../db";
 import { extrairLinhasPdf, extrairTextoPdf } from "./pdf";
 import { confirmarVendasProduto } from "./servico-vendas";
+import { compararComGravado } from "./comparacao-vendas";
 import { lerRelatorioVendas } from "./vendas-produto";
 import { lerClientes, lerFaturamento, lerProgramacao, type Resultado } from "./parsers";
 import { normalizarNome } from "./texto";
@@ -24,11 +25,14 @@ export async function gerarPrevia(params: {
     const { paginas } = await extrairLinhasPdf(params.buffer);
     const rel = lerRelatorioVendas(paginas);
     if (!rel.clientes.length) throw new Error("Não encontrei clientes. Confira se é o Relatório de vendas por produto.");
+    const comparacao = await comEscopo(ESCOPO_SISTEMA, (tx) => compararComGravado(tx, rel));
+    // Igual ao que já está gravado: descarta sozinho (fica registrado no histórico)
     return prisma.importacao.create({
       data: {
         tipo: params.tipo, arquivoNome: params.arquivoNome, usuarioId: params.usuarioId,
+        status: comparacao.duplicado ? "DESCARTADA" : "PREVIA",
         linhas: rel.clientes.reduce((s, c) => s + c.produtos.length, 0),
-        conteudo: { paginas: paginas.length, ...rel } as unknown as Prisma.InputJsonValue,
+        conteudo: { paginas: paginas.length, ...rel, comparacao } as unknown as Prisma.InputJsonValue,
       },
     });
   }

@@ -1,5 +1,14 @@
 import { brl } from "@/lib/indicadores";
 import type { RelatorioVendas } from "@/lib/importacao/vendas-produto";
+import type { AcaoMes, Comparacao } from "@/lib/importacao/comparacao-vendas";
+
+const ACAO: Record<AcaoMes, [string, string]> = {
+  novo: ["Entra (mês ainda não gravado)", "text-emerald-700"],
+  igual: ["Igual ao gravado: nada muda", "text-slate-500"],
+  substituir: ["Diferente e maior: substitui o gravado", "text-emerald-700"],
+  manter: ["Diferente e menor: mantém o gravado", "text-amber-700"],
+  parcial: ["Período parcial: não grava", "text-amber-700"],
+};
 import { confirmarImportacao, descartarImportacao } from "../actions";
 
 const num = (v: number | null | undefined, d = 0) =>
@@ -7,14 +16,15 @@ const num = (v: number | null | undefined, d = 0) =>
 const dataBR = (iso: string | null) => (iso ? iso.slice(0, 10).split("-").reverse().join("/") : "—");
 
 export function PreviaVendas({ id, arquivo, status, rel }: {
-  id: string; arquivo: string; status: string; rel: RelatorioVendas & { paginas: number };
+  id: string; arquivo: string; status: string; rel: RelatorioVendas & { paginas: number; comparacao?: Comparacao; resultado?: { mesesGravados: string[] } };
 }) {
+  const comp = rel.comparacao;
   const produtos = rel.clientes.reduce((s, c) => s + c.produtos.length, 0);
   const somaClientes = rel.meses.map((_, i) => rel.clientes.reduce((s, c) => s + (c.totalValores[i] ?? 0), 0));
   const confere = rel.avisos.length === 0;
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-semibold">Prévia: {arquivo}</h1>
+      <h1 className="break-all text-xl font-semibold sm:text-2xl">Prévia: {arquivo}</h1>
       <p className="text-sm text-slate-600">
         {rel.titulo} de {dataBR(rel.periodoInicio)} a {dataBR(rel.periodoFim)} · base {dataBR(rel.base)} ·
         representante {rel.representante ?? "—"} · dólar {num(rel.dolar, 4)} · {rel.paginas} páginas ·
@@ -23,18 +33,52 @@ export function PreviaVendas({ id, arquivo, status, rel }: {
       <p className={`text-sm font-medium ${confere ? "text-emerald-700" : "text-amber-700"}`}>
         {confere ? "As somas de produtos, clientes e total geral conferem com o relatório." : `${rel.avisos.length} aviso(s) na conferência das somas.`}
       </p>
+      {comp && comp.mesmaData.length > 0 && (
+        <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+          <b>Essa data já tem relatório.</b> A data base {dataBR(rel.base)} já foi importada
+          {comp.mesmaData.length > 1 ? ` ${comp.mesmaData.length} vezes; a última` : ""} em{" "}
+          {new Date(comp.mesmaData[0].quando).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" })} por {comp.mesmaData[0].por} ({comp.mesmaData[0].arquivo}).
+          {status === "PREVIA" && " Comparei os dados abaixo: se gravar, só entram os meses novos ou de valor maior."}
+        </div>
+      )}
+      {comp?.duplicado && (
+        <div className="rounded-xl border border-slate-300 bg-slate-100 p-3 text-sm">
+          <b>Os dados são iguais aos que já estão gravados.</b> Este relatório foi descartado automaticamente; nada mudou.
+        </div>
+      )}
+      {comp && (
+        <div className="card overflow-x-auto">
+          <h2 className="mb-2 font-medium">Comparação com o que já está gravado</h2>
+          <table className="tabela tabela-cards text-sm">
+            <thead><tr><th>Mês</th><th className="text-right">Gravado</th><th className="text-right">Este relatório</th><th className="text-right">Linhas diferentes</th><th>O que acontece</th></tr></thead>
+            <tbody>
+              {comp.meses.map((m) => (
+                <tr key={m.rotulo}>
+                  <td className="principal">{m.rotulo}</td>
+                  <td data-label="Gravado" className="text-right tabular-nums">{m.gravado ? brl(m.gravado) : "—"}</td>
+                  <td data-label="Novo" className="text-right tabular-nums">{brl(m.novo)}</td>
+                  <td data-label="Linhas dif." className="text-right tabular-nums">{m.acao === "novo" ? "—" : m.linhasDiferentes}</td>
+                  <td className={`cheia ${ACAO[m.acao][1]}`}>{ACAO[m.acao][0]}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="mt-2 text-xs text-slate-500">Regra: quando o mesmo mês vem diferente, vale o relatório de maior valor no mês, por ser o mais atualizado.</p>
+        </div>
+      )}
       {status === "PREVIA" ? (
-        <div className="flex gap-2">
-          <form action={confirmarImportacao}><input type="hidden" name="id" value={id} /><button className="btn">Confirmar e gravar</button></form>
+        <div className="flex flex-wrap gap-2">
+          <form action={confirmarImportacao}><input type="hidden" name="id" value={id} />
+            <button className="btn">{comp?.mesmaData.length ? "Gravar mesmo assim" : "Confirmar e gravar"}</button></form>
           <form action={descartarImportacao}><input type="hidden" name="id" value={id} /><button className="btn-sec">Descartar</button></form>
         </div>
       ) : (
-        <p className="text-sm font-medium">Status: {status === "CONFIRMADA" ? "gravada" : "descartada"}.</p>
+        <p className="text-sm font-medium">
+          Status: {status === "CONFIRMADA" ? "gravada" : "descartada"}.
+          {status === "CONFIRMADA" && rel.resultado && <> Meses gravados: {rel.resultado.mesesGravados.length ? rel.resultado.mesesGravados.join(", ") : "nenhum (tudo igual ou menor)"}.</>}
+        </p>
       )}
-      <p className="text-xs text-slate-500">
-        Ao gravar, as vendas de {rel.meses.filter((m) => !(rel.mesesParciais ?? []).includes(m.rotulo)).map((m) => m.rotulo).join(", ")} são substituídas por estas.
-        Clientes e produtos novos são cadastrados automaticamente.
-      </p>
+      <p className="text-xs text-slate-500">Clientes e produtos novos são cadastrados automaticamente.</p>
       {(rel.mesesParciais ?? []).length > 0 && (
         <p className="text-sm text-amber-700">
           O período cobre só parte de {rel.mesesParciais.join(" e ")}. Esses meses não serão gravados, para não apagar valores completos.
