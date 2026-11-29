@@ -1,6 +1,6 @@
 # Imagem do Hanier ERP (Next.js + Prisma)
-FROM node:20-bookworm-slim AS base
-RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates && rm -rf /var/lib/apt/lists/*
+# Imagem completa do Debian: já traz OpenSSL, que o Prisma precisa
+FROM node:20-bookworm AS base
 WORKDIR /app
 
 FROM base AS build
