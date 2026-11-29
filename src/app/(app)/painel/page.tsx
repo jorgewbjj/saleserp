@@ -5,7 +5,7 @@ import { brl, pctFmt } from "@/lib/indicadores";
 import { dadosPainel } from "@/lib/painel";
 import { hojeBR } from "@/lib/datas";
 
-export default async function Painel({ searchParams }: { searchParams: Promise<{ mes?: string }> }) {
+export default async function Painel({ searchParams }: { searchParams: Promise<{ mes?: string; msg?: string }> }) {
   const { escopo, usuario } = await exigir("painel.ver");
   const hoje = hojeBR();
   const sp = await searchParams;
@@ -82,7 +82,7 @@ export default async function Painel({ searchParams }: { searchParams: Promise<{
           </table>
         </section>
       </div>
-      {pode(usuario, "equipe.gerenciar") && <GestaoEquipe titulo={false} />}
+      {pode(usuario, "equipe.gerenciar") && <GestaoEquipe titulo={false} origem="/painel" msg={sp.msg?.slice(0, 300)} />}
     </div>
   );
 }

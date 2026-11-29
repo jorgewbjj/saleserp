@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import type { TipoPessoa } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { exigir } from "@/lib/sessao";
@@ -44,30 +45,46 @@ export async function salvarPessoa(form: FormData) {
 }
 
 /**
- * Exclui a pessoa. Se ela já tem histórico (notas, clientes, metas, programado ou login),
- * apenas desativa: some da agenda, mas os números antigos continuam corretos.
+ * Exclui a pessoa da equipe e mostra o que aconteceu.
+ * - Sem vendas, clientes, metas ou programado: apaga de vez (a agenda dela vai junto).
+ * - Com esse histórico: só desativa, para os números antigos continuarem certos.
+ * - Se ela tinha login: o login é desligado (exceto administradores e você mesmo, que só perdem o vínculo).
  */
 export async function excluirPessoa(form: FormData) {
   const { usuario } = await exigir("equipe.gerenciar");
   const id = String(form.get("id"));
+  const origem = String(form.get("origem") ?? "") === "/painel" ? "/painel" : "/equipe";
   const p = await prisma.vendedor.findUnique({
     where: { id },
-    include: { usuario: { select: { id: true } }, _count: { select: { clientes: true, notas: true, metas: true, programacoes: true } } },
+    include: { usuario: { select: { id: true, papel: true } }, _count: { select: { clientes: true, notas: true, metas: true, programacoes: true } } },
   });
-  if (!p) return;
-  const temHistorico = !!p.usuario || Object.values(p._count).some((n) => n > 0);
-  if (temHistorico) {
-    await prisma.vendedor.update({ where: { id }, data: { ativo: false } });
-  } else {
-    await prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT set_config('app.escopo_tudo', '1', true)`;
-      await tx.vendedor.delete({ where: { id } }); // agenda apaga junto (cascade)
+  if (!p) redirect(`${origem}?msg=${encodeURIComponent("Essa pessoa já não existe.")}#equipe`);
+
+  const temHistorico = Object.values(p._count).some((n) => n > 0);
+  const login = p.usuario;
+  const preservaLogin = !!login && (login.id === usuario.id || login.papel === "ADMIN");
+
+  await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT set_config('app.escopo_tudo', '1', true)`;
+    if (login) {
+      await tx.usuario.update({
+        where: { id: login.id },
+        data: preservaLogin ? { vendedorId: null } : { vendedorId: null, ativo: false },
+      });
+    }
+    if (temHistorico) await tx.vendedor.update({ where: { id }, data: { ativo: false } });
+    else await tx.vendedor.delete({ where: { id } });
+    await tx.auditoria.create({
+      data: { usuarioId: usuario.id, acao: temHistorico ? "equipe.desativar" : "equipe.excluir", entidade: "vendedor", entidadeId: id, dados: { nome: p.nome, login: login?.id ?? null } },
     });
-  }
-  await prisma.auditoria.create({
-    data: { usuarioId: usuario.id, acao: temHistorico ? "equipe.desativar" : "equipe.excluir", entidade: "vendedor", entidadeId: id, dados: { nome: p.nome } },
   });
+
+  let msg = temHistorico
+    ? `${p.nome} foi desativado(a): tem vendas ou clientes no histórico, então sai da agenda mas os números antigos ficam.`
+    : `${p.nome} foi excluído(a) da equipe.`;
+  if (login) msg += preservaLogin ? " O login continua ativo (administrador)." : " O login dessa pessoa também foi desligado.";
   revalidatePath("/equipe");
   revalidatePath("/painel");
   revalidatePath("/");
+  redirect(`${origem}?msg=${encodeURIComponent(msg)}#equipe`);
 }
