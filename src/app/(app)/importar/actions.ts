@@ -7,7 +7,7 @@ import { exigir } from "@/lib/sessao";
 import { confirmar, gerarPrevia } from "@/lib/importacao/servico";
 import { prisma } from "@/lib/db";
 
-const TIPOS: TipoImportacao[] = ["FATURAMENTO", "PROGRAMACAO", "CLIENTES"];
+const TIPOS: TipoImportacao[] = ["VENDAS_PRODUTO", "FATURAMENTO", "PROGRAMACAO", "CLIENTES"];
 
 export async function enviarPdf(_: unknown, form: FormData) {
   const { usuario } = await exigir("importacao.executar");
@@ -36,6 +36,7 @@ export async function confirmarImportacao(form: FormData) {
   const id = String(form.get("id"));
   await confirmar(id, usuario.id);
   revalidatePath("/");
+  revalidatePath("/vendas");
   redirect(`/importar/${id}`);
 }
 

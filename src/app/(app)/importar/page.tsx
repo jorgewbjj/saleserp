@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { exigir } from "@/lib/sessao";
 import { FormularioImportacao } from "./formulario";
 
+const TIPO = { VENDAS_PRODUTO: "Vendas por produto", FATURAMENTO: "Faturamento", PROGRAMACAO: "Programado", CLIENTES: "Clientes" };
 const STATUS = { PREVIA: "Aguardando conferência", CONFIRMADA: "Gravada", DESCARTADA: "Descartada" };
 
 export default async function Importar() {
@@ -24,7 +25,7 @@ export default async function Importar() {
             {recentes.map((i) => (
               <tr key={i.id}>
                 <td>{i.criadoEm.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}</td>
-                <td>{i.tipo}</td>
+                <td>{TIPO[i.tipo]}</td>
                 <td><Link className="underline" href={`/importar/${i.id}`}>{i.arquivoNome}</Link></td>
                 <td>{i.linhas}</td>
                 <td>{STATUS[i.status]}</td>

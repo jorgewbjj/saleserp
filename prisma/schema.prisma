@@ -34,6 +34,7 @@ enum TipoImportacao {
   FATURAMENTO
   PROGRAMACAO
   CLIENTES
+  VENDAS_PRODUTO
 }
 
 enum StatusImportacao {
@@ -43,24 +44,24 @@ enum StatusImportacao {
 }
 
 model Usuario {
-  id                  String    @id @default(cuid())
+  id                  String       @id @default(cuid())
   nome                String
-  email               String    @unique
-  senhaHash           String    @map("senha_hash")
+  email               String       @unique
+  senhaHash           String       @map("senha_hash")
   papel               Papel
-  ativo               Boolean   @default(true)
+  ativo               Boolean      @default(true)
   /// Vendedor ligado a este usuário (papel VENDEDOR)
-  vendedorId          String?   @unique @map("vendedor_id")
-  vendedor            Vendedor? @relation(fields: [vendedorId], references: [id])
+  vendedorId          String?      @unique @map("vendedor_id")
+  vendedor            Vendedor?    @relation(fields: [vendedorId], references: [id])
   /// Permissões concedidas além do papel (ex.: "margem.ver")
-  permissoesExtra     String[]  @default([]) @map("permissoes_extra")
+  permissoesExtra     String[]     @default([]) @map("permissoes_extra")
   /// Permissões do papel retiradas deste usuário
-  permissoesRemovidas String[]  @default([]) @map("permissoes_removidas")
-  equipesGerenciadas  Equipe[]  @relation("GerenteEquipe")
+  permissoesRemovidas String[]     @default([]) @map("permissoes_removidas")
+  equipesGerenciadas  Equipe[]     @relation("GerenteEquipe")
   importacoes         Importacao[]
   auditorias          Auditoria[]
-  criadoEm            DateTime  @default(now()) @map("criado_em")
-  atualizadoEm        DateTime  @updatedAt @map("atualizado_em")
+  criadoEm            DateTime     @default(now()) @map("criado_em")
+  atualizadoEm        DateTime     @updatedAt @map("atualizado_em")
 
   @@map("usuario")
 }
@@ -76,70 +77,81 @@ model Equipe {
 }
 
 model Vendedor {
-  id            String        @id @default(cuid())
-  nome          String
+  id           String         @id @default(cuid())
+  nome         String
   /// Código ou apelido usado no sistema de origem (ex.: "GB")
-  codigo        String        @unique
+  codigo       String         @unique
   /// Vendedor tem carteira; técnico só aparece na agenda
-  tipo          TipoPessoa    @default(VENDEDOR)
+  tipo         TipoPessoa     @default(VENDEDOR)
   /// Ordem da coluna na agenda semanal
-  ordem         Int           @default(0)
-  ativo         Boolean       @default(true)
-  equipeId      String?       @map("equipe_id")
-  equipe        Equipe?       @relation(fields: [equipeId], references: [id])
-  usuario       Usuario?
-  clientes      Cliente[]
-  notas         NotaFiscal[]
-  programacoes  Programacao[]
-  metas         Meta[]
-  agenda        AgendaVisita[]
+  ordem        Int            @default(0)
+  ativo        Boolean        @default(true)
+  equipeId     String?        @map("equipe_id")
+  equipe       Equipe?        @relation(fields: [equipeId], references: [id])
+  usuario      Usuario?
+  clientes     Cliente[]
+  notas        NotaFiscal[]
+  programacoes Programacao[]
+  metas        Meta[]
+  agenda       AgendaVisita[]
+  vendasMes    VendaMensal[]
+  precos       PrecoCliente[]
 
   @@map("vendedor")
 }
 
 model Cliente {
-  id           String        @id @default(cuid())
-  codigo       String?       @unique
-  razaoSocial  String        @map("razao_social")
-  nomeFantasia String?       @map("nome_fantasia")
-  cnpj         String?       @unique
-  cidade       String?
-  uf           String?       @db.Char(2)
+  id              String         @id @default(cuid())
+  codigo          String?        @unique
+  razaoSocial     String         @map("razao_social")
+  nomeFantasia    String?        @map("nome_fantasia")
+  cnpj            String?        @unique
+  cidade          String?
+  uf              String?        @db.Char(2)
   /// Dono atual da carteira
-  vendedorId   String?       @map("vendedor_id")
-  vendedor     Vendedor?     @relation(fields: [vendedorId], references: [id])
-  contatos     Contato[]
-  notas        NotaFiscal[]
-  programacoes Programacao[]
-  agenda       AgendaVisita[]
-  criadoEm     DateTime      @default(now()) @map("criado_em")
+  vendedorId      String?        @map("vendedor_id")
+  vendedor        Vendedor?      @relation(fields: [vendedorId], references: [id])
+  /// Prazo de pagamento como vem no relatório (ex.: "45 55 65 75" ou "ANTECIPADO")
+  prazo           String?
+  prazoMedio      Int?           @map("prazo_medio")
+  /// Número fixo por cliente na última coluna do relatório de vendas (significado a confirmar)
+  indiceRelatorio Decimal?       @map("indice_relatorio") @db.Decimal(10, 4)
+  contatos        Contato[]
+  vendas          VendaMensal[]
+  precos          PrecoCliente[]
+  notas           NotaFiscal[]
+  programacoes    Programacao[]
+  agenda          AgendaVisita[]
+  criadoEm        DateTime       @default(now()) @map("criado_em")
 
   @@index([vendedorId])
   @@map("cliente")
 }
 
 model Contato {
-  id         String    @id @default(cuid())
-  clienteId  String    @map("cliente_id")
-  cliente    Cliente   @relation(fields: [clienteId], references: [id], onDelete: Cascade)
-  nome       String
-  cargo      String?
-  email      String?
-  telefone   String?
+  id          String    @id @default(cuid())
+  clienteId   String    @map("cliente_id")
+  cliente     Cliente   @relation(fields: [clienteId], references: [id], onDelete: Cascade)
+  nome        String
+  cargo       String?
+  email       String?
+  telefone    String?
   aniversario DateTime? @db.Date
 
   @@map("contato")
 }
 
 model Produto {
-  id        String   @id @default(cuid())
-  codigo    String   @unique
+  id        String         @id @default(cuid())
+  codigo    String         @unique
   descricao String
   grupo     String?
   unidade   String?
-  preco     Decimal? @db.Decimal(14, 4)
-  custo     Decimal? @db.Decimal(14, 4)
-  ativo     Boolean  @default(true)
+  preco     Decimal?       @db.Decimal(14, 4)
+  custo     Decimal?       @db.Decimal(14, 4)
+  ativo     Boolean        @default(true)
+  vendas    VendaMensal[]
+  precos    PrecoCliente[]
 
   @@map("produto")
 }
@@ -149,8 +161,8 @@ model NotaFiscal {
   id           String      @id @default(cuid())
   numero       String
   serie        String      @default("1")
-  dataEmissao  DateTime    @db.Date @map("data_emissao")
-  valorTotal   Decimal     @db.Decimal(14, 2) @map("valor_total")
+  dataEmissao  DateTime    @map("data_emissao") @db.Date
+  valorTotal   Decimal     @map("valor_total") @db.Decimal(14, 2)
   clienteId    String      @map("cliente_id")
   cliente      Cliente     @relation(fields: [clienteId], references: [id])
   /// Vendedor no momento da venda (não muda se a carteira trocar de dono)
@@ -168,7 +180,7 @@ model NotaFiscal {
 /// Programado = previsto para faturar. Nunca conta como atingido.
 model Programacao {
   id           String            @id @default(cuid())
-  dataPrevista DateTime          @db.Date @map("data_prevista")
+  dataPrevista DateTime          @map("data_prevista") @db.Date
   valor        Decimal           @db.Decimal(14, 2)
   status       StatusProgramacao @default(PREVISTO)
   clienteId    String            @map("cliente_id")
@@ -216,6 +228,8 @@ model Importacao {
   usuario      Usuario          @relation(fields: [usuarioId], references: [id])
   notas        NotaFiscal[]
   programacoes Programacao[]
+  vendas       VendaMensal[]
+  precos       PrecoCliente[]
   criadoEm     DateTime         @default(now()) @map("criado_em")
 
   @@map("importacao")
@@ -238,18 +252,18 @@ model Auditoria {
 /// Agenda semanal: onde cada vendedor/técnico estará em cada dia (substitui a grade da foto diária).
 /// pessoaId aponta para a tabela vendedor (vendedores e técnicos).
 model AgendaVisita {
-  id          String    @id @default(cuid())
-  data        DateTime  @db.Date
-  pessoaId    String    @map("pessoa_id")
-  pessoa      Vendedor  @relation(fields: [pessoaId], references: [id], onDelete: Cascade)
+  id          String   @id @default(cuid())
+  data        DateTime @db.Date
+  pessoaId    String   @map("pessoa_id")
+  pessoa      Vendedor @relation(fields: [pessoaId], references: [id], onDelete: Cascade)
   /// Cliente cadastrado (opcional) ou texto livre (ex.: "Escritório", "Folga")
-  clienteId   String?   @map("cliente_id")
-  cliente     Cliente?  @relation(fields: [clienteId], references: [id], onDelete: SetNull)
+  clienteId   String?  @map("cliente_id")
+  cliente     Cliente? @relation(fields: [clienteId], references: [id], onDelete: SetNull)
   descricao   String
   /// Assunto da visita (ex.: "apresentar coleção", "cobrança")
   assunto     String?
-  criadoPorId String?   @map("criado_por_id")
-  criadoEm    DateTime  @default(now()) @map("criado_em")
+  criadoPorId String?  @map("criado_por_id")
+  criadoEm    DateTime @default(now()) @map("criado_em")
 
   @@index([data])
   @@index([pessoaId, data])
@@ -287,4 +301,75 @@ model HistoricoMensal {
 
   @@id([ano, mes])
   @@map("historico_mensal")
+}
+
+/// Venda por cliente x produto x mês, vinda do "Relatório de vendas por produto".
+/// Cada importação substitui os meses que o relatório cobre (para o mesmo representante).
+model VendaMensal {
+  id            String      @id @default(cuid())
+  ano           Int
+  mes           Int
+  clienteId     String      @map("cliente_id")
+  cliente       Cliente     @relation(fields: [clienteId], references: [id])
+  produtoId     String      @map("produto_id")
+  produto       Produto     @relation(fields: [produtoId], references: [id])
+  /// Dono da carteira no momento da importação
+  vendedorId    String?     @map("vendedor_id")
+  vendedor      Vendedor?   @relation(fields: [vendedorId], references: [id])
+  /// Representante do relatório (ex.: "NUCLEO SUL")
+  representante String
+  valor         Decimal     @db.Decimal(14, 2)
+  quantidade    Decimal     @db.Decimal(14, 3)
+  importacaoId  String?     @map("importacao_id")
+  importacao    Importacao? @relation(fields: [importacaoId], references: [id], onDelete: SetNull)
+
+  @@unique([ano, mes, clienteId, produtoId, representante])
+  @@index([ano, mes])
+  @@index([vendedorId])
+  @@index([produtoId])
+  @@map("venda_mensal")
+}
+
+/// Preço e margem de cada produto por cliente na data base do relatório (histórico diário).
+model PrecoCliente {
+  id               String      @id @default(cuid())
+  data             DateTime    @db.Date
+  clienteId        String      @map("cliente_id")
+  cliente          Cliente     @relation(fields: [clienteId], references: [id])
+  produtoId        String      @map("produto_id")
+  produto          Produto     @relation(fields: [produtoId], references: [id])
+  vendedorId       String?     @map("vendedor_id")
+  vendedor         Vendedor?   @relation(fields: [vendedorId], references: [id])
+  precoAtual       Decimal?    @map("preco_atual") @db.Decimal(14, 4)
+  precoAtualExtra  Decimal?    @map("preco_atual_extra") @db.Decimal(14, 4)
+  /// MLR (margem %)
+  mlr              Decimal?    @db.Decimal(8, 2)
+  precoMinimo      Decimal?    @map("preco_minimo") @db.Decimal(14, 4)
+  precoMinimoExtra Decimal?    @map("preco_minimo_extra") @db.Decimal(14, 4)
+  precoIdeal       Decimal?    @map("preco_ideal") @db.Decimal(14, 4)
+  precoIdealExtra  Decimal?    @map("preco_ideal_extra") @db.Decimal(14, 4)
+  frete            Decimal?    @db.Decimal(8, 2)
+  /// Data impressa abaixo do preço (significado a confirmar)
+  dataRef          DateTime?   @map("data_ref") @db.Date
+  inativo          Boolean     @default(false)
+  importacaoId     String?     @map("importacao_id")
+  importacao       Importacao? @relation(fields: [importacaoId], references: [id], onDelete: SetNull)
+
+  @@unique([data, clienteId, produtoId])
+  @@index([clienteId, produtoId])
+  @@index([vendedorId])
+  @@map("preco_cliente")
+}
+
+/// Totais da empresa por mês em cada data base do relatório. A diferença entre dois dias = vendido no dia.
+model TotalRelatorio {
+  data          DateTime @db.Date
+  representante String
+  ano           Int
+  mes           Int
+  valor         Decimal  @db.Decimal(14, 2)
+  quantidade    Decimal  @db.Decimal(14, 3)
+
+  @@id([data, representante, ano, mes])
+  @@map("total_relatorio")
 }

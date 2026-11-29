@@ -3,6 +3,8 @@ import { prisma } from "@/lib/db";
 import { exigir } from "@/lib/sessao";
 import { brl } from "@/lib/indicadores";
 import { confirmarImportacao, descartarImportacao } from "../actions";
+import { PreviaVendas } from "./previa-vendas";
+import type { RelatorioVendas } from "@/lib/importacao/vendas-produto";
 
 type Linha = Record<string, string | number | null>;
 
@@ -16,6 +18,10 @@ export default async function Previa({ params }: { params: Promise<{ id: string 
   await exigir("importacao.executar");
   const imp = await prisma.importacao.findUnique({ where: { id: (await params).id } });
   if (!imp) notFound();
+  if (imp.tipo === "VENDAS_PRODUTO") {
+    return <PreviaVendas id={imp.id} arquivo={imp.arquivoNome} status={imp.status}
+      rel={imp.conteudo as unknown as RelatorioVendas & { paginas: number }} />;
+  }
   const { linhas, ignoradas, paginas } = imp.conteudo as unknown as { linhas: Linha[]; ignoradas: string[]; paginas: number };
   const cols = COLUNAS[imp.tipo];
   const soma = linhas.reduce((s, l) => s + (typeof l.valor === "number" ? l.valor : 0), 0);

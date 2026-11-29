@@ -16,6 +16,7 @@ export type Escopo = { tudo: true } | { tudo: false; vendedorIds: string[] };
 export async function comEscopo<T>(
   escopo: Escopo,
   fn: (tx: Prisma.TransactionClient) => Promise<T>,
+  timeout = 30_000,
 ): Promise<T> {
   return prisma.$transaction(async (tx) => {
     if (escopo.tudo) {
@@ -25,7 +26,7 @@ export async function comEscopo<T>(
       await tx.$queryRaw`SELECT set_config('app.vendedor_ids', ${ids}, true)`;
     }
     return fn(tx);
-  }, { timeout: 30_000 });
+  }, { timeout, maxWait: 10_000 });
 }
 
 /** Escopo total, para tarefas de sistema (seed, importação confirmada por quem tem permissão). */

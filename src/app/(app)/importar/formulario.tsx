@@ -10,6 +10,7 @@ export function FormularioImportacao() {
       <label className="text-sm">
         Relatório
         <select name="tipo" className="input mt-1">
+          <option value="VENDAS_PRODUTO">Relatório diário de vendas por produto</option>
           <option value="FATURAMENTO">Faturamento (notas emitidas)</option>
           <option value="PROGRAMACAO">Programado</option>
           <option value="CLIENTES">Clientes</option>

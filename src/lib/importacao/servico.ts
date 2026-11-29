@@ -1,6 +1,8 @@
 import type { Prisma, TipoImportacao } from "@prisma/client";
 import { comEscopo, prisma, ESCOPO_SISTEMA } from "../db";
-import { extrairTextoPdf } from "./pdf";
+import { extrairLinhasPdf, extrairTextoPdf } from "./pdf";
+import { confirmarVendasProduto } from "./servico-vendas";
+import { lerRelatorioVendas } from "./vendas-produto";
 import { lerClientes, lerFaturamento, lerProgramacao, type Resultado } from "./parsers";
 import { normalizarNome } from "./texto";
 
@@ -18,6 +20,18 @@ export async function gerarPrevia(params: {
   usuarioId: string;
   anoPadrao: number;
 }) {
+  if (params.tipo === "VENDAS_PRODUTO") {
+    const { paginas } = await extrairLinhasPdf(params.buffer);
+    const rel = lerRelatorioVendas(paginas);
+    if (!rel.clientes.length) throw new Error("Não encontrei clientes. Confira se é o Relatório de vendas por produto.");
+    return prisma.importacao.create({
+      data: {
+        tipo: params.tipo, arquivoNome: params.arquivoNome, usuarioId: params.usuarioId,
+        linhas: rel.clientes.reduce((s, c) => s + c.produtos.length, 0),
+        conteudo: { paginas: paginas.length, ...rel } as unknown as Prisma.InputJsonValue,
+      },
+    });
+  }
   const { texto, paginas } = await extrairTextoPdf(params.buffer);
   const codigosVendedor = (await prisma.vendedor.findMany({ select: { codigo: true } })).map((v) => v.codigo);
   const op = { anoPadrao: params.anoPadrao, codigosVendedor };
@@ -63,6 +77,7 @@ async function obterCliente(
 export async function confirmar(importacaoId: string, usuarioId: string) {
   const imp = await prisma.importacao.findUniqueOrThrow({ where: { id: importacaoId } });
   if (imp.status !== "PREVIA") throw new Error("Esta importação já foi processada.");
+  if (imp.tipo === "VENDAS_PRODUTO") return confirmarVendasProduto(imp.id, imp.conteudo, usuarioId);
   const conteudo = imp.conteudo as unknown as Resultado<Record<string, unknown>>;
 
   return comEscopo(ESCOPO_SISTEMA, async (tx) => {

@@ -6,6 +6,7 @@ import { sair } from "../login/actions";
 const MENU: { href: string; rotulo: string; permissao: Permissao }[] = [
   { href: "/", rotulo: "Programação", permissao: "agenda.ver" },
   { href: "/painel", rotulo: "Painel", permissao: "painel.ver" },
+  { href: "/vendas", rotulo: "Vendas", permissao: "faturamento.ver" },
   { href: "/clientes", rotulo: "Clientes", permissao: "cliente.ver" },
   { href: "/importar", rotulo: "Importar PDF", permissao: "importacao.executar" },
   { href: "/equipe", rotulo: "Equipe", permissao: "equipe.gerenciar" },
