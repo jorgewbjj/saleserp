@@ -54,21 +54,21 @@ export default async function Programacao({ searchParams }: { searchParams: Prom
   const somaProg = d.programado.reduce((s, p) => s + p.valor, 0);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4 sm:space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold">Programação</h1>
+          <h1 className="text-xl font-semibold sm:text-2xl">Programação</h1>
           <p className="text-sm text-slate-500">Semana de {ddmm(segunda)} a {ddmm(somarDias(segunda, 4))}</p>
         </div>
         <div className="flex gap-2">
-          <Link className="btn-sec" href={`/?semana=${iso(somarDias(segunda, -7))}`}>← Anterior</Link>
-          <Link className="btn-sec" href="/">Esta semana</Link>
-          <Link className="btn-sec" href={`/?semana=${iso(somarDias(segunda, 7))}`}>Próxima →</Link>
+          <Link className="btn-sec px-3" href={`/?semana=${iso(somarDias(segunda, -7))}`} aria-label="Semana anterior">←<span className="hidden sm:inline">&nbsp;Anterior</span></Link>
+          <Link className="btn-sec" href="/">Hoje</Link>
+          <Link className="btn-sec px-3" href={`/?semana=${iso(somarDias(segunda, 7))}`} aria-label="Próxima semana"><span className="hidden sm:inline">Próxima&nbsp;</span>→</Link>
         </div>
       </div>
 
       {/* Bloco do mês, como no topo da foto */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6">
+      <div className="grid grid-cols-2 gap-2 sm:gap-3 md:grid-cols-3 xl:grid-cols-6">
         {painel && (
           <>
             <Kpi rotulo="Meta do mês" valor={brl(painel.meta)} sub={`${painel.diasUteisDecorridos} de ${painel.diasUteisTotal} dias úteis`} />
@@ -78,24 +78,24 @@ export default async function Programacao({ searchParams }: { searchParams: Prom
             <Kpi rotulo="Forecast" valor={painel.forecast === null ? "—" : brl(painel.forecast)} sub={`${pctFmt(painel.forecastPct)} da meta`} />
           </>
         )}
-        <div className="card">
-          <div className="text-xs uppercase text-slate-500">Dólar</div>
-          <div className="mt-1 text-lg font-semibold tabular-nums">
+        <div className={`card ${painel ? "" : "col-span-2 md:col-span-1"}`}>
+          <div className="text-[11px] uppercase tracking-wide text-slate-500">Dólar</div>
+          <div className="mt-1 text-[15px] font-semibold tabular-nums sm:text-lg">
             {d.dolar ? d.dolar.valor.toLocaleString("pt-BR", { minimumFractionDigits: 4 }) : "—"}
           </div>
           <div className="text-xs text-slate-500">{d.dolar ? `em ${ddmm(d.dolar.data)}` : "não informado"}</div>
           {editaTodos && (
             <form action={salvarDolar} className="mt-2 flex gap-1">
               <input type="hidden" name="data" value={iso(hoje)} />
-              <input name="dolar" inputMode="decimal" placeholder="5,4321" className="input py-1" aria-label="Dólar de hoje" />
-              <button className="btn-sec py-1">OK</button>
+              <input name="dolar" inputMode="decimal" placeholder="5,4321" className="input min-h-9 py-1" aria-label="Dólar de hoje" />
+              <button className="btn-sec min-h-9 px-2 py-1">OK</button>
             </form>
           )}
         </div>
       </div>
 
       {painel && serieAtual && serieAnterior && meses && (
-        <div className="grid gap-5 lg:grid-cols-[1fr_2fr]">
+        <div className="grid gap-4 sm:gap-5 lg:grid-cols-[1fr_2fr]">
           <section className="card space-y-5">
             <div>
               <h2 className="mb-3 font-medium">Atingimento da meta</h2>
@@ -149,21 +149,21 @@ export default async function Programacao({ searchParams }: { searchParams: Prom
         clientes={d.clientes}
       />
 
-      <div className="grid gap-5 lg:grid-cols-[2fr_1fr]">
+      <div className="grid gap-4 sm:gap-5 lg:grid-cols-[2fr_1fr]">
         <section className="card">
           <div className="mb-2 flex items-baseline justify-between">
             <h2 className="font-medium">Programado a faturar</h2>
             <span className="text-sm tabular-nums text-slate-600">{brl(somaProg)}</span>
           </div>
-          <table className="tabela">
+          <table className="tabela tabela-cards">
             <thead><tr><th>Cliente</th><th>Data</th><th>Vendedor</th><th className="text-right">Valor</th>{editaProg && <th />}</tr></thead>
             <tbody>
               {d.programado.map((p) => (
                 <tr key={p.id}>
-                  <td>{p.cliente}</td>
-                  <td className={p.data < hoje ? "text-red-600" : ""} title={p.data < hoje ? "Data já passou e ainda não faturou" : undefined}>{ddmm(p.data)}</td>
-                  <td>{p.vendedor ?? "—"}</td>
-                  <td className="text-right tabular-nums">{brl(p.valor)}</td>
+                  <td className="principal">{p.cliente}</td>
+                  <td data-label="Data" className={p.data < hoje ? "text-red-600" : ""} title={p.data < hoje ? "Data já passou e ainda não faturou" : undefined}>{ddmm(p.data)}</td>
+                  <td data-label="Vend.">{p.vendedor ?? "—"}</td>
+                  <td className="direita text-right font-medium tabular-nums sm:font-normal">{brl(p.valor)}</td>
                   {editaProg && (
                     <td className="text-right">
                       <form action={cancelarProgramado}>
@@ -202,10 +202,10 @@ export default async function Programacao({ searchParams }: { searchParams: Prom
 
 function Kpi(p: { rotulo: string; valor: string; sub: string; destaque?: boolean }) {
   return (
-    <div className={`card ${p.destaque ? "border-slate-900" : ""}`}>
-      <div className="text-xs uppercase text-slate-500">{p.rotulo}</div>
-      <div className="mt-1 whitespace-nowrap text-lg font-semibold tabular-nums">{p.valor}</div>
-      <div className="text-xs text-slate-500">{p.sub}</div>
+    <div className={`card ${p.destaque ? "border-slate-900 ring-1 ring-slate-900" : ""}`}>
+      <div className="text-[11px] uppercase tracking-wide text-slate-500">{p.rotulo}</div>
+      <div className="mt-1 text-[15px] leading-tight font-semibold tracking-tight tabular-nums sm:text-lg">{p.valor}</div>
+      <div className="mt-0.5 text-xs leading-snug text-slate-500">{p.sub}</div>
     </div>
   );
 }

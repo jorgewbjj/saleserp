@@ -19,9 +19,73 @@ export function GradeAgenda(p: {
   const [edicao, setEdicao] = useState<Edicao | null>(null);
   const primeiroUtil = p.dias.find((d) => d.hoje && d.util)?.chave ?? p.dias.find((d) => d.util)?.chave ?? p.dias[0].chave;
 
+  const editaveis = p.pessoas.filter((x) => x.editavel);
+  const nomePessoa = new Map(p.pessoas.map((x) => [x.id, x]));
+
   return (
     <>
-      <section className="card overflow-x-auto p-0">
+      {/* Celular e tablet: um cartão por dia */}
+      <section className="space-y-3 lg:hidden">
+        <div className="card">
+          <div className="flex items-baseline justify-between">
+            <h2 className="font-medium">Agenda da semana</h2>
+            <span className="text-sm tabular-nums text-slate-600">Faturado {brl(p.faturadoSemana)}</span>
+          </div>
+          {editaveis.length > 0 && (
+            <>
+              <p className="mt-2 text-xs text-slate-500">Toque no nome para alocar:</p>
+              <div className="-mx-1 mt-1 flex gap-2 overflow-x-auto px-1 pb-1">
+                {editaveis.map((pe) => (
+                  <button key={pe.id} onClick={() => setEdicao({ pessoaId: pe.id, dias: [primeiroUtil] })}
+                    className="shrink-0 rounded-full border border-slate-300 px-3 py-1.5 text-sm active:bg-slate-100">
+                    {pe.nome}{pe.tipo === "TECNICO" && <span className="text-amber-700"> · téc.</span>} <span className="text-slate-400">+</span>
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+        </div>
+        {p.dias.map((dia) => {
+          const itens = p.pessoas.flatMap((pe) => (p.celulas[`${pe.id}|${dia.chave}`] ?? []).map((c) => ({ pe, c })));
+          return (
+            <div key={dia.chave} className={`card ${dia.hoje ? "border-sky-300 ring-1 ring-sky-200" : ""} ${dia.util ? "" : "opacity-60"}`}>
+              <div className="flex items-baseline justify-between gap-2">
+                <div className="font-medium">
+                  {dia.nome} <span className="text-sm font-normal text-slate-500">{dia.ddmm}</span>
+                  {dia.hoje && <span className="ml-2 rounded-full bg-sky-100 px-2 py-0.5 text-xs text-sky-800">hoje</span>}
+                  {dia.feriado && <span className="ml-2 text-xs text-slate-500">{dia.feriado}</span>}
+                </div>
+                <span className="text-sm tabular-nums text-slate-600">{p.faturadoDia[dia.chave] ? brl(p.faturadoDia[dia.chave]) : ""}</span>
+              </div>
+              <ul className="mt-2 divide-y divide-slate-100">
+                {itens.map(({ pe, c }) => (
+                  <li key={c.id}>
+                    <button disabled={!pe.editavel} onClick={() => setEdicao({ pessoaId: pe.id, dias: [dia.chave], item: c })}
+                      className="flex w-full items-start gap-3 py-2 text-left active:bg-slate-50">
+                      <span className="w-20 shrink-0 text-sm font-medium text-slate-900">{nomePessoa.get(pe.id)?.nome}</span>
+                      <span className="text-sm">
+                        <span className="text-slate-800">{c.descricao}</span>
+                        {c.assunto && <span className="block text-xs text-slate-500">{c.assunto}</span>}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+                {itens.length === 0 && <li className="py-2 text-sm text-slate-400">Ninguém alocado.</li>}
+              </ul>
+              {editaveis.length > 0 && dia.util && (
+                <button onClick={() => setEdicao({ pessoaId: editaveis[0].id, dias: [dia.chave] })}
+                  className="mt-1 w-full rounded-lg border border-dashed border-slate-300 py-2 text-sm text-slate-500 active:bg-slate-50">
+                  + Alocar em {dia.nome.toLowerCase()}
+                </button>
+              )}
+            </div>
+          );
+        })}
+        {p.pessoas.length === 0 && <p className="card text-sm text-slate-500">Nenhuma pessoa cadastrada no seu escopo.</p>}
+      </section>
+
+      {/* Computador: grade dias x pessoas */}
+      <section className="card hidden overflow-x-auto p-0 lg:block">
         <table className="w-full min-w-[900px] border-collapse text-sm">
           <thead>
             <tr className="bg-slate-100 text-left">
@@ -120,8 +184,8 @@ function Dialogo({ edicao, dias, pessoas, clientes, fechar }: {
   });
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center bg-slate-900/40 p-4 pt-20" onClick={fechar}>
-      <div role="dialog" aria-modal="true" className="card w-full max-w-md space-y-3" onClick={(e) => e.stopPropagation()}
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 sm:items-start sm:p-4 sm:pt-20" onClick={fechar}>
+      <div role="dialog" aria-modal="true" className="card safe-bottom max-h-[92dvh] w-full max-w-md space-y-3 overflow-y-auto rounded-b-none p-4 sm:rounded-b-xl" onClick={(e) => e.stopPropagation()}
         onKeyDown={(e) => e.key === "Escape" && fechar()}>
         <h2 className="text-lg font-semibold">{it ? "Editar visita" : "Alocar na agenda"}</h2>
         <label className="block text-sm">Pessoa
@@ -137,7 +201,7 @@ function Dialogo({ edicao, dias, pessoas, clientes, fechar }: {
               return (
                 <button key={d.chave} type="button"
                   onClick={() => setDiasSel(it ? [d.chave] : marcado ? diasSel.filter((x) => x !== d.chave) : [...diasSel, d.chave])}
-                  className={`rounded-md border px-2 py-1 ${marcado ? "border-slate-900 bg-slate-900 text-white" : "border-slate-300"} ${d.util ? "" : "opacity-50"}`}>
+                  className={`rounded-lg border px-2.5 py-1.5 ${marcado ? "border-slate-900 bg-slate-900 text-white" : "border-slate-300"} ${d.util ? "" : "opacity-50"}`}>
                   {d.nome.slice(0, 3)} {d.ddmm}
                 </button>
               );
@@ -145,7 +209,7 @@ function Dialogo({ edicao, dias, pessoas, clientes, fechar }: {
           </div>
         </fieldset>
         <label className="block text-sm">Empresa
-          <select value={empresa} onChange={(e) => setEmpresa(e.target.value)} className="input mt-1" autoFocus>
+          <select value={empresa} onChange={(e) => setEmpresa(e.target.value)} className="input mt-1">
             <option value="" disabled>Escolha a empresa…</option>
             {clientes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
             <option value={OUTRO}>Outro (escritório, folga, viagem…)</option>
@@ -161,7 +225,7 @@ function Dialogo({ edicao, dias, pessoas, clientes, fechar }: {
         </label>
         {erro && <p className="text-sm text-red-600">{erro}</p>}
         <div className="flex items-center gap-2 pt-1">
-          <button onClick={salvar} disabled={pendente || !empresa} className="btn">{pendente ? "Salvando…" : "Salvar"}</button>
+          <button onClick={salvar} disabled={pendente || !empresa} className="btn flex-1 sm:flex-none">{pendente ? "Salvando…" : "Salvar"}</button>
           <button onClick={fechar} className="btn-sec">Cancelar</button>
           {it && <button onClick={excluir} disabled={pendente} className="ml-auto text-sm text-red-600 hover:underline">Excluir</button>}
         </div>

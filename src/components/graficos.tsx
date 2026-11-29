@@ -1,6 +1,20 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+
+/** Largura real do contêiner: o gráfico é desenhado no tamanho da tela, então o texto nunca fica minúsculo. */
+function useLargura(inicial: number) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [w, setW] = useState(inicial);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([e]) => setW(Math.max(280, Math.round(e.contentRect.width))));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return [ref, w] as const;
+}
 
 /** Cores dos gráficos (paleta validada: série 1 azul, série 2 laranja; meta em cinza tracejado). */
 const COR = { atual: "#257de0", anterior: "#f47230", meta: "#8b8f98", grade: "#e5e7eb", texto: "#475569" };
@@ -46,10 +60,12 @@ export function GraficoAcumulado(p: {
   atual: (number | null)[]; anterior: (number | null)[]; meta: number; metaAnterior: number;
 }) {
   const [hover, setHover] = useState<number | null>(null);
+  const [ref, largura] = useLargura(640);
   const n = Math.max(p.atual.length, p.anterior.length, 1);
   const valores = [...p.atual, ...p.anterior, p.meta].filter((v): v is number => v !== null);
   const { topo, ticks } = escala(Math.max(...valores, 1) * 1.02);
-  const W = 640, H = 260, M = { e: 64, d: 56, t: 12, b: 28 };
+  const estreito = largura < 520;
+  const W = largura, H = estreito ? 220 : 260, M = { e: estreito ? 60 : 68, d: estreito ? 44 : 56, t: 12, b: 28 };
   const x = (i: number) => M.e + (n === 1 ? 0 : (i / (n - 1)) * (W - M.e - M.d));
   const y = (v: number) => H - M.b - (v / topo) * (H - M.t - M.b);
   const caminho = (s: (number | null)[]) =>
@@ -59,22 +75,26 @@ export function GraficoAcumulado(p: {
   // O ritmo da meta segue os dias úteis do mês atual (o ano anterior pode ter um dia a mais ou a menos)
   const nAtual = Math.max(p.atual.length, 1);
   const metaRitmo = (i: number) => (i < nAtual ? (p.meta * (i + 1)) / nAtual : null);
+  const mover = (e: React.PointerEvent<SVGSVGElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const px = ((e.clientX - r.left) / r.width) * W;
+    const i = Math.round(((px - M.e) / (W - M.e - M.d)) * (n - 1));
+    setHover(Math.max(0, Math.min(n - 1, i)));
+  };
 
   return (
-    <div className="relative">
-      <div className="mb-2 flex flex-wrap gap-4 text-xs text-slate-600">
+    <div className="relative" ref={ref}>
+      <div className="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
         <Legenda cor={COR.atual} texto={p.rotuloAtual} />
         <Legenda cor={COR.anterior} texto={p.rotuloAnterior} />
         <Legenda cor={COR.meta} texto="Ritmo da meta" tracejado />
       </div>
       <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label="Faturado acumulado por dia útil"
-        onMouseLeave={() => setHover(null)}
-        onMouseMove={(e) => {
-          const r = (e.currentTarget as SVGSVGElement).getBoundingClientRect();
-          const px = ((e.clientX - r.left) / r.width) * W;
-          const i = Math.round(((px - M.e) / (W - M.e - M.d)) * (n - 1));
-          setHover(Math.max(0, Math.min(n - 1, i)));
-        }}>
+        style={{ touchAction: "pan-y" }}
+        onPointerLeave={(e) => e.pointerType === "mouse" && setHover(null)}
+        onPointerDown={(e) => mover(e)}
+        onPointerMove={(e) => mover(e)}>
+
         {ticks.map((t) => (
           <g key={t}>
             <line x1={M.e} x2={W - M.d} y1={y(t)} y2={y(t)} stroke={COR.grade} strokeWidth={1} />
@@ -82,7 +102,7 @@ export function GraficoAcumulado(p: {
           </g>
         ))}
         {[0, Math.floor((n - 1) / 2), n - 1].map((i) => (
-          <text key={i} x={x(i)} y={H - 8} textAnchor="middle" fontSize={11} fill={COR.texto}>{i + 1}º dia útil</text>
+          <text key={i} x={x(i)} y={H - 8} textAnchor={i === 0 ? "start" : i === n - 1 ? "end" : "middle"} fontSize={11} fill={COR.texto}>{i + 1}º{estreito ? "" : " dia útil"}</text>
         ))}
         <path d={`M ${M.e},${y(0)} L ${x(nAtual - 1)},${y(p.meta)}`} stroke={COR.meta} strokeWidth={2} strokeDasharray="6 5" fill="none" />
         {iP >= 0 && <path d={`M ${caminho(p.anterior)}`} stroke={COR.anterior} strokeWidth={2} fill="none" strokeLinejoin="round" />}
@@ -97,7 +117,7 @@ export function GraficoAcumulado(p: {
         {hover !== null && p.anterior[hover] != null && <circle cx={x(hover)} cy={y(p.anterior[hover]!)} r={4} fill={COR.anterior} stroke="#fff" strokeWidth={2} />}
       </svg>
       {hover !== null && (
-        <div className="pointer-events-none absolute top-8 rounded-md border border-slate-200 bg-white px-3 py-2 text-xs shadow"
+        <div className="pointer-events-none absolute top-8 z-10 whitespace-nowrap rounded-md border border-slate-200 bg-white px-3 py-2 text-xs shadow"
           style={{ left: `${(x(hover) / W) * 100}%`, transform: hover > n / 2 ? "translateX(-105%)" : "translateX(8px)" }}>
           <div className="mb-1 font-medium">{hover + 1}º dia útil</div>
           <Linha cor={COR.atual} rotulo={p.rotuloAtual} valor={p.atual[hover]} />
@@ -115,19 +135,24 @@ export function GraficoAcumulado(p: {
 /** Faturado x meta dos últimos meses (barra = faturado; traço = meta). */
 export function GraficoMeses({ pontos }: { pontos: { rotulo: string; faturado: number | null; meta: number; parcial: boolean }[] }) {
   const [hover, setHover] = useState<number | null>(null);
+  const [ref, largura] = useLargura(960);
   const { topo, ticks } = escala(Math.max(...pontos.map((q) => Math.max(q.faturado ?? 0, q.meta)), 1) * 1.02);
-  const W = 960, H = 260, M = { e: 64, d: 8, t: 12, b: 28 };
+  const estreito = largura < 520;
+  const W = largura, H = estreito ? 220 : 260, M = { e: estreito ? 60 : 68, d: 4, t: 12, b: 28 };
   const banda = (W - M.e - M.d) / Math.max(pontos.length, 1);
   const larg = Math.min(32, banda - 6);
   const y = (v: number) => H - M.b - (v / topo) * (H - M.t - M.b);
+  // Rótulos de mês: pula alguns quando as barras ficam estreitas
+  const passoRotulo = Math.max(1, Math.ceil(42 / banda));
   return (
-    <div className="relative">
-      <div className="mb-2 flex flex-wrap gap-4 text-xs text-slate-600">
+    <div className="relative" ref={ref}>
+      <div className="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
         <Legenda cor={COR.atual} texto="Faturado" />
         <Legenda cor="#334155" texto="Meta" traco />
         <span>Barra clara = mês em andamento</span>
       </div>
-      <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label="Faturado e meta por mês" onMouseLeave={() => setHover(null)}>
+      <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label="Faturado e meta por mês" style={{ touchAction: "pan-y" }}
+        onPointerLeave={(e) => e.pointerType === "mouse" && setHover(null)}>
         {ticks.map((t) => (
           <g key={t}>
             <line x1={M.e} x2={W - M.d} y1={y(t)} y2={y(t)} stroke={COR.grade} />
@@ -139,7 +164,7 @@ export function GraficoMeses({ pontos }: { pontos: { rotulo: string; faturado: n
           const f = q.faturado ?? 0;
           const h = H - M.b - y(f);
           return (
-            <g key={i} onMouseEnter={() => setHover(i)}>
+            <g key={i} onPointerEnter={() => setHover(i)} onPointerDown={() => setHover(i)}>
               <rect x={M.e + banda * i} y={M.t} width={banda} height={H - M.t - M.b} fill="transparent" />
               {f > 0 && (
                 <path
@@ -148,13 +173,13 @@ export function GraficoMeses({ pontos }: { pontos: { rotulo: string; faturado: n
                 />
               )}
               {q.meta > 0 && <line x1={cx - larg / 2 - 4} x2={cx + larg / 2 + 4} y1={y(q.meta)} y2={y(q.meta)} stroke="#334155" strokeWidth={2.5} strokeLinecap="round" />}
-              <text x={cx} y={H - 8} textAnchor="middle" fontSize={11} fill={COR.texto}>{q.rotulo}</text>
+              {(pontos.length - 1 - i) % passoRotulo === 0 && <text x={i === pontos.length - 1 ? Math.min(cx, W - M.d) : cx} y={H - 8} textAnchor={i === pontos.length - 1 && cx + 20 > W - M.d ? "end" : "middle"} fontSize={11} fill={COR.texto}>{q.rotulo}</text>}
             </g>
           );
         })}
       </svg>
       {hover !== null && (
-        <div className="pointer-events-none absolute top-6 rounded-md border border-slate-200 bg-white px-3 py-2 text-xs shadow"
+        <div className="pointer-events-none absolute top-6 z-10 whitespace-nowrap rounded-md border border-slate-200 bg-white px-3 py-2 text-xs shadow"
           style={{ left: `${((M.e + banda * hover + banda / 2) / W) * 100}%`, transform: hover > pontos.length / 2 ? "translateX(-105%)" : "translateX(8px)" }}>
           <div className="mb-1 font-medium">{pontos[hover].rotulo}{pontos[hover].parcial ? " (parcial)" : ""}</div>
           <div>Faturado: <b>{pontos[hover].faturado === null ? "—" : brl(pontos[hover].faturado!)}</b></div>

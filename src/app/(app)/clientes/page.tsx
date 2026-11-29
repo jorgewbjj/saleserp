@@ -52,14 +52,14 @@ export default async function Clientes({ searchParams }: { searchParams: Promise
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold">Clientes</h1>
+          <h1 className="text-xl font-semibold sm:text-2xl">Clientes</h1>
           <p className="text-sm text-slate-600">
             {clientes.length} cliente(s){escopo.tudo && totalSem > 0 && <> · <strong>{totalSem} sem vendedor</strong></>}. Os clientes novos entram sozinhos pelo relatório diário.
           </p>
         </div>
-        <form className="flex flex-wrap items-center gap-2">
-          <input name="q" defaultValue={q} placeholder="Nome, código ou CNPJ" className="input" />
-          <label className="flex items-center gap-1 text-sm"><input type="checkbox" name="sem" value="1" defaultChecked={semVendedor} /> só sem vendedor</label>
+        <form className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+          <input name="q" defaultValue={q} placeholder="Nome, código ou CNPJ" className="input basis-full sm:basis-auto sm:w-64" />
+          <label className="flex flex-1 items-center gap-1 text-sm sm:flex-none"><input type="checkbox" name="sem" value="1" defaultChecked={semVendedor} /> só sem vendedor</label>
           <button className="btn-sec">Buscar</button>
         </form>
       </div>
@@ -68,19 +68,19 @@ export default async function Clientes({ searchParams }: { searchParams: Promise
       <form action={salvarVendedores} className="space-y-3">
         <input type="hidden" name="voltar" value={voltar} />
         <div className="card overflow-x-auto">
-          <table className="tabela text-sm">
+          <table className="tabela tabela-cards text-sm">
             <thead><tr><th>Código</th><th>Cliente</th><th>Prazo</th><th className="text-right">Vendas 12 meses</th><th>Última compra</th><th>Vendedor</th></tr></thead>
             <tbody>
               {clientes.map((c) => (
                 <tr key={c.id}>
-                  <td className="tabular-nums text-slate-500">{c.codigo ?? "—"}</td>
-                  <td>{c.razaoSocial}</td>
-                  <td className="whitespace-nowrap">{c.prazo ? `${c.prazo}${c.prazoMedio ? ` (${c.prazoMedio}d)` : ""}` : c.prazoMedio === 0 ? "à vista" : "—"}</td>
-                  <td className="text-right tabular-nums whitespace-nowrap">{brl(c.vendas12m)}</td>
-                  <td>{c.ultimoMes ? rotuloMes(c.ultimoMes.ano, c.ultimoMes.mes) : "—"}</td>
-                  <td>
+                  <td className="hidden tabular-nums text-slate-500 sm:table-cell">{c.codigo ?? "—"}</td>
+                  <td className="principal"><span className="text-slate-400 sm:hidden">{c.codigo} </span>{c.razaoSocial}</td>
+                  <td data-label="Prazo" className="whitespace-nowrap">{c.prazo ? `${c.prazo}${c.prazoMedio ? ` (${c.prazoMedio}d)` : ""}` : c.prazoMedio === 0 ? "à vista" : "—"}</td>
+                  <td data-label="12 meses" className="text-right tabular-nums whitespace-nowrap">{brl(c.vendas12m)}</td>
+                  <td data-label="Última">{c.ultimoMes ? rotuloMes(c.ultimoMes.ano, c.ultimoMes.mes) : "—"}</td>
+                  <td className="cheia">
                     {podeAlocar ? (
-                      <select name={`v_${c.id}`} defaultValue={c.vendedorId ?? ""} className={`input py-1 ${c.vendedorId ? "" : "border-amber-400"}`}>
+                      <select name={`v_${c.id}`} defaultValue={c.vendedorId ?? ""} aria-label={`Vendedor de ${c.razaoSocial}`} className={`input py-1 ${c.vendedorId ? "" : "border-amber-400"}`}>
                         <option value="">— sem vendedor —</option>
                         {vendedores.map((v) => <option key={v.id} value={v.id}>{v.nome}</option>)}
                       </select>
@@ -93,7 +93,7 @@ export default async function Clientes({ searchParams }: { searchParams: Promise
           </table>
         </div>
         {podeAlocar && clientes.length > 0 && (
-          <div className="sticky bottom-3 flex justify-end"><button className="btn shadow">Salvar vendedores</button></div>
+          <div className="sticky bottom-[calc(4.75rem+env(safe-area-inset-bottom))] flex justify-end lg:bottom-3"><button className="btn w-full shadow-lg sm:w-auto">Salvar vendedores</button></div>
         )}
       </form>
     </div>

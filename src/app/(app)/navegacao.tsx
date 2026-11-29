@@ -1,0 +1,94 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
+
+export interface ItemMenu { href: string; rotulo: string; icone: keyof typeof ICONES }
+
+/** Ícones simples (traço) para a barra do aplicativo. */
+const ICONES = {
+  agenda: "M8 2v3M16 2v3M3.5 9h17M5 4.5h14a1.5 1.5 0 0 1 1.5 1.5v13A1.5 1.5 0 0 1 19 20.5H5A1.5 1.5 0 0 1 3.5 19V6A1.5 1.5 0 0 1 5 4.5Z",
+  painel: "M4 20V10M10 20V4M16 20v-7M22 20H2",
+  vendas: "M3 17l6-6 4 4 8-8M14 7h7v7",
+  clientes: "M16 20v-1.5A3.5 3.5 0 0 0 12.5 15h-5A3.5 3.5 0 0 0 4 18.5V20M10 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM20 20v-1.5a3.5 3.5 0 0 0-2.5-3.35M15.5 4.15a3.5 3.5 0 0 1 0 6.7",
+  importar: "M12 3v12M7 10l5 5 5-5M4 17v2.5A1.5 1.5 0 0 0 5.5 21h13a1.5 1.5 0 0 0 1.5-1.5V17",
+  equipe: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4 21a8 8 0 0 1 16 0",
+  usuarios: "M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6l8-3Z",
+  mais: "M5 12h.01M12 12h.01M19 12h.01",
+} as const;
+
+export function Icone({ nome, className = "h-6 w-6" }: { nome: keyof typeof ICONES; className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth={nome === "mais" ? 3 : 1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d={ICONES[nome]} />
+    </svg>
+  );
+}
+
+const ativo = (path: string, href: string) => (href === "/" ? path === "/" : path === href || path.startsWith(href + "/"));
+
+/** Menu do computador (no topo). */
+export function MenuTopo({ itens }: { itens: ItemMenu[] }) {
+  const path = usePathname();
+  return (
+    <nav className="hidden items-center gap-1 text-sm lg:flex">
+      {itens.map((m) => (
+        <Link key={m.href} href={m.href}
+          className={`rounded-lg px-3 py-1.5 transition ${ativo(path, m.href) ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}>
+          {m.rotulo}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
+/** Barra inferior do celular/tablet, como num aplicativo. Até 4 atalhos + "Mais". */
+export function BarraInferior({ itens, nome, papel, sair }: { itens: ItemMenu[]; nome: string; papel: string; sair: () => Promise<void> }) {
+  const path = usePathname();
+  const [aberto, setAberto] = useState(false);
+  useEffect(() => setAberto(false), [path]);
+  const principais = itens.slice(0, 4);
+  const extras = itens.slice(4);
+  const extraAtivo = extras.some((m) => ativo(path, m.href));
+
+  return (
+    <>
+      <nav className="safe-bottom fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 backdrop-blur lg:hidden" aria-label="Menu principal">
+        <div className="mx-auto flex max-w-2xl">
+          {principais.map((m) => {
+            const a = ativo(path, m.href);
+            return (
+              <Link key={m.href} href={m.href} className={`flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] ${a ? "text-slate-900" : "text-slate-500"}`}>
+                <span className={`rounded-full px-4 py-0.5 transition ${a ? "bg-slate-900 text-white" : ""}`}><Icone nome={m.icone} className="h-5 w-5" /></span>
+                {m.rotulo}
+              </Link>
+            );
+          })}
+          {(
+            <button onClick={() => setAberto(true)} className={`flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] ${extraAtivo ? "text-slate-900" : "text-slate-500"}`}>
+              <span className={`rounded-full px-4 py-0.5 ${extraAtivo ? "bg-slate-900 text-white" : ""}`}><Icone nome="mais" className="h-5 w-5" /></span>
+              Mais
+            </button>
+          )}
+        </div>
+      </nav>
+      {aberto && (
+        <div className="fixed inset-0 z-50 bg-slate-900/40 lg:hidden" onClick={() => setAberto(false)}>
+          <div className="safe-bottom absolute inset-x-0 bottom-0 rounded-t-2xl bg-white p-4 shadow-xl" onClick={(e) => e.stopPropagation()}>
+            <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-slate-300" />
+            <p className="mb-2 px-1 text-sm text-slate-500">{nome} · {papel}</p>
+            <div className="grid grid-cols-3 gap-2">
+              {extras.map((m) => (
+                <Link key={m.href} href={m.href} className={`flex flex-col items-center gap-1 rounded-xl border p-3 text-xs ${ativo(path, m.href) ? "border-slate-900 bg-slate-900 text-white" : "border-slate-200"}`}>
+                  <Icone nome={m.icone} /> {m.rotulo}
+                </Link>
+              ))}
+            </div>
+            <form action={sair} className="mt-3"><button className="btn-sec w-full">Sair</button></form>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}

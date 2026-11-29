@@ -42,30 +42,30 @@ export default async function Vendas({ searchParams }: { searchParams: Promise<{
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold">Vendas por produto</h1>
+          <h1 className="text-xl font-semibold sm:text-2xl">Vendas por produto</h1>
           <p className="text-sm text-slate-600">
             Fonte: relatório diário de vendas por produto{d.base && <> · última data base {dataBR(d.base)}</>}
           </p>
         </div>
         <form className="flex gap-2">
-          <select name="m" defaultValue={`${sel.ano}-${sel.mes}`} className="input">
+          <select name="m" defaultValue={`${sel.ano}-${sel.mes}`} className="input w-auto">
             {d.meses.map((m) => <option key={`${m.ano}-${m.mes}`} value={`${m.ano}-${m.mes}`}>{rotuloMes(m.ano, m.mes)}</option>)}
           </select>
           <button className="btn-sec">Ver</button>
         </form>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="card"><p className="text-xs text-slate-500">Vendido em {rotuloMes(sel.ano, sel.mes)}</p><p className="text-xl font-semibold whitespace-nowrap">{brl(sel.valor)}</p>
+      <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
+        <div className="card"><p className="text-xs text-slate-500">Vendido em {rotuloMes(sel.ano, sel.mes)}</p><p className="text-[15px] font-semibold tracking-tight tabular-nums sm:text-xl">{brl(sel.valor)}</p>
           {anterior && <p className="text-xs">vs {rotuloMes(anterior.ano, anterior.mes)}: <Variacao atual={sel.valor} anterior={anterior.valor} /></p>}
           {emAndamento && <p className="text-xs text-slate-500">mês em andamento até {dataBR(d.base!)}</p>}</div>
-        <div className="card"><p className="text-xs text-slate-500">Quantidade</p><p className="text-xl font-semibold">{num(sel.quantidade)}</p>
+        <div className="card"><p className="text-xs text-slate-500">Quantidade</p><p className="text-[15px] font-semibold tabular-nums sm:text-xl">{num(sel.quantidade)}</p>
           <p className="text-xs text-slate-500">preço médio {sel.quantidade ? num(sel.valor / sel.quantidade, 2) : "—"}</p></div>
-        <div className="card"><p className="text-xs text-slate-500">Clientes que compraram</p><p className="text-xl font-semibold">{d.rankingClientes.length}</p>
+        <div className="card"><p className="text-xs text-slate-500">Clientes que compraram</p><p className="text-[15px] font-semibold tabular-nums sm:text-xl">{d.rankingClientes.length}</p>
           <p className="text-xs text-slate-500">{d.rankingProdutos.length} produtos vendidos</p></div>
         {verMargem && (
           <div className="card"><p className="text-xs text-slate-500">MLR médio (ponderado)</p>
-            <p className={`text-xl font-semibold ${d.mlrGeral !== null && d.mlrGeral < 0 ? "text-red-600" : ""}`}>{d.mlrGeral === null ? "—" : `${num(d.mlrGeral, 2)}%`}</p>
+            <p className={`text-[15px] font-semibold tabular-nums sm:text-xl ${d.mlrGeral !== null && d.mlrGeral < 0 ? "text-red-600" : ""}`}>{d.mlrGeral === null ? "—" : `${num(d.mlrGeral, 2)}%`}</p>
             <p className="text-xs text-slate-500">{d.negativos.length} itens com margem negativa</p></div>
         )}
       </div>
@@ -74,7 +74,7 @@ export default async function Vendas({ searchParams }: { searchParams: Promise<{
         <h2 className="mb-3 font-medium">Mês a mês</h2>
         <div className="space-y-1.5">
           {d.meses.map((m) => (
-            <div key={`${m.ano}-${m.mes}`} className="grid grid-cols-[4rem_1fr_9rem] items-center gap-2 text-sm">
+            <div key={`${m.ano}-${m.mes}`} className="grid grid-cols-[3.25rem_1fr_auto] items-center gap-2 text-sm">
               <span className={m === sel ? "font-semibold" : "text-slate-600"}>{rotuloMes(m.ano, m.mes)}</span>
               <div className="h-4 rounded bg-slate-100"><div className="h-4 rounded" style={{ width: `${(m.valor / maxMes) * 100}%`, background: "#257de0" }} /></div>
               <span className="text-right tabular-nums whitespace-nowrap">{brl(m.valor)}</span>
@@ -94,16 +94,16 @@ export default async function Vendas({ searchParams }: { searchParams: Promise<{
       <div className="space-y-5">
         <div className="card overflow-x-auto">
           <h2 className="mb-2 font-medium">Clientes em {rotuloMes(sel.ano, sel.mes)}</h2>
-          <table className="tabela text-sm">
+          <table className="tabela tabela-cards text-sm">
             <thead><tr><th>Cliente</th><th className="text-right">Valor</th><th className="text-right">%</th><th className="text-right">vs mês ant.</th>{verMargem && <th className="text-right">MLR</th>}</tr></thead>
             <tbody>
               {d.rankingClientes.slice(0, qtdClientes).map((c) => (
                 <tr key={c.id}>
-                  <td><span className="text-slate-400">{c.codigo}</span> {c.nome}{c.vendedor && <span className="text-xs text-slate-500"> · {c.vendedor}</span>}</td>
-                  <td className="text-right tabular-nums whitespace-nowrap">{brl(c.valor)}</td>
-                  <td className="text-right tabular-nums">{num((c.valor / totalCli) * 100, 1)}</td>
-                  <td className="text-right tabular-nums"><Variacao atual={c.valor} anterior={c.anterior} /></td>
-                  {verMargem && <td className={`text-right tabular-nums ${c.mlr !== null && c.mlr !== undefined && c.mlr < 0 ? "text-red-600" : ""}`}>{c.mlr === null || c.mlr === undefined ? "—" : num(c.mlr, 2)}</td>}
+                  <td className="principal"><span className="text-slate-400">{c.codigo}</span> {c.nome}{c.vendedor && <span className="text-xs text-slate-500"> · {c.vendedor}</span>}</td>
+                  <td className="text-right font-medium tabular-nums whitespace-nowrap sm:font-normal">{brl(c.valor)}</td>
+                  <td data-label="%" className="text-right tabular-nums">{num((c.valor / totalCli) * 100, 1)}</td>
+                  <td data-label="vs ant." className="text-right tabular-nums"><Variacao atual={c.valor} anterior={c.anterior} /></td>
+                  {verMargem && <td data-label="MLR" className={`text-right tabular-nums ${c.mlr !== null && c.mlr !== undefined && c.mlr < 0 ? "text-red-600" : ""}`}>{c.mlr === null || c.mlr === undefined ? "—" : num(c.mlr, 2)}</td>}
                 </tr>
               ))}
             </tbody>
@@ -111,18 +111,18 @@ export default async function Vendas({ searchParams }: { searchParams: Promise<{
         </div>
         <div className="card overflow-x-auto">
           <h2 className="mb-2 font-medium">Produtos em {rotuloMes(sel.ano, sel.mes)}</h2>
-          <table className="tabela text-sm">
+          <table className="tabela tabela-cards text-sm">
             <thead><tr><th>Produto</th><th className="text-right">Valor</th><th className="text-right">Qtd</th><th className="text-right">Preço méd.</th><th className="text-right">Clientes</th><th className="text-right">vs mês ant.</th>{verMargem && <th className="text-right">MLR</th>}</tr></thead>
             <tbody>
               {d.rankingProdutos.slice(0, qtdProdutos).map((p) => (
                 <tr key={p.id}>
-                  <td className="whitespace-nowrap">{p.nome}</td>
-                  <td className="text-right tabular-nums whitespace-nowrap">{brl(p.valor)}</td>
-                  <td className="text-right tabular-nums">{num(p.quantidade)}</td>
-                  <td className="text-right tabular-nums">{p.quantidade ? num(p.valor / p.quantidade, 2) : "—"}</td>
-                  <td className="text-right tabular-nums">{p.clientes}</td>
-                  <td className="text-right tabular-nums"><Variacao atual={p.valor} anterior={p.anterior} /></td>
-                  {verMargem && <td className={`text-right tabular-nums ${p.mlr !== null && p.mlr !== undefined && p.mlr < 0 ? "text-red-600" : ""}`}>{p.mlr === null || p.mlr === undefined ? "—" : num(p.mlr, 2)}</td>}
+                  <td className="principal whitespace-nowrap">{p.nome}</td>
+                  <td className="text-right font-medium tabular-nums whitespace-nowrap sm:font-normal">{brl(p.valor)}</td>
+                  <td data-label="Qtd" className="text-right tabular-nums">{num(p.quantidade)}</td>
+                  <td data-label="Preço" className="text-right tabular-nums">{p.quantidade ? num(p.valor / p.quantidade, 2) : "—"}</td>
+                  <td data-label="Clientes" className="text-right tabular-nums">{p.clientes}</td>
+                  <td data-label="vs ant." className="text-right tabular-nums"><Variacao atual={p.valor} anterior={p.anterior} /></td>
+                  {verMargem && <td data-label="MLR" className={`text-right tabular-nums ${p.mlr !== null && p.mlr !== undefined && p.mlr < 0 ? "text-red-600" : ""}`}>{p.mlr === null || p.mlr === undefined ? "—" : num(p.mlr, 2)}</td>}
                 </tr>
               ))}
             </tbody>
@@ -139,7 +139,7 @@ export default async function Vendas({ searchParams }: { searchParams: Promise<{
             <h2 className="mb-1 font-medium">Compraram em {rotuloMes(d.ant.ano, d.ant.mes)} e ainda não em {rotuloMes(sel.ano, sel.mes)}</h2>
             <p className="mb-2 text-xs text-slate-500">Candidatos a contato do vendedor.</p>
             <table className="tabela text-sm"><thead><tr><th>Cliente</th><th className="text-right">Mês anterior</th></tr></thead>
-              <tbody>{d.pararam.slice(0, 20).map((c) => <tr key={c.nome}><td>{c.nome}</td><td className="text-right tabular-nums whitespace-nowrap">{brl(c.anterior)}</td></tr>)}</tbody>
+              <tbody>{d.pararam.slice(0, 20).map((c) => <tr key={c.nome}><td>{c.nome}</td><td className="text-right align-top tabular-nums whitespace-nowrap">{brl(c.anterior)}</td></tr>)}</tbody>
             </table>
           </div>
         )}
@@ -147,13 +147,13 @@ export default async function Vendas({ searchParams }: { searchParams: Promise<{
           <div className="card overflow-x-auto">
             <h2 className="mb-1 font-medium">Vendas com margem negativa</h2>
             <p className="mb-2 text-xs text-slate-500">MLR abaixo de zero na última data base, pelo valor vendido no mês.</p>
-            <table className="tabela text-sm"><thead><tr><th>Cliente / produto</th><th className="text-right">Vendido</th><th className="text-right">Preço</th><th className="text-right">Mínimo</th><th className="text-right">MLR</th></tr></thead>
+            <table className="tabela tabela-cards text-sm"><thead><tr><th>Cliente / produto</th><th className="text-right">Vendido</th><th className="text-right">Preço</th><th className="text-right">Mínimo</th><th className="text-right">MLR</th></tr></thead>
               <tbody>{d.negativos.map((n, i) => (
-                <tr key={i}><td>{n.cliente}<br /><span className="text-xs text-slate-500">{n.produto}</span></td>
-                  <td className="text-right tabular-nums whitespace-nowrap">{brl(n.valor)}</td>
-                  <td className="text-right tabular-nums">{n.preco === null ? "—" : num(n.preco, 3)}</td>
-                  <td className="text-right tabular-nums">{n.minimo === null ? "—" : num(n.minimo, 2)}</td>
-                  <td className="text-right tabular-nums text-red-600">{num(n.mlr, 2)}</td></tr>
+                <tr key={i}><td className="principal">{n.cliente}<br className="hidden sm:block" /><span className="text-xs font-normal text-slate-500"> {n.produto}</span></td>
+                  <td data-label="Vendido" className="text-right tabular-nums whitespace-nowrap">{brl(n.valor)}</td>
+                  <td data-label="Preço" className="text-right tabular-nums">{n.preco === null ? "—" : num(n.preco, 3)}</td>
+                  <td data-label="Mín." className="text-right tabular-nums">{n.minimo === null ? "—" : num(n.minimo, 2)}</td>
+                  <td data-label="MLR" className="text-right tabular-nums text-red-600">{num(n.mlr, 2)}</td></tr>
               ))}</tbody>
             </table>
           </div>

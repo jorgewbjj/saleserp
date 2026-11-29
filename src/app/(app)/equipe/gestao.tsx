@@ -17,15 +17,15 @@ export async function GestaoEquipe({ titulo = true, origem = "/equipe", msg }: {
 
   return (
     <div id="equipe" className="space-y-4">
-      {titulo ? <h1 className="text-2xl font-semibold">Vendedores e técnicos</h1> : <h2 className="text-lg font-semibold">Equipe: vendedores e técnicos</h2>}
+      {titulo ? <h1 className="text-xl font-semibold sm:text-2xl">Vendedores e técnicos</h1> : <h2 className="text-lg font-semibold">Equipe: vendedores e técnicos</h2>}
       <p className="text-sm text-slate-600">
         Quem aparece como coluna na agenda da página inicial. A ordem define a posição da coluna. Para dar login a alguém, crie o usuário em Usuários.
       </p>
 
       {msg && <p role="status" className="rounded-md border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-800">{msg}</p>}
 
-      <form action={adicionarPessoa} className="card flex flex-wrap items-end gap-3">
-        <label className="text-sm">Nome<input name="nome" required className="input mt-1" /></label>
+      <form action={adicionarPessoa} className="card grid grid-cols-2 items-end gap-3 sm:flex sm:flex-wrap">
+        <label className="col-span-2 text-sm">Nome<input name="nome" required className="input mt-1" /></label>
         <label className="text-sm">Tipo
           <select name="tipo" className="input mt-1"><option value="TECNICO">Técnico</option><option value="VENDEDOR">Vendedor</option></select>
         </label>
@@ -34,7 +34,7 @@ export async function GestaoEquipe({ titulo = true, origem = "/equipe", msg }: {
       </form>
 
       <div className="card overflow-x-auto">
-        <table className="tabela">
+        <table className="tabela tabela-cards">
           <thead><tr><th>Nome</th><th>Tipo</th><th>Equipe</th><th>Ordem</th><th>Ativo</th><th>Login</th><th /></tr></thead>
           <tbody>
             {pessoas.map((p) => (
@@ -43,7 +43,7 @@ export async function GestaoEquipe({ titulo = true, origem = "/equipe", msg }: {
                   <form action={salvarPessoa} className={`flex flex-wrap items-center gap-2 px-2 py-2 ${p.ativo ? "" : "bg-slate-50 opacity-60"}`}>
                     <input type="hidden" name="id" value={p.id} />
                     <input type="hidden" name="origem" value={origem} />
-                    <input name="nome" defaultValue={p.nome} className="input w-40" />
+                    <input name="nome" defaultValue={p.nome} className="input w-full sm:w-40" />
                     <select name="tipo" defaultValue={p.tipo} className="input w-auto">
                       <option value="VENDEDOR">Vendedor</option><option value="TECNICO">Técnico</option>
                     </select>

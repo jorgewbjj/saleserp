@@ -13,23 +13,23 @@ export default async function Importar() {
   });
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-semibold">Importar PDF do sistema</h1>
+      <h1 className="text-xl font-semibold sm:text-2xl">Importar PDF do sistema</h1>
       <p className="text-sm text-slate-600">
         Envie o relatório exportado em PDF. Primeiro mostramos o que foi lido; nada é gravado até você confirmar.
       </p>
       <FormularioImportacao />
       <div className="card overflow-x-auto">
-        <table className="tabela">
+        <table className="tabela tabela-cards">
           <thead><tr><th>Quando</th><th>Tipo</th><th>Arquivo</th><th>Linhas</th><th>Status</th><th>Por</th></tr></thead>
           <tbody>
             {recentes.map((i) => (
               <tr key={i.id}>
-                <td>{i.criadoEm.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}</td>
-                <td>{TIPO[i.tipo]}</td>
-                <td><Link className="underline" href={`/importar/${i.id}`}>{i.arquivoNome}</Link></td>
-                <td>{i.linhas}</td>
-                <td>{STATUS[i.status]}</td>
-                <td>{i.usuario.nome}</td>
+                <td data-label="Quando" className="order-2">{i.criadoEm.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" })}</td>
+                <td data-label="Tipo" className="order-3">{TIPO[i.tipo]}</td>
+                <td className="principal order-1 break-all"><Link className="underline" href={`/importar/${i.id}`}>{i.arquivoNome}</Link></td>
+                <td data-label="Linhas" className="order-4">{i.linhas}</td>
+                <td data-label="Status" className="order-5">{STATUS[i.status]}</td>
+                <td data-label="Por" className="order-6">{i.usuario.nome}</td>
               </tr>
             ))}
           </tbody>
