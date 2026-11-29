@@ -38,7 +38,8 @@ export async function gravarCookieSessao(usuarioId: string) {
   (await cookies()).set(COOKIE_SESSAO, token, {
     httpOnly: true,
     sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
+    // Em produção o cookie só trafega por HTTPS. COOKIE_SECURE=false apenas para acesso provisório por http://IP:porta
+    secure: process.env.NODE_ENV === "production" && process.env.COOKIE_SECURE !== "false",
     path: "/",
     maxAge: DURACAO_HORAS * 3600,
   });
