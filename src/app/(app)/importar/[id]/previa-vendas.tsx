@@ -118,7 +118,7 @@ export function PreviaVendas({ id, arquivo, status, rel }: {
                       {p.valores.map((v, i) => <td key={i} className="text-right tabular-nums">{num(v, 2)}</td>)}
                       <td className="text-right tabular-nums">{num(p.total, 2)}</td>
                       <td className="text-right tabular-nums">{num(p.quantidadeTotal)}</td>
-                      <td className="text-right tabular-nums whitespace-nowrap">{num(p.precoAtual?.valor, 3)}{p.precoAtual?.extra ? ` + ${num(p.precoAtual.extra, 3)}` : ""}</td>
+                      <td className="text-right tabular-nums whitespace-nowrap">{num(p.precoAtual?.valor, 3)}{p.precoAtual?.extra ? <span className="text-slate-400"> ({num(p.precoAtual.valor - p.precoAtual.extra, 3)} + {num(p.precoAtual.extra, 3)})</span> : ""}</td>
                       <td className={`text-right tabular-nums ${p.mlr !== null && p.mlr < 0 ? "text-red-600" : ""}`}>{num(p.mlr, 2)}</td>
                       <td className="text-right tabular-nums">{num(p.precoMinimo?.valor, 2)}</td>
                       <td className="text-right tabular-nums">{num(p.precoIdeal?.valor, 2)}</td>

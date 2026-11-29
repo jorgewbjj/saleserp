@@ -1,0 +1,59 @@
+import { chaveMes, deIdx, type Periodo } from "@/lib/produtos";
+import { rotuloMes } from "@/lib/vendas";
+
+/** Formulário de filtros (GET): período, cliente, vendedor e busca. */
+export function Filtros({ per, sp, clientes, vendedores, acao, busca = true, mostrarCliente = true }: {
+  per: Periodo; sp: Record<string, string | undefined>;
+  clientes: { id: string; razaoSocial: string; codigo: string | null }[];
+  vendedores: { id: string; nome: string }[]; acao: string; busca?: boolean; mostrarCliente?: boolean;
+}) {
+  const opMes = per.disponiveis.map((i) => <option key={i} value={chaveMes(i)}>{rotuloMes(deIdx(i).ano, deIdx(i).mes)}</option>);
+  return (
+    <form action={acao} className="card grid grid-cols-2 gap-2 sm:grid-cols-3 lg:flex lg:flex-wrap lg:items-end">
+      <label className="text-xs text-slate-500">De
+        <select name="de" defaultValue={chaveMes(per.de)} className="input mt-1">{opMes}</select>
+      </label>
+      <label className="text-xs text-slate-500">Até
+        <select name="ate" defaultValue={chaveMes(per.ate)} className="input mt-1">{opMes}</select>
+      </label>
+      {mostrarCliente && (
+        <label className="col-span-2 text-xs text-slate-500 sm:col-span-1 lg:w-72">Cliente
+          <select name="cliente" defaultValue={sp.cliente ?? ""} className="input mt-1">
+            <option value="">Todos os clientes</option>
+            {clientes.map((c) => <option key={c.id} value={c.id}>{c.razaoSocial}</option>)}
+          </select>
+        </label>
+      )}
+      {vendedores.length > 0 && (
+        <label className="text-xs text-slate-500">Vendedor
+          <select name="vendedor" defaultValue={sp.vendedor ?? ""} className="input mt-1">
+            <option value="">Todos</option>
+            {vendedores.map((v) => <option key={v.id} value={v.id}>{v.nome}</option>)}
+            <option value="sem">Sem vendedor</option>
+          </select>
+        </label>
+      )}
+      {busca && (
+        <label className="text-xs text-slate-500">Produto
+          <input name="q" defaultValue={sp.q ?? ""} placeholder="Ex.: SOFT" className="input mt-1" />
+        </label>
+      )}
+      <button className="btn col-span-2 sm:col-span-1">Aplicar</button>
+    </form>
+  );
+}
+
+/** Mantém os filtros ao navegar entre lista, detalhe e exportação. */
+export function qs(sp: Record<string, string | undefined>, extra: Record<string, string> = {}) {
+  const p = new URLSearchParams();
+  for (const k of ["de", "ate", "cliente", "vendedor", "q"]) if (sp[k]) p.set(k, sp[k]!);
+  for (const [k, v] of Object.entries(extra)) p.set(k, v);
+  const s = p.toString();
+  return s ? `?${s}` : "";
+}
+
+export function Variacao({ atual, anterior }: { atual: number; anterior: number }) {
+  if (!anterior) return atual > 0 ? <span className="text-slate-400">novo</span> : <span className="text-slate-300">—</span>;
+  const v = (atual / anterior - 1) * 100;
+  return <span className={v >= 0 ? "text-emerald-700" : "text-red-600"}>{v >= 0 ? "+" : ""}{v.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%</span>;
+}

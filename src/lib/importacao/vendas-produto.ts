@@ -20,6 +20,7 @@ const MESES: Record<string, number> = {
 
 export interface MesRelatorio { ano: number; mes: number; rotulo: string }
 
+/** valor = preço total. Quando o relatório traz dois preços ("9,730 + 4,170"), valor é a soma e extra é a segunda parcela. */
 export interface Preco { valor: number; extra: number | null }
 
 export interface ProdutoRelatorio {
@@ -86,7 +87,8 @@ function lerPreco(s: string): Preco | null {
   const m = RE_PRECO.exec(s.trim());
   if (m) {
     const a = lerNumero(m[1]), b = lerNumero(m[2]);
-    return a === null ? null : { valor: a, extra: b };
+    if (a === null) return null;
+    return { valor: Math.round((a + (b ?? 0)) * 10000) / 10000, extra: b };
   }
   const v = lerNumero(s);
   return v === null ? null : { valor: v, extra: null };

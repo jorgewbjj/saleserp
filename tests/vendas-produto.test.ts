@@ -59,7 +59,7 @@ describe("Relatório de vendas por produto", () => {
     expect(c).toMatchObject({ codigo: "01552", prazo: "180", prazoMedio: 180, indice: 0.4621, total: 17237.25, mlr: 5.93 });
     expect(c.produtos[0]).toMatchObject({
       produto: "FX PA 9065 NEW CONC", valores: [null, null, 13900], quantidades: [null, null, 1000],
-      precoAtual: { valor: 9.73, extra: 4.17 }, mlr: 6.15, precoMinimo: { valor: 9.54, extra: 4.04 }, frete: 15, dataRef: "2025-12-15",
+      precoAtual: { valor: 13.9, extra: 4.17 }, mlr: 6.15, precoMinimo: { valor: 13.58, extra: 4.04 }, frete: 15, dataRef: "2025-12-15",
     });
     expect(c.produtos[1]).toMatchObject({ inativo: true, valores: [3762.5, -425.25, null], quantidades: [215, -15, null], mlr: -5.14 });
     expect(r.totalGeral).toMatchObject({ total: 17237.25, quantidadeTotal: 1200 });

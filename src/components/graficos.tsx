@@ -216,3 +216,95 @@ function Linha({ cor, rotulo, valor }: { cor: string; rotulo: string; valor: num
     </div>
   );
 }
+
+/** Barras mês a mês (valor) com quantidade e preço médio no toque/hover. */
+export function GraficoSerieMensal({ pontos, destaque }: {
+  pontos: { rotulo: string; valor: number; quantidade?: number }[];
+  /** índices de meses do período escolhido (ficam em azul forte) */
+  destaque?: boolean[];
+}) {
+  const [hover, setHover] = useState<number | null>(null);
+  const [ref, largura] = useLargura(800);
+  const estreito = largura < 520;
+  const W = largura, H = estreito ? 200 : 240, M = { e: estreito ? 60 : 68, d: 4, t: 12, b: 28 };
+  const { topo, ticks } = escala(Math.max(...pontos.map((p) => p.valor), 1) * 1.05);
+  const banda = (W - M.e - M.d) / Math.max(pontos.length, 1);
+  const larg = Math.max(2, Math.min(36, banda - 4));
+  const y = (v: number) => H - M.b - (Math.max(v, 0) / topo) * (H - M.t - M.b);
+  const passoRotulo = Math.max(1, Math.ceil(46 / banda));
+  const h = hover === null ? null : pontos[hover];
+  return (
+    <div className="relative" ref={ref}>
+      <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label="Vendas por mês" style={{ touchAction: "pan-y" }}
+        onPointerLeave={(e) => e.pointerType === "mouse" && setHover(null)}>
+        {ticks.map((t) => (
+          <g key={t}>
+            <line x1={M.e} x2={W - M.d} y1={y(t)} y2={y(t)} stroke={COR.grade} />
+            <text x={M.e - 8} y={y(t) + 4} textAnchor="end" fontSize={11} fill={COR.texto}>{brlCurto(t)}</text>
+          </g>
+        ))}
+        {pontos.map((p, i) => {
+          const cx = M.e + banda * i + banda / 2;
+          const forte = !destaque || destaque[i];
+          return (
+            <g key={i} onPointerEnter={() => setHover(i)} onPointerDown={() => setHover(i)}>
+              <rect x={M.e + banda * i} y={M.t} width={banda} height={H - M.t - M.b} fill={hover === i ? "#f1f5f9" : "transparent"} />
+              {p.valor > 0 && <rect x={cx - larg / 2} y={y(p.valor)} width={larg} height={H - M.b - y(p.valor)} rx={Math.min(3, larg / 3)} fill={COR.atual} opacity={forte ? 1 : 0.35} />}
+              {(pontos.length - 1 - i) % passoRotulo === 0 && (
+                <text x={cx} y={H - 8} textAnchor={i === pontos.length - 1 && cx + 22 > W ? "end" : "middle"} fontSize={11} fill={COR.texto}>{p.rotulo}</text>
+              )}
+            </g>
+          );
+        })}
+      </svg>
+      {h && hover !== null && (
+        <div className="pointer-events-none absolute top-2 z-10 whitespace-nowrap rounded-md border border-slate-200 bg-white px-3 py-2 text-xs shadow"
+          style={{ left: `${((M.e + banda * hover + banda / 2) / W) * 100}%`, transform: hover > pontos.length / 2 ? "translateX(-105%)" : "translateX(8px)" }}>
+          <div className="mb-1 font-medium">{h.rotulo}</div>
+          <div>Valor: <b>{brl(h.valor)}</b></div>
+          {h.quantidade !== undefined && <div>Quantidade: {h.quantidade.toLocaleString("pt-BR")}</div>}
+          {h.quantidade ? <div>Preço médio: {(h.valor / h.quantidade).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div> : null}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Linha simples para evolução de preço (eixo à esquerda em R$ com 2 casas). */
+export function GraficoLinhaPreco({ pontos }: { pontos: { rotulo: string; valor: number | null }[] }) {
+  const [hover, setHover] = useState<number | null>(null);
+  const [ref, largura] = useLargura(600);
+  const W = largura, H = 180, M = { e: 52, d: 12, t: 12, b: 26 };
+  const vals = pontos.map((p) => p.valor).filter((v): v is number => v !== null);
+  if (!vals.length) return null;
+  const min = Math.min(...vals) * 0.97, max = Math.max(...vals) * 1.03 || 1;
+  const n = pontos.length;
+  const x = (i: number) => M.e + (n === 1 ? (W - M.e - M.d) / 2 : (i / (n - 1)) * (W - M.e - M.d));
+  const y = (v: number) => H - M.b - ((v - min) / (max - min || 1)) * (H - M.t - M.b);
+  const d = pontos.map((p, i) => (p.valor === null ? null : `${x(i)},${y(p.valor)}`)).filter(Boolean).join(" L ");
+  const fmt = (v: number) => v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return (
+    <div className="relative" ref={ref}>
+      <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label="Evolução do preço" style={{ touchAction: "pan-y" }}
+        onPointerLeave={(e) => e.pointerType === "mouse" && setHover(null)}
+        onPointerMove={(e) => { const r = e.currentTarget.getBoundingClientRect(); const px = ((e.clientX - r.left) / r.width) * W; setHover(Math.max(0, Math.min(n - 1, Math.round(((px - M.e) / (W - M.e - M.d)) * (n - 1))))); }}
+        onPointerDown={(e) => { const r = e.currentTarget.getBoundingClientRect(); const px = ((e.clientX - r.left) / r.width) * W; setHover(Math.max(0, Math.min(n - 1, Math.round(((px - M.e) / (W - M.e - M.d)) * (n - 1))))); }}>
+        {[min, (min + max) / 2, max].map((t) => (
+          <g key={t}><line x1={M.e} x2={W - M.d} y1={y(t)} y2={y(t)} stroke={COR.grade} />
+            <text x={M.e - 6} y={y(t) + 4} textAnchor="end" fontSize={11} fill={COR.texto}>{fmt(t)}</text></g>
+        ))}
+        <path d={`M ${d}`} stroke={COR.atual} strokeWidth={2.5} fill="none" strokeLinejoin="round" />
+        {pontos.map((p, i) => p.valor !== null && n <= 40 && <circle key={i} cx={x(i)} cy={y(p.valor)} r={hover === i ? 4.5 : 2.5} fill={COR.atual} />)}
+        <text x={x(0)} y={H - 6} textAnchor="start" fontSize={11} fill={COR.texto}>{pontos[0].rotulo}</text>
+        {n > 1 && <text x={x(n - 1)} y={H - 6} textAnchor="end" fontSize={11} fill={COR.texto}>{pontos[n - 1].rotulo}</text>}
+      </svg>
+      {hover !== null && pontos[hover].valor !== null && (
+        <div className="pointer-events-none absolute top-2 z-10 whitespace-nowrap rounded-md border border-slate-200 bg-white px-3 py-2 text-xs shadow"
+          style={{ left: `${(x(hover) / W) * 100}%`, transform: hover > n / 2 ? "translateX(-105%)" : "translateX(8px)" }}>
+          <div className="font-medium">{pontos[hover].rotulo}</div>
+          <div>Preço médio: <b>{fmt(pontos[hover].valor!)}</b></div>
+        </div>
+      )}
+    </div>
+  );
+}

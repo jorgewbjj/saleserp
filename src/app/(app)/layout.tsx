@@ -6,9 +6,10 @@ import { BarraInferior, MenuTopo, type ItemMenu } from "./navegacao";
 
 const MENU: (ItemMenu & { permissao: Permissao })[] = [
   { href: "/", rotulo: "Programação", icone: "agenda", permissao: "agenda.ver" },
-  { href: "/painel", rotulo: "Painel", icone: "painel", permissao: "painel.ver" },
   { href: "/vendas", rotulo: "Vendas", icone: "vendas", permissao: "faturamento.ver" },
+  { href: "/produtos", rotulo: "Produtos", icone: "produtos", permissao: "faturamento.ver" },
   { href: "/clientes", rotulo: "Clientes", icone: "clientes", permissao: "cliente.ver" },
+  { href: "/painel", rotulo: "Painel", icone: "painel", permissao: "painel.ver" },
   { href: "/importar", rotulo: "Importar", icone: "importar", permissao: "importacao.executar" },
   { href: "/equipe", rotulo: "Equipe", icone: "equipe", permissao: "equipe.gerenciar" },
   { href: "/usuarios", rotulo: "Usuários", icone: "usuarios", permissao: "usuario.gerenciar" },

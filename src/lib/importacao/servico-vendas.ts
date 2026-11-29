@@ -49,7 +49,8 @@ export async function confirmarVendasProduto(importacaoId: string, conteudo: Pri
     for (const c of rel.clientes) for (const p of c.produtos) {
       const k = normalizarNome(p.produto);
       const atual = nomes.get(k);
-      nomes.set(k, { descricao: p.produto, inativo: (atual?.inativo ?? false) || p.inativo });
+      // "INATIVO" vem por cliente; o produto só fica inativo se estiver inativo em todas as linhas
+      nomes.set(k, { descricao: p.produto, inativo: (atual?.inativo ?? true) && p.inativo });
     }
     const prodExist = new Map(
       (await tx.produto.findMany({ where: { codigo: { in: [...nomes.keys()] } }, select: { id: true, codigo: true } }))
