@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { LinhaPos } from "@/lib/importacao/pdf";
-import { lerNumero, lerRelatorioVendas } from "@/lib/importacao/vendas-produto";
+import { lerNumero, lerRelatorioVendas, mesesParciais } from "@/lib/importacao/vendas-produto";
 
 /** Monta uma linha a partir de [texto, x inicial, x final] (posições do relatório real). */
 const L = (...itens: [string, number, number][]): LinhaPos => itens.map(([s, x, xf]) => ({ s, x, xf }));
@@ -65,6 +65,48 @@ describe("Relatório de vendas por produto", () => {
     expect(r.totalGeral).toMatchObject({ total: 17237.25, quantidadeTotal: 1200 });
     expect(r.avisos).toEqual([]);
     expect(r.ignoradas).toEqual([]);
+  });
+
+  it("aceita período longo (13 meses, virada de ano) com colunas mais estreitas", () => {
+    const rot = ["OUT/24", "NOV/24", "DEZ/24", "JAN/25", "FEV/25", "MAR/25", "ABR/25", "MAI/25", "JUN/25", "JUL/25", "AGO/25", "SET/25", "OUT/25"];
+    const borda = (i: number) => 95 + i * 36;
+    const cab: LinhaPos[] = [
+      L(["MATRIZ", 20, 58], ["BASE:", 633, 664], ["30/11/2026", 669, 719]),
+      L(["RELATÓRIO DE VENDAS POR PRODUTO DE 01/10/2024 A 31/10/2025", 20, 348]),
+      L(["TIPO CFOP:", 18, 69], ["VENDAS", 73, 111], ["REPRESENTANTE:", 231, 314], ["NUCLEO SUL", 320, 378]),
+      L(["CLIENTE", 17, 52], ...rot.map((r, i): [string, number, number] => [r, borda(i) - 26, borda(i)]),
+        ["TOTAL", 616, 643], ["ATUAL", 654, 681], ["MLR", 691, 709], ["MÍNIMO", 719, 750], ["IDEAL", 768, 792], ["FRETE", 801, 827]),
+    ];
+    const v = (s: string, i: number): [string, number, number] => [s, borda(i) - s.length * 4, borda(i)];
+    const pag: LinhaPos[] = [
+      ...cab,
+      L(["00951", 17, 40], ["AJ BENEFICIAMENTO", 46, 140], ["PRAZO: 30 (30)", 580, 643]),
+      L(["SOFT 4044", 17, 50], v("1.000,00", 0), v("2.000,00", 3), v("500,50", 12), ["3.500,50", 619, 643], ["10,000", 656, 675], ["5,00", 699, 711], ["9,00", 729, 741], ["10,00", 773, 785], ["5,00", 814, 826]),
+      L(v("100", 0), v("200", 3), v("50", 12), ["350", 632, 643], ["01/01/2025", 650, 681], ["0,5000", 807, 826]),
+      L(["TOTAL", 17, 38], v("1.000,00", 0), v("2.000,00", 3), v("500,50", 12), ["3.500,50", 616, 643], ["5,00", 699, 711]),
+      L(v("100", 0), v("200", 3), v("50", 12), ["350", 627, 643], ["0,5000", 807, 826]),
+      L(["TOTAL", 17, 38], v("1.000,00", 0), v("2.000,00", 3), v("500,50", 12), ["3.500,50", 604, 643]),
+      L(v("100", 0), v("200", 3), v("50", 12), ["350", 616, 643]),
+    ];
+    const r = lerRelatorioVendas([pag]);
+    expect(r.meses).toHaveLength(13);
+    expect(r.meses[3]).toMatchObject({ ano: 2025, mes: 1 });
+    const p = r.clientes[0].produtos[0];
+    expect(p.valores[0]).toBe(1000);
+    expect(p.valores[3]).toBe(2000);
+    expect(p.valores[12]).toBe(500.5);
+    expect(p.valores.filter((x) => x !== null)).toHaveLength(3);
+    expect(p.quantidades[3]).toBe(200);
+    expect(r.totalGeral?.total).toBe(3500.5);
+    expect(r.avisos).toEqual([]);
+    expect(r.mesesParciais).toEqual([]);
+  });
+
+  it("marca meses cobertos só em parte (mas não o mês corrente)", () => {
+    const meses = [{ ano: 2025, mes: 3, rotulo: "MAR/25" }, { ano: 2025, mes: 4, rotulo: "ABR/25" }, { ano: 2025, mes: 5, rotulo: "MAI/25" }];
+    expect(mesesParciais({ meses, periodoInicio: "2025-03-15", periodoFim: "2025-05-20", base: "2026-11-30" })).toEqual(["MAR/25", "MAI/25"]);
+    expect(mesesParciais({ meses, periodoInicio: "2025-03-01", periodoFim: "2025-05-31", base: "2026-11-30" })).toEqual([]);
+    expect(mesesParciais({ meses, periodoInicio: "2025-03-01", periodoFim: "2025-05-20", base: "2025-05-20" })).toEqual([]);
   });
 
   // Teste com o PDF real (não fica no repositório): RELATORIO_PDF=/caminho/relatorio.pdf npm test

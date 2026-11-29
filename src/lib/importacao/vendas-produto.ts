@@ -67,6 +67,8 @@ export interface RelatorioVendas {
   totalGeral: { valores: (number | null)[]; quantidades: (number | null)[]; total: number; quantidadeTotal: number } | null;
   avisos: string[];
   ignoradas: string[];
+  /** Meses que o período cobre só em parte (fora o mês corrente): não substituem o que já está gravado */
+  mesesParciais: string[];
 }
 
 const RE_NUM = /^-?\.?(\d{1,3}(\.\d{3})+|\d+)(,\d+)?$/;
@@ -184,7 +186,7 @@ const RE_CLIENTE = /^\d{4,6}$/;
 export function lerRelatorioVendas(paginas: LinhaPos[][]): RelatorioVendas {
   const rel: RelatorioVendas = {
     titulo: "", periodoInicio: null, periodoFim: null, base: null, geradoEm: null, dolar: null,
-    representante: null, tipoCfop: null, meses: [], clientes: [], totalGeral: null, avisos: [], ignoradas: [],
+    representante: null, tipoCfop: null, meses: [], clientes: [], totalGeral: null, avisos: [], ignoradas: [], mesesParciais: [],
   };
   const porCodigo = new Map<string, ClienteRelatorio>();
   let col: Colunas | null = null;
@@ -329,7 +331,23 @@ export function lerRelatorioVendas(paginas: LinhaPos[][]): RelatorioVendas {
   }
 
   conferir(rel);
+  rel.mesesParciais = mesesParciais(rel);
   return rel;
+}
+
+/**
+ * Primeiro mês parcial se o período não começa no dia 1.
+ * Último mês parcial se o período não termina no fim do mês, a não ser que termine na data base (mês corrente).
+ */
+export function mesesParciais(rel: Pick<RelatorioVendas, "meses" | "periodoInicio" | "periodoFim" | "base">): string[] {
+  const r: string[] = [];
+  const primeiro = rel.meses[0], ultimo = rel.meses.at(-1);
+  if (primeiro && rel.periodoInicio && !rel.periodoInicio.endsWith("-01")) r.push(primeiro.rotulo);
+  if (ultimo && rel.periodoFim && rel.periodoFim !== rel.base) {
+    const fimMes = new Date(Date.UTC(ultimo.ano, ultimo.mes, 0)).toISOString().slice(0, 10);
+    if (rel.periodoFim < fimMes && !r.includes(ultimo.rotulo)) r.push(ultimo.rotulo);
+  }
+  return r;
 }
 
 /** Confere somas: produtos x total do cliente, clientes x total geral, meses x total da linha. */

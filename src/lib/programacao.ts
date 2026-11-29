@@ -1,3 +1,4 @@
+import { faturadoPorDiaRelatorio } from "./relatorio-faturado";
 import { comEscopo, prisma, type Escopo } from "./db";
 import { chave, ehDiaUtil, feriadosNacionais } from "./dias-uteis";
 import { iso, somarDias } from "./datas";
@@ -62,6 +63,14 @@ export async function dadosProgramacao(escopo: Escopo, segunda: Date, hoje: Date
     }
 
     const faturadoDia = new Map(fatDias.map((f) => [chave(f.dataEmissao), Number(f._sum.valorTotal ?? 0)]));
+    // Sem notas: faturado do dia = diferença entre relatórios diários de vendas (empresa toda)
+    if (!faturadoDia.size && escopo.tudo) {
+      for (const [d, v] of await faturadoPorDiaRelatorio(tx, segunda, somarDias(segunda, 7))) {
+        // Relatório de sábado/domingo entra na sexta
+        const k = d > chave(sexta) ? chave(sexta) : d;
+        faturadoDia.set(k, (faturadoDia.get(k) ?? 0) + v);
+      }
+    }
 
     // Aniversariantes da semana (compara só dia/mês)
     const mmddSemana = new Map(dias.map((d) => [chave(d).slice(5), d]));

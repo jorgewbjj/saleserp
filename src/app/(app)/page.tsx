@@ -118,7 +118,8 @@ export default async function Programacao({ searchParams }: { searchParams: Prom
             </div>
             <p className="text-xs text-slate-500">
               Atingido = faturado ÷ meta. Programado não conta.
-              {painel.fonte === "fotos" && painel.dataFonte && <> Fonte: foto diária de {ddmm(painel.dataFonte)} (ainda sem notas importadas no mês).</>}
+              {painel.fonte === "relatorio" && painel.dataFonte && <> Faturado: relatório de vendas por produto, base {ddmm(painel.dataFonte)}.</>}
+              {painel.fonte === "fotos" && painel.dataFonte && <> Fonte: foto diária de {ddmm(painel.dataFonte)} (ainda sem relatório importado no mês).</>}
             </p>
           </section>
           <section className="card">

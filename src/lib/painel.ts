@@ -1,6 +1,7 @@
 import { comEscopo, prisma, type Escopo } from "@/lib/db";
 import { diasUteisDoMes, chave } from "@/lib/dias-uteis";
 import { calcularPainel } from "@/lib/indicadores";
+import { faturadoMesRelatorio } from "@/lib/relatorio-faturado";
 
 /** Dados do painel do mês, sempre filtrados pelo escopo do usuário (RLS). */
 export async function dadosPainel(escopo: Escopo, ano: number, mes: number, hoje: Date) {
@@ -37,8 +38,20 @@ export async function dadosPainel(escopo: Escopo, ano: number, mes: number, hoje
     let programado = Number(prog._sum.valor ?? 0);
     let metaFinal = meta;
     let decorridos = dias.decorridos;
-    let fonte: "notas" | "fotos" = "notas";
+    let fonte: "relatorio" | "notas" | "fotos" = "notas";
     let dataFonte: Date | null = null;
+    let porVend = porVendedor.map((r) => ({ vendedorId: r.vendedorId, valor: Number(r._sum.valorTotal ?? 0) }));
+
+    // Fonte principal: Relatório de vendas por produto (valores faturados)
+    const rel = await faturadoMesRelatorio(tx, ano, mes);
+    if (rel) {
+      fonte = "relatorio";
+      faturado = rel.valor;
+      dataFonte = rel.base;
+      if (rel.base) decorridos = diasUteisDoMes(ano, mes, rel.base < ate ? rel.base : ate, extras).decorridos;
+      porVend = (await tx.vendaMensal.groupBy({ by: ["vendedorId"], _sum: { valor: true }, where: { ano, mes } }))
+        .map((r) => ({ vendedorId: r.vendedorId, valor: Number(r._sum.valor ?? 0) }));
+    }
 
     // Sem notas no mês: a empresa usa a última foto diária do histórico
     if (escopo.tudo && faturado === 0) {
@@ -67,10 +80,10 @@ export async function dadosPainel(escopo: Escopo, ano: number, mes: number, hoje
 
     const nomes = new Map(vendedores.map((v) => [v.id, v.nome]));
     const metaPorVend = new Map(metaVendedores.map((m) => [m.vendedorId!, Number(m.valor)]));
-    const ranking = porVendedor
+    const ranking = porVend
       .filter((r) => r.vendedorId)
       .map((r) => {
-        const faturado = Number(r._sum.valorTotal ?? 0);
+        const faturado = r.valor;
         const metaV = metaPorVend.get(r.vendedorId!) ?? 0;
         return { nome: nomes.get(r.vendedorId!) ?? "?", faturado, meta: metaV, pct: metaV > 0 ? faturado / metaV : null };
       })

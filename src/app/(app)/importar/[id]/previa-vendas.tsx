@@ -32,8 +32,15 @@ export function PreviaVendas({ id, arquivo, status, rel }: {
         <p className="text-sm font-medium">Status: {status === "CONFIRMADA" ? "gravada" : "descartada"}.</p>
       )}
       <p className="text-xs text-slate-500">
-        Ao gravar, as vendas de {rel.meses.map((m) => m.rotulo).join(", ")} do representante {rel.representante} são substituídas por estas.
+        Ao gravar, as vendas de {rel.meses.filter((m) => !(rel.mesesParciais ?? []).includes(m.rotulo)).map((m) => m.rotulo).join(", ")} são substituídas por estas.
+        Clientes e produtos novos são cadastrados automaticamente.
       </p>
+      {(rel.mesesParciais ?? []).length > 0 && (
+        <p className="text-sm text-amber-700">
+          O período cobre só parte de {rel.mesesParciais.join(" e ")}. Esses meses não serão gravados, para não apagar valores completos.
+          Para atualizá-los, gere o relatório do dia 1 ao último dia do mês.
+        </p>
+      )}
 
       <div className="card overflow-x-auto">
         <table className="tabela">

@@ -17,6 +17,10 @@ export async function confirmarVendasProduto(importacaoId: string, conteudo: Pri
   if (!rel.base) throw new Error("Relatório sem data base.");
   const base = data(rel.base);
   const representante = rel.representante ?? "GERAL";
+  // Meses cobertos só em parte pelo período não substituem o que já está gravado
+  const parciais = new Set(rel.mesesParciais ?? []);
+  const usar = rel.meses.map((m) => !parciais.has(m.rotulo));
+  const mesesUsados = rel.meses.filter((_, i) => usar[i]);
 
   return comEscopo(ESCOPO_SISTEMA, async (tx) => {
     // Clientes
@@ -70,6 +74,7 @@ export async function confirmarVendasProduto(importacaoId: string, conteudo: Pri
       for (const p of c.produtos) {
         const produtoId = prod.get(normalizarNome(p.produto))!;
         rel.meses.forEach((m, i) => {
+          if (!usar[i]) return;
           const valor = p.valores[i] ?? 0, quantidade = p.quantidades[i] ?? 0;
           if (!valor && !quantidade) return;
           const k = `${m.ano}-${m.mes}-${clienteId}-${produtoId}`;
@@ -82,8 +87,9 @@ export async function confirmarVendasProduto(importacaoId: string, conteudo: Pri
       }
     }
     const removidas = await tx.vendaMensal.deleteMany({
-      where: { representante, OR: rel.meses.map((m) => ({ ano: m.ano, mes: m.mes })) },
+      where: { representante, OR: mesesUsados.map((m) => ({ ano: m.ano, mes: m.mes })) },
     });
+    if (!mesesUsados.length) throw new Error("Nenhum mês completo no relatório para gravar.");
     await tx.vendaMensal.createMany({ data: [...vendas.values()] });
 
     // Preços e margem na data base
@@ -107,6 +113,7 @@ export async function confirmarVendasProduto(importacaoId: string, conteudo: Pri
     // Totais da empresa na data base
     if (rel.totalGeral) {
       for (const [i, m] of rel.meses.entries()) {
+        if (!usar[i]) continue;
         const valores = { valor: rel.totalGeral.valores[i] ?? 0, quantidade: rel.totalGeral.quantidades[i] ?? 0 };
         await tx.totalRelatorio.upsert({
           where: { data_representante_ano_mes: { data: base, representante, ano: m.ano, mes: m.mes } },

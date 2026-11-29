@@ -1,5 +1,6 @@
 import { comEscopo, prisma, type Escopo } from "./db";
 import { chave, ehDiaUtil } from "./dias-uteis";
+import { acumuladoRelatorio, faturadoMesRelatorio } from "./relatorio-faturado";
 
 /**
  * Séries para os gráficos de meta.
@@ -7,7 +8,7 @@ import { chave, ehDiaUtil } from "./dias-uteis";
  * usa o histórico das fotos diárias (só para quem vê a empresa toda).
  */
 
-export type Fonte = "notas" | "fotos" | "nenhuma";
+export type Fonte = "relatorio" | "notas" | "fotos" | "nenhuma";
 
 export interface SerieMes {
   ano: number;
@@ -73,10 +74,26 @@ export async function serieMes(escopo: Escopo, ano: number, mes: number, hoje: D
   const meta = await metaDoMes(escopo, ano, mes);
   const ate = chave(hoje);
 
-  const { notas, historico } = await comEscopo(escopo, async (tx) => ({
+  const { notas, historico, rel, relDiario } = await comEscopo(escopo, async (tx) => ({
     notas: await tx.notaFiscal.groupBy({ by: ["dataEmissao"], _sum: { valorTotal: true }, where: { dataEmissao: { gte: inicio, lt: fim } } }),
     historico: escopo.tudo ? await tx.historicoDiario.findMany({ where: { data: { gte: inicio, lt: fim } } }) : [],
+    rel: await faturadoMesRelatorio(tx, ano, mes),
+    relDiario: escopo.tudo ? await acumuladoRelatorio(tx, ano, mes) : new Map<string, number>(),
   }));
+
+  // Relatório de vendas: acumulado em cada data base; dias sem relatório usam a foto diária (se houver)
+  if (rel) {
+    const porData = new Map<string, number>();
+    for (const h of historico) if (chave(h.data) <= ate) porData.set(chave(h.data), Number(h.faturado));
+    for (const [d, v] of relDiario) porData.set(d, v);
+    if (rel.base) {
+      // Garante que o último ponto seja o total atual visível para o usuário (carteira ou empresa)
+      for (const d of [...porData.keys()]) if (d > chave(rel.base)) porData.delete(d);
+      porData.set(chave(rel.base), rel.valor);
+    }
+    const metaHist = meta || Number(historico.at(-1)?.meta ?? 0);
+    return { ano, mes, dias, acumulado: carregarAcumulado(dias, porData), meta: metaHist, fonte: "relatorio" };
+  }
 
   if (notas.length > 0) {
     const porData = new Map(notas.map((n) => [chave(n.dataEmissao), Number(n._sum.valorTotal ?? 0)]));
@@ -108,6 +125,7 @@ export async function ultimosMeses(escopo: Escopo, hoje: Date, n = 12): Promise<
       FROM nota_fiscal WHERE data_emissao >= ${inicio} AND data_emissao < ${fim} GROUP BY 1, 2`,
     metas: await tx.meta.findMany({ where: { OR: meses.map((m) => ({ ano: m.ano, mes: m.mes })) } }),
     mensal: escopo.tudo ? await tx.historicoMensal.findMany({ where: { OR: meses.map((m) => ({ ano: m.ano, mes: m.mes })) } }) : [],
+    relatorio: await tx.vendaMensal.groupBy({ by: ["ano", "mes"], _sum: { valor: true }, where: { OR: meses.map((m) => ({ ano: m.ano, mes: m.mes })) } }),
     ultimoDiario: escopo.tudo ? await tx.historicoDiario.findFirst({ where: { data: { gte: new Date(Date.UTC(hoje.getUTCFullYear(), hoje.getUTCMonth(), 1)), lte: hoje } }, orderBy: { data: "desc" } }) : null,
   }));
 
@@ -118,7 +136,8 @@ export async function ultimosMeses(escopo: Escopo, hoje: Date, n = 12): Promise<
     const metasMes = dados.metas.filter((m) => m.ano === ano && m.mes === mes);
     const metaEmp = metasMes.find((m) => m.vendedorId === null);
     const meta = escopo.tudo && metaEmp ? Number(metaEmp.valor) : metasMes.filter((m) => m.vendedorId).reduce((s, m) => s + Number(m.valor), 0) || Number(hist?.meta ?? 0);
-    let faturado: number | null = nota > 0 ? nota : null;
+    const rel = dados.relatorio.find((x) => x.ano === ano && x.mes === mes);
+    let faturado: number | null = rel ? Number(rel._sum.valor ?? 0) : nota > 0 ? nota : null;
     if (faturado === null && hist?.faturado) faturado = Number(hist.faturado);
     if (faturado === null && atual && dados.ultimoDiario) faturado = Number(dados.ultimoDiario.faturado);
     return { ano, mes, faturado, meta, parcial: atual };
