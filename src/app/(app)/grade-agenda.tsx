@@ -9,12 +9,11 @@ interface Pessoa { id: string; nome: string; tipo: string; editavel: boolean }
 interface Edicao { pessoaId: string; dias: string[]; item?: ItemAgenda }
 
 const OUTRO = "__outro";
-const brl = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
 
 /** Grade da semana: clique no nome, no dia ou numa visita para alocar/editar. */
 export function GradeAgenda(p: {
   dias: Dia[]; pessoas: Pessoa[]; celulas: Record<string, ItemAgenda[]>;
-  faturadoDia: Record<string, number>; faturadoSemana: number; clientes: { id: string; nome: string }[];
+  clientes: { id: string; nome: string }[];
 }) {
   const [edicao, setEdicao] = useState<Edicao | null>(null);
   const primeiroUtil = p.dias.find((d) => d.hoje && d.util)?.chave ?? p.dias.find((d) => d.util)?.chave ?? p.dias[0].chave;
@@ -27,10 +26,7 @@ export function GradeAgenda(p: {
       {/* Celular e tablet: um cartão por dia */}
       <section className="space-y-3 lg:hidden">
         <div className="card">
-          <div className="flex items-baseline justify-between">
-            <h2 className="font-bold">Agenda da semana</h2>
-            <span className="text-sm tabular-nums text-slate-600">Faturado {brl(p.faturadoSemana)}</span>
-          </div>
+          <h2 className="font-bold">Agenda da semana</h2>
           {editaveis.length > 0 && (
             <>
               <p className="mt-2 text-xs text-slate-500">Toque no nome para alocar:</p>
@@ -55,7 +51,6 @@ export function GradeAgenda(p: {
                   {dia.hoje && <span className="ml-2 rounded-full bg-sky-100 px-2 py-0.5 text-xs text-sky-800">hoje</span>}
                   {dia.feriado && <span className="ml-2 text-xs text-slate-500">{dia.feriado}</span>}
                 </div>
-                <span className="text-sm tabular-nums text-slate-600">{p.faturadoDia[dia.chave] ? brl(p.faturadoDia[dia.chave]) : ""}</span>
               </div>
               <ul className="mt-2 divide-y divide-slate-100">
                 {itens.map(({ pe, c }) => (
@@ -90,7 +85,6 @@ export function GradeAgenda(p: {
           <thead>
             <tr className="bg-slate-100 text-left">
               <th className="sticky left-0 z-10 w-28 bg-slate-100 px-2 py-2">Dia</th>
-              <th className="w-28 px-2 py-2 text-right">Faturado</th>
               {p.pessoas.map((pe) => (
                 <th key={pe.id} className="px-1 py-1">
                   {pe.editavel ? (
@@ -114,7 +108,6 @@ export function GradeAgenda(p: {
                   {dia.nome}
                   <div className="text-xs font-normal text-slate-500">{dia.ddmm}{dia.feriado ? ` · ${dia.feriado}` : ""}</div>
                 </td>
-                <td className="px-2 py-2 text-right tabular-nums">{p.faturadoDia[dia.chave] ? brl(p.faturadoDia[dia.chave]) : "—"}</td>
                 {p.pessoas.map((pe) => {
                   const itens = p.celulas[`${pe.id}|${dia.chave}`] ?? [];
                   return (
@@ -141,11 +134,6 @@ export function GradeAgenda(p: {
                 })}
               </tr>
             ))}
-            <tr className="border-t-2 border-slate-300 font-medium">
-              <td className="sticky left-0 bg-white px-2 py-2">Semana</td>
-              <td className="px-2 py-2 text-right tabular-nums">{brl(p.faturadoSemana)}</td>
-              <td colSpan={p.pessoas.length} />
-            </tr>
           </tbody>
         </table>
         {p.pessoas.length === 0 && <p className="p-4 text-sm text-slate-500">Nenhuma pessoa cadastrada no seu escopo.</p>}
