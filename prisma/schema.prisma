@@ -57,23 +57,12 @@ model Usuario {
   permissoesExtra     String[]     @default([]) @map("permissoes_extra")
   /// Permissões do papel retiradas deste usuário
   permissoesRemovidas String[]     @default([]) @map("permissoes_removidas")
-  equipesGerenciadas  Equipe[]     @relation("GerenteEquipe")
   importacoes         Importacao[]
   auditorias          Auditoria[]
   criadoEm            DateTime     @default(now()) @map("criado_em")
   atualizadoEm        DateTime     @updatedAt @map("atualizado_em")
 
   @@map("usuario")
-}
-
-model Equipe {
-  id         String     @id @default(cuid())
-  nome       String     @unique
-  gerenteId  String?    @map("gerente_id")
-  gerente    Usuario?   @relation("GerenteEquipe", fields: [gerenteId], references: [id])
-  vendedores Vendedor[]
-
-  @@map("equipe")
 }
 
 model Vendedor {
@@ -86,8 +75,6 @@ model Vendedor {
   /// Ordem da coluna na agenda semanal
   ordem        Int            @default(0)
   ativo        Boolean        @default(true)
-  equipeId     String?        @map("equipe_id")
-  equipe       Equipe?        @relation(fields: [equipeId], references: [id])
   usuario      Usuario?
   clientes     Cliente[]
   notas        NotaFiscal[]

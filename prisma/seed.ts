@@ -1,5 +1,5 @@
 /**
- * Dados iniciais: 15 usuários com papéis, 10 vendedores em 2 equipes,
+ * Dados iniciais: 15 usuários com papéis, 10 vendedores,
  * férias coletivas e (com SEED_DEMO=1) clientes e notas de demonstração.
  * Senha inicial de todos: SEED_SENHA_INICIAL (padrão "Hanier@2026"). Troque após o primeiro acesso.
  * E-mails são provisórios (@hanier.local): ajuste para os reais.
@@ -10,7 +10,6 @@ import bcrypt from "bcryptjs";
 const prisma = new PrismaClient();
 
 const VENDEDORES = ["Mauro", "Sandro", "Beto", "Felipe", "Jorge", "Mada", "GB", "Otti", "Fred", "Luis"];
-const EQUIPE_A = ["Mauro", "Sandro", "Beto", "Felipe", "Mada"];
 
 const slug = (s: string) => s.toLowerCase().normalize("NFD").replace(/[^a-z0-9]/g, "");
 
@@ -27,19 +26,16 @@ async function main() {
         create: { nome, email: `${slug(nome)}@hanier.local`, senhaHash, papel, vendedorId },
       });
 
-    const gerenteA = await usuario("Gerente Comercial 1", "GERENTE");
-    const gerenteB = await usuario("Gerente Comercial 2", "GERENTE");
-    const equipeA = await tx.equipe.upsert({ where: { nome: "Equipe 1" }, update: { gerenteId: gerenteA.id }, create: { nome: "Equipe 1", gerenteId: gerenteA.id } });
-    const equipeB = await tx.equipe.upsert({ where: { nome: "Equipe 2" }, update: { gerenteId: gerenteB.id }, create: { nome: "Equipe 2", gerenteId: gerenteB.id } });
+    await usuario("Gerente Comercial 1", "GERENTE");
+    await usuario("Gerente Comercial 2", "GERENTE");
 
     const vendedorPorNome = new Map<string, string>();
     for (const [ordem, nome] of VENDEDORES.entries()) {
-      const equipeId = EQUIPE_A.includes(nome) ? equipeA.id : equipeB.id;
       // Ordem das colunas igual à foto diária
       const v = await tx.vendedor.upsert({
         where: { codigo: nome.toUpperCase() },
-        update: { nome, equipeId, ordem },
-        create: { nome, codigo: nome.toUpperCase(), equipeId, ordem },
+        update: { nome, ordem },
+        create: { nome, codigo: nome.toUpperCase(), ordem },
       });
       vendedorPorNome.set(nome, v.id);
       // Jorge é o administrador e também tem carteira própria

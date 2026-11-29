@@ -13,12 +13,11 @@ export async function adicionarPessoa(form: FormData) {
   const { usuario } = await exigir("equipe.gerenciar");
   const nome = String(form.get("nome") ?? "").trim().slice(0, 60);
   const tipo = String(form.get("tipo")) as TipoPessoa;
-  const equipeId = String(form.get("equipeId") ?? "") || null;
   if (!nome || !TIPOS.includes(tipo)) return;
   let codigo = normalizarNome(nome).replace(/ /g, "_");
   if (await prisma.vendedor.findUnique({ where: { codigo } })) codigo = `${codigo}_${Date.now().toString(36).slice(-4).toUpperCase()}`;
   const ordem = ((await prisma.vendedor.aggregate({ _max: { ordem: true } }))._max.ordem ?? 0) + 1;
-  const p = await prisma.vendedor.create({ data: { nome, codigo, tipo, equipeId, ordem } });
+  const p = await prisma.vendedor.create({ data: { nome, codigo, tipo, ordem } });
   await prisma.auditoria.create({ data: { usuarioId: usuario.id, acao: "equipe.adicionar", entidade: "vendedor", entidadeId: p.id, dados: { nome, tipo } } });
   revalidatePath("/equipe");
   revalidatePath("/painel");
@@ -33,7 +32,6 @@ export async function salvarPessoa(form: FormData) {
   const dados = {
     nome: String(form.get("nome") ?? "").trim().slice(0, 60) || undefined,
     tipo,
-    equipeId: String(form.get("equipeId") ?? "") || null,
     ordem: Number(form.get("ordem")) || 0,
     ativo: form.get("ativo") === "on",
   };

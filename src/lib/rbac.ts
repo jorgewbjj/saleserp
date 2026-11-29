@@ -53,14 +53,14 @@ export const PERMISSOES_POR_PAPEL: Record<Papel, readonly Permissao[]> = {
 };
 
 /** Escopo de dados: quais carteiras o papel enxerga. */
-export type TipoEscopo = "TUDO" | "EQUIPE" | "CARTEIRA";
+export type TipoEscopo = "TUDO" | "CARTEIRA";
 
 export const ESCOPO_POR_PAPEL: Record<Papel, TipoEscopo> = {
   ADMIN: "TUDO",
   DIRETOR: "TUDO",
   FINANCEIRO: "TUDO",
   FATURAMENTO: "TUDO",
-  GERENTE: "EQUIPE",
+  GERENTE: "TUDO",
   VENDEDOR: "CARTEIRA",
 };
 
