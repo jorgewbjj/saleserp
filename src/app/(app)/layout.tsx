@@ -4,9 +4,11 @@ import { NOME_PAPEL, type Permissao } from "@/lib/rbac";
 import { sair } from "../login/actions";
 
 const MENU: { href: string; rotulo: string; permissao: Permissao }[] = [
-  { href: "/", rotulo: "Painel", permissao: "painel.ver" },
+  { href: "/", rotulo: "Programação", permissao: "agenda.ver" },
+  { href: "/painel", rotulo: "Painel", permissao: "painel.ver" },
   { href: "/clientes", rotulo: "Clientes", permissao: "cliente.ver" },
   { href: "/importar", rotulo: "Importar PDF", permissao: "importacao.executar" },
+  { href: "/equipe", rotulo: "Equipe", permissao: "equipe.gerenciar" },
   { href: "/usuarios", rotulo: "Usuários", permissao: "usuario.gerenciar" },
 ];
 

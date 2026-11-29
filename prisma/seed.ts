@@ -33,12 +33,13 @@ async function main() {
     const equipeB = await tx.equipe.upsert({ where: { nome: "Equipe 2" }, update: { gerenteId: gerenteB.id }, create: { nome: "Equipe 2", gerenteId: gerenteB.id } });
 
     const vendedorPorNome = new Map<string, string>();
-    for (const nome of VENDEDORES) {
+    for (const [ordem, nome] of VENDEDORES.entries()) {
       const equipeId = EQUIPE_A.includes(nome) ? equipeA.id : equipeB.id;
+      // Ordem das colunas igual à foto diária
       const v = await tx.vendedor.upsert({
         where: { codigo: nome.toUpperCase() },
-        update: { nome, equipeId },
-        create: { nome, codigo: nome.toUpperCase(), equipeId },
+        update: { nome, equipeId, ordem },
+        create: { nome, codigo: nome.toUpperCase(), equipeId, ordem },
       });
       vendedorPorNome.set(nome, v.id);
       // Jorge é o administrador e também tem carteira própria
@@ -86,6 +87,14 @@ async function main() {
         }
         await tx.programacao.create({
           data: { dataPrevista: new Date(Date.UTC(ano, mes - 1, 28)), valor: 30_000 + ((n * 104729) % 50_000), clienteId: cli.id, vendedorId },
+        });
+      }
+      // Agenda de demonstração na semana atual
+      const dow = hoje.getUTCDay();
+      const seg = new Date(Date.UTC(ano, mes - 1, hoje.getUTCDate() + (dow === 0 ? 1 : dow === 6 ? 2 : 1 - dow)));
+      for (const [i, [nome, vend]] of clientes.entries()) {
+        await tx.agendaVisita.create({
+          data: { data: new Date(seg.getTime() + (i % 5) * 86_400_000), pessoaId: vendedorPorNome.get(vend)!, descricao: nome },
         });
       }
     }

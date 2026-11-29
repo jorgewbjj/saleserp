@@ -1,0 +1,87 @@
+import { comEscopo, prisma, type Escopo } from "./db";
+import { chave, ehDiaUtil, feriadosNacionais } from "./dias-uteis";
+import { iso, somarDias } from "./datas";
+
+/**
+ * Dados da página inicial "Programação" (equivale à foto diária):
+ * pessoas (vendedores e técnicos) visíveis no escopo, agenda da semana,
+ * faturado de cada dia, programado a faturar, dólar e aniversariantes.
+ */
+export async function dadosProgramacao(escopo: Escopo, segunda: Date, hoje: Date) {
+  const sexta = somarDias(segunda, 4);
+  const sabado = somarDias(segunda, 5);
+  const dias = [0, 1, 2, 3, 4].map((i) => somarDias(segunda, i));
+
+  const extras = await prisma.diaNaoUtil.findMany({ where: { data: { gte: segunda, lte: sexta } } });
+  const extrasMap = new Map(extras.map((e) => [chave(e.data), e.descricao]));
+  const extrasSet = new Set(extrasMap.keys());
+  const infoDias = dias.map((d) => {
+    const k = chave(d);
+    const feriado = feriadosNacionais(d.getUTCFullYear()).get(k) ?? extrasMap.get(k) ?? null;
+    return { data: d, chave: k, util: ehDiaUtil(d, extrasSet), feriado, hoje: k === iso(hoje) };
+  });
+
+  const [cotacao, pessoas] = await Promise.all([
+    prisma.cotacaoDolar.findFirst({ where: { data: { lte: hoje } }, orderBy: { data: "desc" } }),
+    prisma.vendedor.findMany({
+      where: { ativo: true, ...(escopo.tudo ? {} : { id: { in: escopo.vendedorIds } }) },
+      orderBy: [{ tipo: "asc" }, { ordem: "asc" }, { nome: "asc" }],
+      select: { id: true, nome: true, codigo: true, tipo: true },
+    }),
+  ]);
+
+  return comEscopo(escopo, async (tx) => {
+    const [agenda, fatDias, programado, contatos, clientes] = await Promise.all([
+      tx.agendaVisita.findMany({
+        where: { data: { gte: segunda, lt: sabado } },
+        orderBy: { criadoEm: "asc" },
+        select: { id: true, data: true, pessoaId: true, descricao: true, clienteId: true },
+      }),
+      tx.notaFiscal.groupBy({ by: ["dataEmissao"], _sum: { valorTotal: true }, where: { dataEmissao: { gte: segunda, lt: sabado } } }),
+      tx.programacao.findMany({
+        // Do mês corrente em diante: inclui atrasados (data passou e ainda não faturou)
+        where: { status: "PREVISTO", dataPrevista: { gte: new Date(Date.UTC(hoje.getUTCFullYear(), hoje.getUTCMonth(), 1)) } },
+        orderBy: { dataPrevista: "asc" },
+        take: 60,
+        include: { cliente: { select: { razaoSocial: true } }, vendedor: { select: { nome: true } } },
+      }),
+      tx.contato.findMany({
+        where: { aniversario: { not: null }, cliente: { id: { not: "" } } }, // join força o RLS do cliente
+        select: { nome: true, aniversario: true, cliente: { select: { razaoSocial: true } } },
+      }),
+      tx.cliente.findMany({ select: { razaoSocial: true }, orderBy: { razaoSocial: "asc" }, take: 2000 }),
+    ]);
+
+    // Agenda indexada por pessoa + dia
+    const celulas = new Map<string, { id: string; descricao: string }[]>();
+    for (const a of agenda) {
+      const k = `${a.pessoaId}|${chave(a.data)}`;
+      const lista = celulas.get(k) ?? [];
+      lista.push({ id: a.id, descricao: a.descricao });
+      celulas.set(k, lista);
+    }
+
+    const faturadoDia = new Map(fatDias.map((f) => [chave(f.dataEmissao), Number(f._sum.valorTotal ?? 0)]));
+
+    // Aniversariantes da semana (compara só dia/mês)
+    const mmddSemana = new Map(dias.map((d) => [chave(d).slice(5), d]));
+    const aniversariantes = contatos
+      .filter((c) => c.aniversario && mmddSemana.has(chave(c.aniversario).slice(5)))
+      .map((c) => ({ nome: c.nome, empresa: c.cliente.razaoSocial, dia: mmddSemana.get(chave(c.aniversario!).slice(5))! }))
+      .sort((a, b) => a.dia.getTime() - b.dia.getTime());
+
+    return {
+      dias: infoDias,
+      pessoas,
+      celulas,
+      faturadoDia,
+      faturadoSemana: [...faturadoDia.values()].reduce((s, v) => s + v, 0),
+      programado: programado.map((p) => ({
+        id: p.id, cliente: p.cliente.razaoSocial, vendedor: p.vendedor?.nome ?? null, data: p.dataPrevista, valor: Number(p.valor),
+      })),
+      dolar: cotacao ? { data: cotacao.data, valor: Number(cotacao.valor) } : null,
+      aniversariantes,
+      nomesClientes: clientes.map((c) => c.razaoSocial),
+    };
+  });
+}

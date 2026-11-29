@@ -19,6 +19,11 @@ enum Papel {
   FATURAMENTO
 }
 
+enum TipoPessoa {
+  VENDEDOR
+  TECNICO
+}
+
 enum StatusProgramacao {
   PREVISTO
   FATURADO
@@ -75,6 +80,10 @@ model Vendedor {
   nome          String
   /// Código ou apelido usado no sistema de origem (ex.: "GB")
   codigo        String        @unique
+  /// Vendedor tem carteira; técnico só aparece na agenda
+  tipo          TipoPessoa    @default(VENDEDOR)
+  /// Ordem da coluna na agenda semanal
+  ordem         Int           @default(0)
   ativo         Boolean       @default(true)
   equipeId      String?       @map("equipe_id")
   equipe        Equipe?       @relation(fields: [equipeId], references: [id])
@@ -83,6 +92,7 @@ model Vendedor {
   notas         NotaFiscal[]
   programacoes  Programacao[]
   metas         Meta[]
+  agenda        AgendaVisita[]
 
   @@map("vendedor")
 }
@@ -101,6 +111,7 @@ model Cliente {
   contatos     Contato[]
   notas        NotaFiscal[]
   programacoes Programacao[]
+  agenda       AgendaVisita[]
   criadoEm     DateTime      @default(now()) @map("criado_em")
 
   @@index([vendedorId])
@@ -222,4 +233,31 @@ model Auditoria {
 
   @@index([entidade, entidadeId])
   @@map("auditoria")
+}
+
+/// Agenda semanal: onde cada vendedor/técnico estará em cada dia (substitui a grade da foto diária).
+/// pessoaId aponta para a tabela vendedor (vendedores e técnicos).
+model AgendaVisita {
+  id          String    @id @default(cuid())
+  data        DateTime  @db.Date
+  pessoaId    String    @map("pessoa_id")
+  pessoa      Vendedor  @relation(fields: [pessoaId], references: [id], onDelete: Cascade)
+  /// Cliente cadastrado (opcional) ou texto livre (ex.: "Escritório", "Folga")
+  clienteId   String?   @map("cliente_id")
+  cliente     Cliente?  @relation(fields: [clienteId], references: [id], onDelete: SetNull)
+  descricao   String
+  criadoPorId String?   @map("criado_por_id")
+  criadoEm    DateTime  @default(now()) @map("criado_em")
+
+  @@index([data])
+  @@index([pessoaId, data])
+  @@map("agenda_visita")
+}
+
+/// Cotação do dólar informada no dia
+model CotacaoDolar {
+  data  DateTime @id @db.Date
+  valor Decimal  @db.Decimal(10, 4)
+
+  @@map("cotacao_dolar")
 }

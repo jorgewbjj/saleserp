@@ -20,6 +20,10 @@ export const PERMISSOES = {
   "financeiro.ver": "Ver financeiro",
   "usuario.gerenciar": "Criar usuários e alterar permissões",
   "auditoria.ver": "Ver histórico de alterações",
+  "agenda.ver": "Ver a programação semanal (agenda)",
+  "agenda.editar": "Editar a agenda de todos que enxerga",
+  "agenda.editar_propria": "Editar a própria agenda",
+  "equipe.gerenciar": "Cadastrar vendedores e técnicos",
 } as const;
 
 export type Permissao = keyof typeof PERMISSOES;
@@ -32,18 +36,19 @@ export const PERMISSOES_POR_PAPEL: Record<Papel, readonly Permissao[]> = {
   GERENTE: [
     "painel.ver", "cliente.ver", "cliente.editar", "faturamento.ver",
     "programacao.ver", "programacao.editar", "meta.ver", "margem.ver",
+    "agenda.ver", "agenda.editar",
   ],
   VENDEDOR: [
     "painel.ver", "cliente.ver", "cliente.editar", "faturamento.ver",
-    "programacao.ver", "meta.ver",
+    "programacao.ver", "meta.ver", "agenda.ver", "agenda.editar_propria",
   ],
   FINANCEIRO: [
     "painel.ver", "cliente.ver", "faturamento.ver", "programacao.ver",
-    "meta.ver", "margem.ver", "financeiro.ver", "importacao.executar",
+    "meta.ver", "margem.ver", "financeiro.ver", "importacao.executar", "agenda.ver",
   ],
   FATURAMENTO: [
     "cliente.ver", "faturamento.ver", "programacao.ver", "programacao.editar",
-    "importacao.executar",
+    "importacao.executar", "agenda.ver", "agenda.editar",
   ],
 };
 
