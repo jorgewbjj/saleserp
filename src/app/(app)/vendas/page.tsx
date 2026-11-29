@@ -9,7 +9,11 @@ const dataBR = (d: Date) => d.toISOString().slice(0, 10).split("-").reverse().jo
 function Variacao({ atual, anterior }: { atual: number; anterior: number }) {
   if (!anterior) return <span className="text-slate-400">novo</span>;
   const v = (atual / anterior - 1) * 100;
-  return <span className={v >= 0 ? "text-emerald-700" : "text-red-600"}>{v >= 0 ? "+" : ""}{num(v, 1)}%</span>;
+  return (
+    <span className={`inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-xs font-semibold tabular-nums ${v >= 0 ? "bg-green-50 text-green-700" : "bg-red-50 text-red-600"}`}>
+      {v >= 0 ? "▲ +" : "▼ −"}{num(Math.abs(v), 1)}%
+    </span>
+  );
 }
 
 export default async function Vendas({ searchParams }: { searchParams: Promise<{ m?: string; todos?: string }> }) {
@@ -22,7 +26,7 @@ export default async function Vendas({ searchParams }: { searchParams: Promise<{
   if (!d) {
     return (
       <div className="space-y-3">
-        <h1 className="text-2xl font-semibold">Vendas por produto</h1>
+        <h1 className="text-2xl font-extrabold">Vendas por produto</h1>
         <p className="card text-sm text-slate-600">
           Ainda não há dados. Importe o relatório diário de vendas por produto em <Link className="underline" href="/importar">Importar PDF</Link>.
         </p>
@@ -42,7 +46,7 @@ export default async function Vendas({ searchParams }: { searchParams: Promise<{
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold sm:text-2xl">Vendas por produto</h1>
+          <h1 className="text-xl font-extrabold sm:text-[28px]">Vendas por produto</h1>
           <p className="text-sm text-slate-600">
             Fonte: relatório diário de vendas por produto{d.base && <> · última data base {dataBR(d.base)}</>}
           </p>
@@ -71,12 +75,12 @@ export default async function Vendas({ searchParams }: { searchParams: Promise<{
       </div>
 
       <div className="card">
-        <h2 className="mb-3 font-medium">Mês a mês</h2>
+        <h2 className="mb-3 font-bold">Mês a mês</h2>
         <div className="space-y-1.5">
           {d.meses.map((m) => (
             <div key={`${m.ano}-${m.mes}`} className="grid grid-cols-[3.25rem_1fr_auto] items-center gap-2 text-sm">
               <span className={m === sel ? "font-semibold" : "text-slate-600"}>{rotuloMes(m.ano, m.mes)}</span>
-              <div className="h-4 rounded bg-slate-100"><div className="h-4 rounded" style={{ width: `${(m.valor / maxMes) * 100}%`, background: "#257de0" }} /></div>
+              <div className="h-4 rounded bg-slate-100"><div className="h-4 rounded" style={{ width: `${(m.valor / maxMes) * 100}%`, background: "#2150E8" }} /></div>
               <span className="text-right tabular-nums whitespace-nowrap">{brl(m.valor)}</span>
             </div>
           ))}
@@ -93,7 +97,7 @@ export default async function Vendas({ searchParams }: { searchParams: Promise<{
 
       <div className="space-y-5">
         <div className="card overflow-x-auto">
-          <h2 className="mb-2 font-medium">Clientes em {rotuloMes(sel.ano, sel.mes)}</h2>
+          <h2 className="mb-2 font-bold">Clientes em {rotuloMes(sel.ano, sel.mes)}</h2>
           <table className="tabela tabela-cards text-sm">
             <thead><tr><th>Cliente</th><th className="text-right">Valor</th><th className="text-right">%</th><th className="text-right">vs mês ant.</th>{verMargem && <th className="text-right">MLR</th>}</tr></thead>
             <tbody>
@@ -110,7 +114,7 @@ export default async function Vendas({ searchParams }: { searchParams: Promise<{
           </table>
         </div>
         <div className="card overflow-x-auto">
-          <h2 className="mb-2 font-medium">Produtos em {rotuloMes(sel.ano, sel.mes)}</h2>
+          <h2 className="mb-2 font-bold">Produtos em {rotuloMes(sel.ano, sel.mes)}</h2>
           <table className="tabela tabela-cards text-sm">
             <thead><tr><th>Produto</th><th className="text-right">Valor</th><th className="text-right">Qtd</th><th className="text-right">Preço méd.</th><th className="text-right">Clientes</th><th className="text-right">vs mês ant.</th>{verMargem && <th className="text-right">MLR</th>}</tr></thead>
             <tbody>
@@ -136,7 +140,7 @@ export default async function Vendas({ searchParams }: { searchParams: Promise<{
       <div className="grid gap-5 xl:grid-cols-2">
         {d.pararam.length > 0 && (
           <div className="card overflow-x-auto">
-            <h2 className="mb-1 font-medium">Compraram em {rotuloMes(d.ant.ano, d.ant.mes)} e ainda não em {rotuloMes(sel.ano, sel.mes)}</h2>
+            <h2 className="mb-1 font-bold">Compraram em {rotuloMes(d.ant.ano, d.ant.mes)} e ainda não em {rotuloMes(sel.ano, sel.mes)}</h2>
             <p className="mb-2 text-xs text-slate-500">Candidatos a contato do vendedor.</p>
             <table className="tabela text-sm"><thead><tr><th>Cliente</th><th className="text-right">Mês anterior</th></tr></thead>
               <tbody>{d.pararam.slice(0, 20).map((c) => <tr key={c.nome}><td>{c.nome}</td><td className="text-right align-top tabular-nums whitespace-nowrap">{brl(c.anterior)}</td></tr>)}</tbody>
@@ -145,7 +149,7 @@ export default async function Vendas({ searchParams }: { searchParams: Promise<{
         )}
         {verMargem && d.negativos.length > 0 && (
           <div className="card overflow-x-auto">
-            <h2 className="mb-1 font-medium">Vendas com margem negativa</h2>
+            <h2 className="mb-1 font-bold">Vendas com margem negativa</h2>
             <p className="mb-2 text-xs text-slate-500">MLR abaixo de zero na última data base, pelo valor vendido no mês.</p>
             <table className="tabela tabela-cards text-sm"><thead><tr><th>Cliente / produto</th><th className="text-right">Vendido</th><th className="text-right">Preço</th><th className="text-right">Mínimo</th><th className="text-right">MLR</th></tr></thead>
               <tbody>{d.negativos.map((n, i) => (

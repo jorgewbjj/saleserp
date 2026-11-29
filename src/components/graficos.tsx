@@ -17,7 +17,8 @@ function useLargura(inicial: number) {
 }
 
 /** Cores dos gráficos (paleta validada: série 1 azul, série 2 laranja; meta em cinza tracejado). */
-const COR = { atual: "#257de0", anterior: "#f47230", meta: "#8b8f98", grade: "#e5e7eb", texto: "#475569" };
+/** Cores da marca: azul = série principal, cinza tracejado = período anterior, tinta pontilhada = meta. */
+const COR = { atual: "#2150E8", anterior: "#94A3B8", meta: "#0B1B33", grade: "#E3E8F0", texto: "#5B6B82" };
 
 const brlCurto = (v: number) =>
   v >= 1e6 ? `R$ ${(v / 1e6).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} mi`
@@ -86,8 +87,8 @@ export function GraficoAcumulado(p: {
     <div className="relative" ref={ref}>
       <div className="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
         <Legenda cor={COR.atual} texto={p.rotuloAtual} />
-        <Legenda cor={COR.anterior} texto={p.rotuloAnterior} />
-        <Legenda cor={COR.meta} texto="Ritmo da meta" tracejado />
+        <Legenda cor={COR.anterior} texto={p.rotuloAnterior} tracejado />
+        <Legenda cor={COR.meta} texto="Ritmo da meta" pontilhado />
       </div>
       <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label="Faturado acumulado por dia útil"
         style={{ touchAction: "pan-y" }}
@@ -104,15 +105,17 @@ export function GraficoAcumulado(p: {
         {[0, Math.floor((n - 1) / 2), n - 1].map((i) => (
           <text key={i} x={x(i)} y={H - 8} textAnchor={i === 0 ? "start" : i === n - 1 ? "end" : "middle"} fontSize={11} fill={COR.texto}>{i + 1}º{estreito ? "" : " dia útil"}</text>
         ))}
-        <path d={`M ${M.e},${y(0)} L ${x(nAtual - 1)},${y(p.meta)}`} stroke={COR.meta} strokeWidth={2} strokeDasharray="6 5" fill="none" />
-        {iP >= 0 && <path d={`M ${caminho(p.anterior)}`} stroke={COR.anterior} strokeWidth={2} fill="none" strokeLinejoin="round" />}
+        <path d={`M ${M.e},${y(0)} L ${x(nAtual - 1)},${y(p.meta)}`} stroke={COR.meta} strokeWidth={1.5} strokeDasharray="2 4" strokeLinecap="round" fill="none" />
+        {iP >= 0 && <path d={`M ${caminho(p.anterior)}`} stroke={COR.anterior} strokeWidth={2} strokeDasharray="5 4" fill="none" strokeLinejoin="round" />}
+        <defs><linearGradient id="area-atual" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#2150E8" stopOpacity={0.16} /><stop offset="1" stopColor="#2150E8" stopOpacity={0} /></linearGradient></defs>
+        {iA >= 0 && <path d={`M ${x(0)},${y(0)} L ${caminho(p.atual)} L ${x(iA)},${y(0)} Z`} fill="url(#area-atual)" />}
         {iA >= 0 && <path d={`M ${caminho(p.atual)}`} stroke={COR.atual} strokeWidth={2.5} fill="none" strokeLinejoin="round" />}
         {iA >= 0 && <circle cx={x(iA)} cy={y(p.atual[iA]!)} r={4.5} fill={COR.atual} stroke="#fff" strokeWidth={2} />}
         {/* Rótulos diretos no fim das linhas */}
         <text x={x(nAtual - 1) + 6} y={y(p.meta) + 4} fontSize={11} fill={COR.texto}>Meta</text>
         {iP >= 0 && <text x={x(iP) + 6} y={y(p.anterior[iP]!) + 4} fontSize={11} fill={COR.texto}>{p.rotuloAnterior}</text>}
         {iA >= 0 && iA < n - 1 && <text x={x(iA) + 8} y={y(p.atual[iA]!) - 8} fontSize={11} fontWeight={600} fill={COR.texto}>{p.rotuloAtual}</text>}
-        {hover !== null && <line x1={x(hover)} x2={x(hover)} y1={M.t} y2={H - M.b} stroke="#94a3b8" strokeWidth={1} />}
+        {hover !== null && <line x1={x(hover)} x2={x(hover)} y1={M.t} y2={H - M.b} stroke="#94A3B8" strokeWidth={1} />}
         {hover !== null && p.atual[hover] != null && <circle cx={x(hover)} cy={y(p.atual[hover]!)} r={4} fill={COR.atual} stroke="#fff" strokeWidth={2} />}
         {hover !== null && p.anterior[hover] != null && <circle cx={x(hover)} cy={y(p.anterior[hover]!)} r={4} fill={COR.anterior} stroke="#fff" strokeWidth={2} />}
       </svg>
@@ -148,7 +151,7 @@ export function GraficoMeses({ pontos }: { pontos: { rotulo: string; faturado: n
     <div className="relative" ref={ref}>
       <div className="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
         <Legenda cor={COR.atual} texto="Faturado" />
-        <Legenda cor="#334155" texto="Meta" traco />
+        <Legenda cor={COR.meta} texto="Meta" traco />
         <span>Barra clara = mês em andamento</span>
       </div>
       <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label="Faturado e meta por mês" style={{ touchAction: "pan-y" }}
@@ -172,7 +175,7 @@ export function GraficoMeses({ pontos }: { pontos: { rotulo: string; faturado: n
                   fill={COR.atual} opacity={q.parcial ? 0.45 : hover === i ? 0.85 : 1}
                 />
               )}
-              {q.meta > 0 && <line x1={cx - larg / 2 - 4} x2={cx + larg / 2 + 4} y1={y(q.meta)} y2={y(q.meta)} stroke="#334155" strokeWidth={2.5} strokeLinecap="round" />}
+              {q.meta > 0 && <line x1={cx - larg / 2 - 4} x2={cx + larg / 2 + 4} y1={y(q.meta)} y2={y(q.meta)} stroke={COR.meta} strokeWidth={2.5} strokeLinecap="round" />}
               {(pontos.length - 1 - i) % passoRotulo === 0 && <text x={i === pontos.length - 1 ? Math.min(cx, W - M.d) : cx} y={H - 8} textAnchor={i === pontos.length - 1 && cx + 20 > W - M.d ? "end" : "middle"} fontSize={11} fill={COR.texto}>{q.rotulo}</text>}
             </g>
           );
@@ -196,12 +199,12 @@ function variacao(a: number, b: number) {
   return `${v >= 0 ? "+" : ""}${(v * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`;
 }
 
-function Legenda({ cor, texto, tracejado, traco }: { cor: string; texto: string; tracejado?: boolean; traco?: boolean }) {
+function Legenda({ cor, texto, tracejado, pontilhado, traco }: { cor: string; texto: string; tracejado?: boolean; pontilhado?: boolean; traco?: boolean }) {
   return (
     <span className="flex items-center gap-1.5">
       <svg width="18" height="8" aria-hidden>
         {traco ? <line x1="2" x2="16" y1="4" y2="4" stroke={cor} strokeWidth={2.5} strokeLinecap="round" />
-          : <line x1="0" x2="18" y1="4" y2="4" stroke={cor} strokeWidth={2.5} strokeDasharray={tracejado ? "4 3" : undefined} />}
+          : <line x1="0" x2="18" y1="4" y2="4" stroke={cor} strokeWidth={2.5} strokeDasharray={pontilhado ? "1.5 3" : tracejado ? "4 3" : undefined} strokeLinecap={pontilhado ? "round" : undefined} />}
       </svg>
       {texto}
     </span>
@@ -248,7 +251,7 @@ export function GraficoSerieMensal({ pontos, destaque }: {
           const forte = !destaque || destaque[i];
           return (
             <g key={i} onPointerEnter={() => setHover(i)} onPointerDown={() => setHover(i)}>
-              <rect x={M.e + banda * i} y={M.t} width={banda} height={H - M.t - M.b} fill={hover === i ? "#f1f5f9" : "transparent"} />
+              <rect x={M.e + banda * i} y={M.t} width={banda} height={H - M.t - M.b} fill={hover === i ? "#EDF1F6" : "transparent"} />
               {p.valor > 0 && <rect x={cx - larg / 2} y={y(p.valor)} width={larg} height={H - M.b - y(p.valor)} rx={Math.min(3, larg / 3)} fill={COR.atual} opacity={forte ? 1 : 0.35} />}
               {(pontos.length - 1 - i) % passoRotulo === 0 && (
                 <text x={cx} y={H - 8} textAnchor={i === pontos.length - 1 && cx + 22 > W ? "end" : "middle"} fontSize={11} fill={COR.texto}>{p.rotulo}</text>

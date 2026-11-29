@@ -11,7 +11,7 @@ export default async function Usuarios() {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-semibold sm:text-2xl">Usuários e permissões</h1>
+      <h1 className="text-xl font-extrabold sm:text-[28px]">Usuários e permissões</h1>
       <p className="text-sm text-slate-600">
         O papel define o pacote padrão. Marque ou desmarque permissões para abrir exceções a um usuário. Toda mudança fica na auditoria.
       </p>

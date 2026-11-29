@@ -24,7 +24,7 @@ export function PreviaVendas({ id, arquivo, status, rel }: {
   const confere = rel.avisos.length === 0;
   return (
     <div className="space-y-4">
-      <h1 className="break-all text-xl font-semibold sm:text-2xl">Prévia: {arquivo}</h1>
+      <h1 className="break-all text-xl font-extrabold sm:text-[28px]">Prévia: {arquivo}</h1>
       <p className="text-sm text-slate-600">
         {rel.titulo} de {dataBR(rel.periodoInicio)} a {dataBR(rel.periodoFim)} · base {dataBR(rel.base)} ·
         representante {rel.representante ?? "—"} · dólar {num(rel.dolar, 4)} · {rel.paginas} páginas ·
@@ -48,7 +48,7 @@ export function PreviaVendas({ id, arquivo, status, rel }: {
       )}
       {comp && (
         <div className="card overflow-x-auto">
-          <h2 className="mb-2 font-medium">Comparação com o que já está gravado</h2>
+          <h2 className="mb-2 font-bold">Comparação com o que já está gravado</h2>
           <table className="tabela tabela-cards text-sm">
             <thead><tr><th>Mês</th><th className="text-right">Gravado</th><th className="text-right">Este relatório</th><th className="text-right">Linhas diferentes</th><th>O que acontece</th></tr></thead>
             <tbody>

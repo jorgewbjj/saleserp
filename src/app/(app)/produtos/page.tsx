@@ -21,7 +21,7 @@ export default async function Produtos({ searchParams }: { searchParams: Promise
   if (!d) {
     return (
       <div className="space-y-3">
-        <h1 className="text-xl font-semibold sm:text-2xl">Produtos</h1>
+        <h1 className="text-xl font-extrabold sm:text-[28px]">Produtos</h1>
         <p className="card text-sm text-slate-600">Ainda não há vendas. Importe o relatório de vendas por produto em <Link className="underline" href="/importar">Importar</Link>.</p>
       </div>
     );
@@ -38,7 +38,7 @@ export default async function Produtos({ searchParams }: { searchParams: Promise
     <div className="space-y-4 sm:space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold sm:text-2xl">Produtos</h1>
+          <h1 className="text-xl font-extrabold sm:text-[28px]">Produtos</h1>
           <p className="text-sm text-slate-600">
             {periodoTxt}{d.cliente && <> · cliente <b>{d.cliente.razaoSocial}</b></>} · comparação com os {per.meses.length} meses anteriores
           </p>
@@ -58,7 +58,7 @@ export default async function Produtos({ searchParams }: { searchParams: Promise
 
       {per.meses.length > 1 && (
         <section className="card">
-          <h2 className="mb-2 font-medium">Vendido por mês</h2>
+          <h2 className="mb-2 font-bold">Vendido por mês</h2>
           <GraficoSerieMensal pontos={per.meses.map((i, k) => ({ rotulo: rot(i), valor: d.porMes[k] }))} />
         </section>
       )}
@@ -71,7 +71,7 @@ export default async function Produtos({ searchParams }: { searchParams: Promise
       )}
 
       <section className="card overflow-x-auto">
-        <h2 className="mb-2 font-medium">Ranking de produtos ({lista.length})</h2>
+        <h2 className="mb-2 font-bold">Ranking de produtos ({lista.length})</h2>
         <table className="tabela tabela-cards text-sm">
           <thead><tr><th>Produto</th><th className="text-right">Valor</th><th className="text-right">%</th><th className="text-right">Qtd</th><th className="text-right">Preço méd.</th><th className="text-right">Clientes</th><th className="text-right">vs ant.</th><th>Evolução</th>{verMargem && <th className="text-right">MLR</th>}</tr></thead>
           <tbody>
@@ -102,8 +102,8 @@ export default async function Produtos({ searchParams }: { searchParams: Promise
 function Kpi({ rotulo, valor, sub }: { rotulo: string; valor: string; sub: React.ReactNode }) {
   return (
     <div className="card">
-      <div className="text-[11px] uppercase tracking-wide text-slate-500">{rotulo}</div>
-      <div className="mt-1 text-[15px] leading-tight font-semibold tracking-tight tabular-nums sm:text-xl">{valor}</div>
+      <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{rotulo}</div>
+      <div className="mt-1 text-[15px] leading-tight font-display font-extrabold tracking-tight tabular-nums sm:text-xl">{valor}</div>
       <div className="mt-0.5 text-xs text-slate-500">{sub}</div>
     </div>
   );
@@ -112,7 +112,7 @@ function Kpi({ rotulo, valor, sub }: { rotulo: string; valor: string; sub: React
 function Destaques({ titulo, itens, sp }: { titulo: string; itens: { id: string; nome: string; valor: number; anterior: number }[]; sp: SP }) {
   return (
     <section className="card">
-      <h2 className="mb-2 font-medium">{titulo}</h2>
+      <h2 className="mb-2 font-bold">{titulo}</h2>
       <ul className="divide-y divide-slate-100 text-sm">
         {itens.map((p) => (
           <li key={p.id} className="flex items-center justify-between gap-2 py-1.5">

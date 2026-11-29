@@ -28,7 +28,7 @@ export default async function Importar() {
   });
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-semibold sm:text-2xl">Importar PDF do sistema</h1>
+      <h1 className="text-xl font-extrabold sm:text-[28px]">Importar PDF do sistema</h1>
       <p className="text-sm text-slate-600">
         Envie o relatório exportado em PDF. Primeiro mostramos o que foi lido; nada é gravado até você confirmar.
       </p>

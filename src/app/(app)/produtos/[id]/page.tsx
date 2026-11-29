@@ -27,7 +27,7 @@ export default async function DetalheProduto({ params, searchParams }: { params:
   const voltar = `/produtos${qs(sp)}`;
 
   if (!d.per) {
-    return <div className="space-y-3"><Link href={voltar} className="text-sm underline">← Produtos</Link><h1 className="text-xl font-semibold">{d.produto.descricao}</h1><p className="card text-sm text-slate-500">Sem vendas.</p></div>;
+    return <div className="space-y-3"><Link href={voltar} className="text-sm underline">← Produtos</Link><h1 className="text-xl font-extrabold">{d.produto.descricao}</h1><p className="card text-sm text-slate-500">Sem vendas.</p></div>;
   }
   const { per, tot, linhas } = d;
   const rot = (i: number) => rotuloMes(deIdx(i).ano, deIdx(i).mes);
@@ -41,7 +41,7 @@ export default async function DetalheProduto({ params, searchParams }: { params:
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <Link href={voltar} className="text-sm text-slate-500 hover:underline">← Produtos</Link>
-          <h1 className="text-xl font-semibold sm:text-2xl">{d.produto.descricao}{!d.produto.ativo && <span className="ml-2 align-middle text-sm font-normal text-slate-400">inativo</span>}</h1>
+          <h1 className="text-xl font-extrabold sm:text-[28px]">{d.produto.descricao}{!d.produto.ativo && <span className="ml-2 align-middle text-sm font-normal text-slate-400">inativo</span>}</h1>
           <p className="text-sm text-slate-600">{periodoTxt} · comparação com os {per.meses.length} meses anteriores</p>
         </div>
         <a className="btn-sec" href={`/produtos/exportar${qs(sp, { produto: id })}`}>Exportar Excel</a>
@@ -59,13 +59,13 @@ export default async function DetalheProduto({ params, searchParams }: { params:
 
       <div className={`grid gap-4 sm:gap-5 ${verMargem && d.histPreco.length > 1 ? "lg:grid-cols-[2fr_1fr]" : ""}`}>
         <section className="card">
-          <h2 className="mb-1 font-medium">Vendido por mês (toda a história)</h2>
+          <h2 className="mb-1 font-bold">Vendido por mês (toda a história)</h2>
           <p className="mb-2 text-xs text-slate-500">Azul forte = período escolhido. Toque numa barra para ver quantidade e preço médio.</p>
           <GraficoSerieMensal pontos={d.serie.map((s) => ({ rotulo: s.rotulo, valor: s.valor, quantidade: s.quantidade }))} destaque={d.serie.map((s) => noPer.has(s.idx))} />
         </section>
         {verMargem && d.histPreco.length > 1 && (
           <section className="card">
-            <h2 className="mb-1 font-medium">Preço atual médio</h2>
+            <h2 className="mb-1 font-bold">Preço atual médio</h2>
             <p className="mb-2 text-xs text-slate-500">Média entre os clientes em cada relatório diário.</p>
             <GraficoLinhaPreco pontos={d.histPreco.map((h) => ({ rotulo: ddmmaa(h.data).slice(0, 5), valor: h.preco }))} />
           </section>
@@ -73,7 +73,7 @@ export default async function DetalheProduto({ params, searchParams }: { params:
       </div>
 
       <section className="card overflow-x-auto">
-        <h2 className="mb-2 font-medium">Clientes deste produto ({linhas.length})</h2>
+        <h2 className="mb-2 font-bold">Clientes deste produto ({linhas.length})</h2>
         <table className="tabela tabela-cards text-sm">
           <thead>
             <tr><th>Cliente</th><th className="text-right">Valor</th><th className="text-right">Qtd</th><th className="text-right">Preço méd.</th><th className="text-right">vs ant.</th><th>Última compra</th><th>Evolução</th>
@@ -109,7 +109,7 @@ export default async function DetalheProduto({ params, searchParams }: { params:
 
       {per.meses.length > 1 && compradores.length > 0 && (
         <section className="card">
-          <h2 className="mb-1 font-medium">Mapa cliente × mês</h2>
+          <h2 className="mb-1 font-bold">Mapa cliente × mês</h2>
           <p className="mb-2 text-xs text-slate-500">Quanto mais escuro, maior o valor. Arraste para o lado no celular.</p>
           <div className="overflow-x-auto">
             <table className="w-full border-separate border-spacing-0.5 text-xs">
@@ -136,7 +136,7 @@ export default async function DetalheProduto({ params, searchParams }: { params:
 
       {d.perdidos.length > 0 && (
         <section className="card">
-          <h2 className="mb-1 font-medium">Compravam e pararam</h2>
+          <h2 className="mb-1 font-bold">Compravam e pararam</h2>
           <p className="mb-2 text-xs text-slate-500">Compraram no período anterior e não compraram neste.</p>
           <ul className="divide-y divide-slate-100 text-sm">
             {d.perdidos.map((l) => (
@@ -152,8 +152,8 @@ export default async function DetalheProduto({ params, searchParams }: { params:
 function Kpi({ rotulo, valor, sub }: { rotulo: string; valor: string; sub: React.ReactNode }) {
   return (
     <div className="card">
-      <div className="text-[11px] uppercase tracking-wide text-slate-500">{rotulo}</div>
-      <div className="mt-1 text-[15px] leading-tight font-semibold tracking-tight tabular-nums sm:text-xl">{valor}</div>
+      <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{rotulo}</div>
+      <div className="mt-1 text-[15px] leading-tight font-display font-extrabold tracking-tight tabular-nums sm:text-xl">{valor}</div>
       <div className="mt-0.5 truncate text-xs text-slate-500">{sub}</div>
     </div>
   );

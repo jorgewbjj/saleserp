@@ -52,7 +52,7 @@ export default async function Clientes({ searchParams }: { searchParams: Promise
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold sm:text-2xl">Clientes</h1>
+          <h1 className="text-xl font-extrabold sm:text-[28px]">Clientes</h1>
           <p className="text-sm text-slate-600">
             {clientes.length} cliente(s){escopo.tudo && totalSem > 0 && <> · <strong>{totalSem} sem vendedor</strong></>}. Os clientes novos entram sozinhos pelo relatório diário.
           </p>

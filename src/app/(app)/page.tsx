@@ -61,7 +61,7 @@ export default async function Programacao({ searchParams }: { searchParams: Prom
     <div className="space-y-4 sm:space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold sm:text-2xl">Programação</h1>
+          <h1 className="text-xl font-extrabold sm:text-[28px]">Programação</h1>
           <p className="text-sm text-slate-500">Semana de {ddmm(segunda)} a {ddmm(somarDias(segunda, 4))}</p>
         </div>
         <div className="flex gap-2">
@@ -83,7 +83,7 @@ export default async function Programacao({ searchParams }: { searchParams: Prom
           </>
         )}
         <div className={`card ${painel ? "" : "col-span-2 md:col-span-1"}`}>
-          <div className="text-[11px] uppercase tracking-wide text-slate-500">Dólar</div>
+          <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Dólar</div>
           <div className="mt-1 text-[15px] font-semibold tabular-nums sm:text-lg">
             {d.dolar ? d.dolar.valor.toLocaleString("pt-BR", { minimumFractionDigits: 4 }) : "—"}
           </div>
@@ -108,11 +108,11 @@ export default async function Programacao({ searchParams }: { searchParams: Prom
         <div className="grid gap-4 sm:gap-5 lg:grid-cols-[1fr_2fr]">
           <section className="card space-y-5">
             <div>
-              <h2 className="mb-3 font-medium">Atingimento da meta</h2>
+              <h2 className="mb-3 font-bold">Atingimento da meta</h2>
               <BarraMeta atingido={painel.atingidoPct} esperado={painel.diasUteisTotal ? painel.diasUteisDecorridos / painel.diasUteisTotal : 0} />
             </div>
             <div className="border-t border-slate-100 pt-4">
-              <h3 className="text-sm font-medium text-slate-600">Mesmo período de {ano - 1}</h3>
+              <h3 className="text-sm font-bold text-slate-600">Mesmo período de {ano - 1}</h3>
               {comparativo ? (
                 <>
                   <div className="mt-1 flex items-baseline gap-2">
@@ -133,7 +133,7 @@ export default async function Programacao({ searchParams }: { searchParams: Prom
             </p>
           </section>
           <section className="card">
-            <h2 className="mb-2 font-medium">Faturado acumulado no mês</h2>
+            <h2 className="mb-2 font-bold">Faturado acumulado no mês</h2>
             <GraficoAcumulado
               rotuloAtual={`${MESES[mes - 1]}/${String(ano).slice(2)}`}
               rotuloAnterior={`${MESES[mes - 1]}/${String(ano - 1).slice(2)}`}
@@ -144,7 +144,7 @@ export default async function Programacao({ searchParams }: { searchParams: Prom
             />
           </section>
           <section className="card lg:col-span-2">
-            <h2 className="mb-2 font-medium">Faturado x meta, últimos 13 meses</h2>
+            <h2 className="mb-2 font-bold">Faturado x meta, últimos 13 meses</h2>
             <GraficoMeses pontos={meses.map((m) => ({ rotulo: `${MESES[m.mes - 1]}/${String(m.ano).slice(2)}`, faturado: m.faturado, meta: m.meta, parcial: m.parcial }))} />
           </section>
         </div>
@@ -162,7 +162,7 @@ export default async function Programacao({ searchParams }: { searchParams: Prom
       <div className="grid gap-4 sm:gap-5 lg:grid-cols-[2fr_1fr]">
         <section className="card">
           <div className="mb-2 flex items-baseline justify-between">
-            <h2 className="font-medium">Programado a faturar</h2>
+            <h2 className="font-bold">Programado a faturar</h2>
             <span className="text-sm tabular-nums text-slate-600">{brl(somaProg)}</span>
           </div>
           <table className="tabela tabela-cards">
@@ -197,7 +197,7 @@ export default async function Programacao({ searchParams }: { searchParams: Prom
         </section>
 
         <section className="card">
-          <h2 className="mb-2 font-medium">Aniversariantes da semana</h2>
+          <h2 className="mb-2 font-bold">Aniversariantes da semana</h2>
           <ul className="space-y-1 text-sm">
             {d.aniversariantes.map((a, i) => (
               <li key={i}><span className="tabular-nums text-slate-500">{ddmm(a.dia)}</span> · {a.nome} <span className="text-slate-500">({a.empresa})</span></li>
@@ -212,9 +212,9 @@ export default async function Programacao({ searchParams }: { searchParams: Prom
 
 function Kpi(p: { rotulo: string; valor: string; sub: string; destaque?: boolean }) {
   return (
-    <div className={`card ${p.destaque ? "border-slate-900 ring-1 ring-slate-900" : ""}`}>
-      <div className="text-[11px] uppercase tracking-wide text-slate-500">{p.rotulo}</div>
-      <div className="mt-1 text-[15px] leading-tight font-semibold tracking-tight tabular-nums sm:text-lg">{p.valor}</div>
+    <div className={`card ${p.destaque ? "border-blue-600 ring-1 ring-blue-600" : ""}`}>
+      <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{p.rotulo}</div>
+      <div className="mt-1 text-[15px] leading-tight font-display font-extrabold tracking-tight tabular-nums sm:text-lg">{p.valor}</div>
       <div className="mt-0.5 text-xs leading-snug text-slate-500">{p.sub}</div>
     </div>
   );

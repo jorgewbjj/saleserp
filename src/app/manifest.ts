@@ -8,13 +8,13 @@ export default function manifest(): MetadataRoute.Manifest {
     description: "ERP comercial",
     start_url: "/",
     display: "standalone",
-    background_color: "#f8fafc",
-    theme_color: "#0f172a",
+    background_color: "#F6F8FB",
+    theme_color: "#2150E8",
     lang: "pt-BR",
     icons: [
       { src: "/icone/192", sizes: "192x192", type: "image/png" },
       { src: "/icone/512", sizes: "512x512", type: "image/png" },
-      { src: "/icone/512", sizes: "512x512", type: "image/png", purpose: "maskable" },
+      { src: "/icone/512?m=1", sizes: "512x512", type: "image/png", purpose: "maskable" },
     ],
   };
 }

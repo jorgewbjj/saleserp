@@ -10,7 +10,7 @@ export async function GestaoEquipe({ titulo = true, origem = "/equipe", msg }: {
 
   return (
     <div id="equipe" className="space-y-4">
-      {titulo ? <h1 className="text-xl font-semibold sm:text-2xl">Vendedores e técnicos</h1> : <h2 className="text-lg font-semibold">Vendedores e técnicos</h2>}
+      {titulo ? <h1 className="text-xl font-extrabold sm:text-[28px]">Vendedores e técnicos</h1> : <h2 className="text-lg font-bold">Vendedores e técnicos</h2>}
       <p className="text-sm text-slate-600">
         Quem aparece como coluna na agenda da página inicial. A ordem define a posição da coluna. Para dar login a alguém, crie o usuário em Usuários.
       </p>

@@ -29,17 +29,21 @@ export function Icone({ nome, className = "h-6 w-6" }: { nome: keyof typeof ICON
 
 const ativo = (path: string, href: string) => (href === "/" ? path === "/" : path === href || path.startsWith(href + "/"));
 
-/** Menu do computador (no topo). */
-export function MenuTopo({ itens }: { itens: ItemMenu[] }) {
+/** Menu lateral do computador. Item ativo em Azul 50 com texto Azul Sales. */
+export function MenuLateral({ itens }: { itens: ItemMenu[] }) {
   const path = usePathname();
   return (
-    <nav className="hidden items-center gap-1 text-sm lg:flex">
-      {itens.map((m) => (
-        <Link key={m.href} href={m.href}
-          className={`rounded-lg px-3 py-1.5 transition ${ativo(path, m.href) ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}>
-          {m.rotulo}
-        </Link>
-      ))}
+    <nav className="flex flex-col gap-1" aria-label="Menu principal">
+      {itens.map((m) => {
+        const a = ativo(path, m.href);
+        return (
+          <Link key={m.href} href={m.href} aria-current={a ? "page" : undefined}
+            className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] transition ${a ? "bg-blue-50 font-semibold text-blue-600" : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"}`}>
+            <Icone nome={m.icone} className="h-5 w-5" />
+            {m.rotulo}
+          </Link>
+        );
+      })}
     </nav>
   );
 }
@@ -60,15 +64,15 @@ export function BarraInferior({ itens, nome, papel, sair }: { itens: ItemMenu[];
           {principais.map((m) => {
             const a = ativo(path, m.href);
             return (
-              <Link key={m.href} href={m.href} className={`flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] ${a ? "text-slate-900" : "text-slate-500"}`}>
-                <span className={`rounded-full px-4 py-0.5 transition ${a ? "bg-slate-900 text-white" : ""}`}><Icone nome={m.icone} className="h-5 w-5" /></span>
+              <Link key={m.href} href={m.href} className={`flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] ${a ? "font-semibold text-blue-600" : "text-slate-500"}`}>
+                <span className={`rounded-full px-4 py-0.5 transition ${a ? "bg-blue-50 text-blue-600" : ""}`}><Icone nome={m.icone} className="h-5 w-5" /></span>
                 {m.rotulo}
               </Link>
             );
           })}
           {(
-            <button onClick={() => setAberto(true)} className={`flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] ${extraAtivo ? "text-slate-900" : "text-slate-500"}`}>
-              <span className={`rounded-full px-4 py-0.5 ${extraAtivo ? "bg-slate-900 text-white" : ""}`}><Icone nome="mais" className="h-5 w-5" /></span>
+            <button onClick={() => setAberto(true)} className={`flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] ${extraAtivo ? "font-semibold text-blue-600" : "text-slate-500"}`}>
+              <span className={`rounded-full px-4 py-0.5 ${extraAtivo ? "bg-blue-50 text-blue-600" : ""}`}><Icone nome="mais" className="h-5 w-5" /></span>
               Mais
             </button>
           )}
@@ -81,7 +85,7 @@ export function BarraInferior({ itens, nome, papel, sair }: { itens: ItemMenu[];
             <p className="mb-2 px-1 text-sm text-slate-500">{nome} · {papel}</p>
             <div className="grid grid-cols-3 gap-2">
               {extras.map((m) => (
-                <Link key={m.href} href={m.href} className={`flex flex-col items-center gap-1 rounded-xl border p-3 text-xs ${ativo(path, m.href) ? "border-slate-900 bg-slate-900 text-white" : "border-slate-200"}`}>
+                <Link key={m.href} href={m.href} className={`flex flex-col items-center gap-1 rounded-xl border p-3 text-xs ${ativo(path, m.href) ? "border-blue-200 bg-blue-50 font-semibold text-blue-600" : "border-slate-200"}`}>
                   <Icone nome={m.icone} /> {m.rotulo}
                 </Link>
               ))}

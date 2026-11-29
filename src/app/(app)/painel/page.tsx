@@ -24,7 +24,7 @@ export default async function Painel({ searchParams }: { searchParams: Promise<{
   return (
     <div className="space-y-4 sm:space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <h1 className="text-xl font-semibold sm:text-2xl">Painel de {String(mes).padStart(2, "0")}/{ano}</h1>
+        <h1 className="text-xl font-extrabold sm:text-[28px]">Painel de {String(mes).padStart(2, "0")}/{ano}</h1>
         <form className="flex gap-2">
           <input type="month" name="mes" defaultValue={`${ano}-${String(mes).padStart(2, "0")}`} className="input w-auto" />
           <button className="btn-sec">Ver</button>
@@ -34,8 +34,8 @@ export default async function Painel({ searchParams }: { searchParams: Promise<{
       <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
         {kpis.map((k) => (
           <div key={k.rotulo} className={`card ${k.destaque ? "border-slate-900 ring-1 ring-slate-900" : ""}`}>
-            <div className="text-[11px] uppercase tracking-wide text-slate-500">{k.rotulo}</div>
-            <div className="mt-1 text-[15px] leading-tight font-semibold tracking-tight tabular-nums sm:text-xl">{k.valor}</div>
+            <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{k.rotulo}</div>
+            <div className="mt-1 text-[15px] leading-tight font-display font-extrabold tracking-tight tabular-nums sm:text-xl">{k.valor}</div>
             <div className="text-xs text-slate-500">{k.sub}</div>
           </div>
         ))}
@@ -49,7 +49,7 @@ export default async function Painel({ searchParams }: { searchParams: Promise<{
 
       <div className="grid gap-4 sm:gap-6 lg:grid-cols-2">
         <section className="card">
-          <h2 className="mb-2 font-medium">Ranking de vendedores</h2>
+          <h2 className="mb-2 font-bold">Ranking de vendedores</h2>
           <table className="tabela tabela-cards">
             <thead><tr><th>Vendedor</th><th className="text-right">Faturado</th><th className="text-right">Meta</th><th className="text-right">%</th></tr></thead>
             <tbody>
@@ -66,7 +66,7 @@ export default async function Painel({ searchParams }: { searchParams: Promise<{
           </table>
         </section>
         <section className="card">
-          <h2 className="mb-2 font-medium">Programado do mês</h2>
+          <h2 className="mb-2 font-bold">Programado do mês</h2>
           <table className="tabela tabela-cards">
             <thead><tr><th>Cliente</th><th>Data</th><th className="text-right">Valor</th></tr></thead>
             <tbody>

@@ -28,7 +28,7 @@ export function GradeAgenda(p: {
       <section className="space-y-3 lg:hidden">
         <div className="card">
           <div className="flex items-baseline justify-between">
-            <h2 className="font-medium">Agenda da semana</h2>
+            <h2 className="font-bold">Agenda da semana</h2>
             <span className="text-sm tabular-nums text-slate-600">Faturado {brl(p.faturadoSemana)}</span>
           </div>
           {editaveis.length > 0 && (
@@ -187,7 +187,7 @@ function Dialogo({ edicao, dias, pessoas, clientes, fechar }: {
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 sm:items-start sm:p-4 sm:pt-20" onClick={fechar}>
       <div role="dialog" aria-modal="true" className="card safe-bottom max-h-[92dvh] w-full max-w-md space-y-3 overflow-y-auto rounded-b-none p-4 sm:rounded-b-xl" onClick={(e) => e.stopPropagation()}
         onKeyDown={(e) => e.key === "Escape" && fechar()}>
-        <h2 className="text-lg font-semibold">{it ? "Editar visita" : "Alocar na agenda"}</h2>
+        <h2 className="text-lg font-bold">{it ? "Editar visita" : "Alocar na agenda"}</h2>
         <label className="block text-sm">Pessoa
           <select value={pessoaId} onChange={(e) => setPessoaId(e.target.value)} className="input mt-1">
             {pessoas.map((x) => <option key={x.id} value={x.id}>{x.nome}{x.tipo === "TECNICO" ? " (técnico)" : ""}</option>)}
@@ -201,7 +201,7 @@ function Dialogo({ edicao, dias, pessoas, clientes, fechar }: {
               return (
                 <button key={d.chave} type="button"
                   onClick={() => setDiasSel(it ? [d.chave] : marcado ? diasSel.filter((x) => x !== d.chave) : [...diasSel, d.chave])}
-                  className={`rounded-lg border px-2.5 py-1.5 ${marcado ? "border-slate-900 bg-slate-900 text-white" : "border-slate-300"} ${d.util ? "" : "opacity-50"}`}>
+                  className={`rounded-lg border px-2.5 py-1.5 ${marcado ? "border-blue-600 bg-blue-600 text-white" : "border-slate-200"} ${d.util ? "" : "opacity-50"}`}>
                   {d.nome.slice(0, 3)} {d.ddmm}
                 </button>
               );

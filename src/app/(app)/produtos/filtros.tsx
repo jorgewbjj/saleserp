@@ -55,5 +55,9 @@ export function qs(sp: Record<string, string | undefined>, extra: Record<string,
 export function Variacao({ atual, anterior }: { atual: number; anterior: number }) {
   if (!anterior) return atual > 0 ? <span className="text-slate-400">novo</span> : <span className="text-slate-300">—</span>;
   const v = (atual / anterior - 1) * 100;
-  return <span className={v >= 0 ? "text-emerald-700" : "text-red-600"}>{v >= 0 ? "+" : ""}{v.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%</span>;
+  return (
+    <span className={`inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-xs font-semibold tabular-nums ${v >= 0 ? "bg-green-50 text-green-700" : "bg-red-50 text-red-600"}`}>
+      {v >= 0 ? "▲ +" : "▼ −"}{Math.abs(v).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%
+    </span>
+  );
 }

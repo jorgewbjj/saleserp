@@ -2,7 +2,7 @@ import Link from "next/link";
 import { exigir } from "@/lib/sessao";
 import { NOME_PAPEL, type Permissao } from "@/lib/rbac";
 import { sair } from "../login/actions";
-import { BarraInferior, MenuTopo, type ItemMenu } from "./navegacao";
+import { BarraInferior, MenuLateral, type ItemMenu } from "./navegacao";
 
 const MENU: (ItemMenu & { permissao: Permissao })[] = [
   { href: "/", rotulo: "Programação", icone: "agenda", permissao: "agenda.ver" },
@@ -15,25 +15,41 @@ const MENU: (ItemMenu & { permissao: Permissao })[] = [
   { href: "/usuarios", rotulo: "Usuários", icone: "usuarios", permissao: "usuario.gerenciar" },
 ];
 
+/** Logo horizontal oficial (símbolo S + "Sales ERP"). */
+function Logo({ className = "h-8" }: { className?: string }) {
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src="/marca/sales-erp-horizontal.svg" alt="Sales ERP" className={`${className} w-auto`} />;
+}
+
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const { usuario, permissoes } = await exigir();
   const itens = MENU.filter((m) => permissoes.has(m.permissao)).map(({ href, rotulo, icone }) => ({ href, rotulo, icone }));
+  const inicial = usuario.nome.trim().charAt(0).toUpperCase() || "?";
   return (
-    <div className="min-h-dvh">
-      <header className="safe-top sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
-        <div className="mx-auto flex h-14 max-w-7xl items-center gap-4 px-4">
-          <Link href="/" className="flex items-center gap-2 font-semibold">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-900 text-sm text-white">S</span>
-            <span>Sales ERP</span>
-          </Link>
-          <MenuTopo itens={itens} />
-          <div className="ml-auto flex items-center gap-3 text-sm">
-            <span className="hidden text-slate-600 sm:inline">{usuario.nome} · {NOME_PAPEL[usuario.papel]}</span>
-            <form action={sair} className="hidden lg:block"><button className="btn-sec">Sair</button></form>
+    <div className="min-h-dvh lg:pl-64">
+      {/* Computador: menu lateral como no brand book */}
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-slate-200 bg-white px-4 py-6 lg:flex">
+        <Link href="/" className="mb-8 px-2"><Logo className="h-9" /></Link>
+        <MenuLateral itens={itens} />
+        <div className="mt-auto flex items-center gap-3 border-t border-slate-100 px-2 pt-4">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-900 text-sm font-semibold text-white">{inicial}</span>
+          <div className="min-w-0 flex-1 leading-tight">
+            <div className="truncate text-sm font-semibold">{usuario.nome}</div>
+            <div className="truncate text-xs text-slate-500">{NOME_PAPEL[usuario.papel]}</div>
           </div>
+          <form action={sair}><button className="text-sm font-medium text-slate-500 hover:text-blue-600">Sair</button></form>
+        </div>
+      </aside>
+
+      {/* Celular e tablet: topo com o logo */}
+      <header className="safe-top sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur lg:hidden">
+        <div className="flex h-14 items-center gap-3 px-4">
+          <Link href="/"><Logo className="h-7" /></Link>
+          <span className="ml-auto flex h-8 w-8 items-center justify-center rounded-full bg-slate-900 text-xs font-semibold text-white" title={`${usuario.nome} · ${NOME_PAPEL[usuario.papel]}`}>{inicial}</span>
         </div>
       </header>
-      <main className="pb-seguro mx-auto max-w-7xl px-3 py-4 sm:px-4 sm:py-6 lg:pb-8">{children}</main>
+
+      <main className="pb-seguro mx-auto max-w-7xl px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8 lg:pb-10">{children}</main>
       <BarraInferior itens={itens} nome={usuario.nome} papel={NOME_PAPEL[usuario.papel]} sair={sair} />
     </div>
   );

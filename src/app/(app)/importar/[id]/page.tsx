@@ -28,7 +28,7 @@ export default async function Previa({ params }: { params: Promise<{ id: string 
 
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-semibold">Prévia: {imp.arquivoNome}</h1>
+      <h1 className="text-2xl font-extrabold">Prévia: {imp.arquivoNome}</h1>
       <p className="text-sm text-slate-600">
         {paginas} página(s) · {linhas.length} linhas reconhecidas · {ignoradas.length} ignoradas
         {imp.tipo !== "CLIENTES" && <> · soma {brl(soma)}</>}
