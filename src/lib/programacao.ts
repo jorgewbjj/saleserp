@@ -88,7 +88,7 @@ export async function dadosProgramacao(escopo: Escopo, segunda: Date, hoje: Date
       programado: programado.map((p) => ({
         id: p.id, cliente: p.cliente.razaoSocial, vendedor: p.vendedor?.nome ?? null, data: p.dataPrevista, valor: Number(p.valor),
       })),
-      dolar: cotacao ? { data: cotacao.data, valor: Number(cotacao.valor) } : null,
+      dolar: cotacao ? { data: cotacao.data, valor: Number(cotacao.valor), fonte: cotacao.fonte, atualizadoEm: cotacao.atualizadoEm } : null,
       aniversariantes,
       nomesClientes: clientes.map((c) => c.razaoSocial),
       clientes: clientes.map((c) => ({ id: c.id, nome: c.razaoSocial })),

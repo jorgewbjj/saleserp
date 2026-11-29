@@ -10,6 +10,7 @@ import { BarraMeta, GraficoAcumulado, GraficoMeses } from "@/components/graficos
 import { cancelarProgramado, salvarDolar } from "./acoes-programacao";
 import { FormProgramado } from "./formularios-programacao";
 import { GradeAgenda } from "./grade-agenda";
+import { atualizarDolarSeLiberado, NOME_FONTE_DOLAR } from "@/lib/dolar";
 
 const MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 
@@ -23,6 +24,9 @@ export default async function Programacao({ searchParams }: { searchParams: Prom
   const hoje = hojeBR();
   const segunda = segundaDaSemana(lerDataISO((await searchParams).semana) ?? hoje);
   const d = await dadosProgramacao(escopo, segunda, hoje);
+  // Garantia extra além do agendador de hora em hora: se a cotação estiver velha, atualiza em segundo plano.
+  const dolarHoje = !!d.dolar && iso(d.dolar.data) === iso(hoje);
+  if (!dolarHoje || Date.now() - d.dolar!.atualizadoEm.getTime() > 70 * 60 * 1000) atualizarDolarSeLiberado();
   const verPainel = pode(usuario, "painel.ver");
   const ano = hoje.getUTCFullYear(), mes = hoje.getUTCMonth() + 1;
   const [painel, serieAtual, serieAnterior, meses] = verPainel
@@ -83,8 +87,14 @@ export default async function Programacao({ searchParams }: { searchParams: Prom
           <div className="mt-1 text-[15px] font-semibold tabular-nums sm:text-lg">
             {d.dolar ? d.dolar.valor.toLocaleString("pt-BR", { minimumFractionDigits: 4 }) : "—"}
           </div>
-          <div className="text-xs text-slate-500">{d.dolar ? `em ${ddmm(d.dolar.data)}` : "não informado"}</div>
-          {editaTodos && (
+          <div className="text-xs text-slate-500">
+            {!d.dolar
+              ? "aguardando a primeira atualização"
+              : dolarHoje
+                ? `${NOME_FONTE_DOLAR[d.dolar.fonte ?? ""] ?? "atualizado"} às ${d.dolar.atualizadoEm.toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" })}`
+                : `de ${ddmm(d.dolar.data)} (fonte fora do ar, último valor)`}
+          </div>
+          {editaTodos && !dolarHoje && (
             <form action={salvarDolar} className="mt-2 flex gap-1">
               <input type="hidden" name="data" value={iso(hoje)} />
               <input name="dolar" inputMode="decimal" placeholder="5,4321" className="input min-h-9 py-1" aria-label="Dólar de hoje" />

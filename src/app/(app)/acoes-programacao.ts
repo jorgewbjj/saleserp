@@ -109,6 +109,6 @@ export async function salvarDolar(form: FormData) {
   const data = lerDataISO(String(form.get("data") ?? ""));
   const valor = Number(String(form.get("dolar") ?? "").trim().replace(",", "."));
   if (!data || !Number.isFinite(valor) || valor <= 0 || valor > 100) return;
-  await prisma.cotacaoDolar.upsert({ where: { data }, create: { data, valor }, update: { valor } });
+  await prisma.cotacaoDolar.upsert({ where: { data }, create: { data, valor, fonte: "manual" }, update: { valor, fonte: "manual" } });
   revalidatePath("/");
 }

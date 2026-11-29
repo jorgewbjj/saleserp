@@ -125,7 +125,7 @@ export async function confirmarVendasProduto(importacaoId: string, conteudo: Pri
       }
     }
     if (rel.dolar && rel.dolar > 0 && rel.dolar <= 100) {
-      await tx.cotacaoDolar.upsert({ where: { data: base }, create: { data: base, valor: rel.dolar }, update: { valor: rel.dolar } });
+      await tx.cotacaoDolar.upsert({ where: { data: base }, create: { data: base, valor: rel.dolar, fonte: "relatorio" }, update: { valor: rel.dolar, fonte: "relatorio" } });
     }
 
     const resumo = {

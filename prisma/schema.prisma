@@ -257,10 +257,13 @@ model AgendaVisita {
   @@map("agenda_visita")
 }
 
-/// Cotação do dólar informada no dia
+/// Cotação do dólar do dia (automática de hora em hora, do relatório ou digitada)
 model CotacaoDolar {
-  data  DateTime @id @db.Date
-  valor Decimal  @db.Decimal(10, 4)
+  data         DateTime @id @db.Date
+  valor        Decimal  @db.Decimal(10, 4)
+  /// "awesomeapi", "bcb-ptax", "relatorio" ou "manual"
+  fonte        String?
+  atualizadoEm DateTime @default(now()) @updatedAt @map("atualizado_em")
 
   @@map("cotacao_dolar")
 }
