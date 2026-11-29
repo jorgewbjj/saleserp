@@ -20,6 +20,7 @@ export async function adicionarPessoa(form: FormData) {
   const p = await prisma.vendedor.create({ data: { nome, codigo, tipo, equipeId, ordem } });
   await prisma.auditoria.create({ data: { usuarioId: usuario.id, acao: "equipe.adicionar", entidade: "vendedor", entidadeId: p.id, dados: { nome, tipo } } });
   revalidatePath("/equipe");
+  revalidatePath("/painel");
   revalidatePath("/");
 }
 
@@ -38,5 +39,35 @@ export async function salvarPessoa(form: FormData) {
   await prisma.vendedor.update({ where: { id }, data: dados });
   await prisma.auditoria.create({ data: { usuarioId: usuario.id, acao: "equipe.editar", entidade: "vendedor", entidadeId: id, dados } });
   revalidatePath("/equipe");
+  revalidatePath("/painel");
+  revalidatePath("/");
+}
+
+/**
+ * Exclui a pessoa. Se ela já tem histórico (notas, clientes, metas, programado ou login),
+ * apenas desativa: some da agenda, mas os números antigos continuam corretos.
+ */
+export async function excluirPessoa(form: FormData) {
+  const { usuario } = await exigir("equipe.gerenciar");
+  const id = String(form.get("id"));
+  const p = await prisma.vendedor.findUnique({
+    where: { id },
+    include: { usuario: { select: { id: true } }, _count: { select: { clientes: true, notas: true, metas: true, programacoes: true } } },
+  });
+  if (!p) return;
+  const temHistorico = !!p.usuario || Object.values(p._count).some((n) => n > 0);
+  if (temHistorico) {
+    await prisma.vendedor.update({ where: { id }, data: { ativo: false } });
+  } else {
+    await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT set_config('app.escopo_tudo', '1', true)`;
+      await tx.vendedor.delete({ where: { id } }); // agenda apaga junto (cascade)
+    });
+  }
+  await prisma.auditoria.create({
+    data: { usuarioId: usuario.id, acao: temHistorico ? "equipe.desativar" : "equipe.excluir", entidade: "vendedor", entidadeId: id, dados: { nome: p.nome } },
+  });
+  revalidatePath("/equipe");
+  revalidatePath("/painel");
   revalidatePath("/");
 }

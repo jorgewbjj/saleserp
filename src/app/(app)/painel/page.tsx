@@ -1,10 +1,12 @@
 import { exigir } from "@/lib/sessao";
+import { pode } from "@/lib/rbac";
+import { GestaoEquipe } from "../equipe/gestao";
 import { brl, pctFmt } from "@/lib/indicadores";
 import { dadosPainel } from "@/lib/painel";
 import { hojeBR } from "@/lib/datas";
 
 export default async function Painel({ searchParams }: { searchParams: Promise<{ mes?: string }> }) {
-  const { escopo } = await exigir("painel.ver");
+  const { escopo, usuario } = await exigir("painel.ver");
   const hoje = hojeBR();
   const sp = await searchParams;
   const [ano, mes] = sp.mes?.match(/^\d{4}-\d{2}$/)
@@ -80,6 +82,7 @@ export default async function Painel({ searchParams }: { searchParams: Promise<{
           </table>
         </section>
       </div>
+      {pode(usuario, "equipe.gerenciar") && <GestaoEquipe titulo={false} />}
     </div>
   );
 }

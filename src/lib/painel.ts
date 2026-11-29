@@ -33,13 +33,37 @@ export async function dadosPainel(escopo: Escopo, ano: number, mes: number, hoje
       ? Number(metaEmpresa.valor)
       : metaVendedores.reduce((s, m) => s + Number(m.valor), 0);
 
-    const painel = calcularPainel({
-      meta,
-      faturado: Number(fat._sum.valorTotal ?? 0),
-      programado: Number(prog._sum.valor ?? 0),
-      diasUteisTotal: dias.total,
-      diasUteisDecorridos: dias.decorridos,
-    });
+    let faturado = Number(fat._sum.valorTotal ?? 0);
+    let programado = Number(prog._sum.valor ?? 0);
+    let metaFinal = meta;
+    let decorridos = dias.decorridos;
+    let fonte: "notas" | "fotos" = "notas";
+    let dataFonte: Date | null = null;
+
+    // Sem notas no mês: a empresa usa a última foto diária do histórico
+    if (escopo.tudo && faturado === 0) {
+      const foto = await tx.historicoDiario.findFirst({ where: { data: { gte: inicio, lt: fim, lte: ate } }, orderBy: { data: "desc" } });
+      if (foto) {
+        fonte = "fotos";
+        dataFonte = foto.data;
+        faturado = Number(foto.faturado);
+        if (programado === 0) programado = Number(foto.programado ?? 0);
+        if (!metaFinal) metaFinal = Number(foto.meta ?? 0);
+        decorridos = diasUteisDoMes(ano, mes, foto.data, extras).decorridos;
+      }
+    }
+
+    const painel = {
+      ...calcularPainel({
+        meta: metaFinal,
+        faturado,
+        programado,
+        diasUteisTotal: dias.total,
+        diasUteisDecorridos: decorridos,
+      }),
+      fonte,
+      dataFonte,
+    };
 
     const nomes = new Map(vendedores.map((v) => [v.id, v.nome]));
     const metaPorVend = new Map(metaVendedores.map((m) => [m.vendedorId!, Number(m.valor)]));

@@ -7,6 +7,8 @@ import { iso, somarDias } from "./datas";
  * pessoas (vendedores e técnicos) visíveis no escopo, agenda da semana,
  * faturado de cada dia, programado a faturar, dólar e aniversariantes.
  */
+export interface ItemAgenda { id: string; descricao: string; assunto: string | null; clienteId: string | null }
+
 export async function dadosProgramacao(escopo: Escopo, segunda: Date, hoje: Date) {
   const sexta = somarDias(segunda, 4);
   const sabado = somarDias(segunda, 5);
@@ -35,7 +37,7 @@ export async function dadosProgramacao(escopo: Escopo, segunda: Date, hoje: Date
       tx.agendaVisita.findMany({
         where: { data: { gte: segunda, lt: sabado } },
         orderBy: { criadoEm: "asc" },
-        select: { id: true, data: true, pessoaId: true, descricao: true, clienteId: true },
+        select: { id: true, data: true, pessoaId: true, descricao: true, assunto: true, clienteId: true },
       }),
       tx.notaFiscal.groupBy({ by: ["dataEmissao"], _sum: { valorTotal: true }, where: { dataEmissao: { gte: segunda, lt: sabado } } }),
       tx.programacao.findMany({
@@ -49,16 +51,14 @@ export async function dadosProgramacao(escopo: Escopo, segunda: Date, hoje: Date
         where: { aniversario: { not: null }, cliente: { id: { not: "" } } }, // join força o RLS do cliente
         select: { nome: true, aniversario: true, cliente: { select: { razaoSocial: true } } },
       }),
-      tx.cliente.findMany({ select: { razaoSocial: true }, orderBy: { razaoSocial: "asc" }, take: 2000 }),
+      tx.cliente.findMany({ select: { id: true, razaoSocial: true }, orderBy: { razaoSocial: "asc" }, take: 2000 }),
     ]);
 
     // Agenda indexada por pessoa + dia
-    const celulas = new Map<string, { id: string; descricao: string }[]>();
+    const celulas: Record<string, ItemAgenda[]> = {};
     for (const a of agenda) {
       const k = `${a.pessoaId}|${chave(a.data)}`;
-      const lista = celulas.get(k) ?? [];
-      lista.push({ id: a.id, descricao: a.descricao });
-      celulas.set(k, lista);
+      (celulas[k] ??= []).push({ id: a.id, descricao: a.descricao, assunto: a.assunto, clienteId: a.clienteId });
     }
 
     const faturadoDia = new Map(fatDias.map((f) => [chave(f.dataEmissao), Number(f._sum.valorTotal ?? 0)]));
@@ -82,6 +82,7 @@ export async function dadosProgramacao(escopo: Escopo, segunda: Date, hoje: Date
       dolar: cotacao ? { data: cotacao.data, valor: Number(cotacao.valor) } : null,
       aniversariantes,
       nomesClientes: clientes.map((c) => c.razaoSocial),
+      clientes: clientes.map((c) => ({ id: c.id, nome: c.razaoSocial })),
     };
   });
 }

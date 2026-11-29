@@ -11,7 +11,8 @@
     "db:migrate": "prisma migrate deploy",
     "db:seed": "tsx prisma/seed.ts",
     "db:demo": "SEED_DEMO=1 tsx prisma/seed.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "db:historico": "tsx prisma/importar-historico.ts"
   },
   "dependencies": {
     "@prisma/client": "^6.16.2",

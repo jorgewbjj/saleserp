@@ -9,40 +9,54 @@ import { lerValorBR, normalizarNome } from "@/lib/importacao/texto";
 
 export type Retorno = { erro?: string; ok?: string } | null;
 
-/** Adiciona uma visita/alocação na agenda para uma pessoa em um ou mais dias. */
-export async function adicionarAgenda(_: Retorno, form: FormData): Promise<Retorno> {
+/**
+ * Cria ou edita uma alocação da agenda (usada pelo diálogo da grade).
+ * Empresa vem da lista de clientes (clienteId) ou do texto livre "outro" (ex.: Escritório, Folga).
+ */
+export async function salvarAgenda(dados: {
+  id?: string; pessoaId: string; dias: string[]; clienteId: string | null; outro: string; assunto: string;
+}): Promise<Retorno> {
   const { usuario, escopo } = await exigir("agenda.ver");
   const todos = pode(usuario, "agenda.editar");
   const propria = pode(usuario, "agenda.editar_propria");
-  const pessoaId = String(form.get("pessoaId") ?? "");
-  if (!todos && !(propria && pessoaId === usuario.vendedorId)) return { erro: "Você só pode editar a sua própria agenda." };
-
-  const descricao = String(form.get("descricao") ?? "").trim().slice(0, 120);
-  const datas = form.getAll("dia").map((d) => lerDataISO(String(d))).filter((d): d is Date => d !== null);
-  if (!descricao) return { erro: "Informe a empresa ou atividade." };
-  if (datas.length === 0) return { erro: "Marque pelo menos um dia." };
+  if (!todos && !(propria && dados.pessoaId === usuario.vendedorId)) return { erro: "Você só pode editar a sua própria agenda." };
+  const assunto = dados.assunto.trim().slice(0, 200) || null;
+  const datas = dados.dias.map((d) => lerDataISO(d)).filter((d): d is Date => d !== null);
+  if (!dados.id && datas.length === 0) return { erro: "Escolha pelo menos um dia." };
 
   try {
     await comEscopo(escopo, async (tx) => {
-      const alvo = normalizarNome(descricao);
-      const cliente = (await tx.cliente.findMany({ select: { id: true, razaoSocial: true, nomeFantasia: true } }))
-        .find((c) => normalizarNome(c.razaoSocial) === alvo || (c.nomeFantasia && normalizarNome(c.nomeFantasia) === alvo));
-      await tx.agendaVisita.createMany({
-        data: datas.map((data) => ({ data, pessoaId, descricao, clienteId: cliente?.id ?? null, criadoPorId: usuario.id })),
-      });
+      let descricao = dados.outro.trim().slice(0, 120);
+      let clienteId: string | null = null;
+      if (dados.clienteId) {
+        const c = await tx.cliente.findUnique({ where: { id: dados.clienteId }, select: { id: true, razaoSocial: true } });
+        if (!c) throw new Error("cliente");
+        descricao = c.razaoSocial;
+        clienteId = c.id;
+      }
+      if (!descricao) throw new Error("vazio");
+      if (dados.id) {
+        const atual = await tx.agendaVisita.findUnique({ where: { id: dados.id } });
+        if (!atual) throw new Error("sumiu");
+        if (!todos && atual.pessoaId !== usuario.vendedorId) throw new Error("perm");
+        await tx.agendaVisita.update({ where: { id: dados.id }, data: { descricao, clienteId, assunto, pessoaId: dados.pessoaId, ...(datas[0] ? { data: datas[0] } : {}) } });
+      } else {
+        await tx.agendaVisita.createMany({
+          data: datas.map((data) => ({ data, pessoaId: dados.pessoaId, descricao, clienteId, assunto, criadoPorId: usuario.id })),
+        });
+      }
     });
-  } catch {
-    // RLS recusou (pessoa fora do escopo)
-    return { erro: "Sem permissão para editar a agenda desta pessoa." };
+  } catch (e) {
+    const m = (e as Error).message;
+    return { erro: m === "vazio" ? "Escolha a empresa ou digite a atividade." : "Sem permissão para editar a agenda desta pessoa." };
   }
   revalidatePath("/");
-  return { ok: "Agenda atualizada." };
+  return { ok: "Agenda salva." };
 }
 
-export async function removerAgenda(form: FormData) {
+export async function excluirAgenda(id: string): Promise<Retorno> {
   const { usuario, escopo } = await exigir("agenda.ver");
-  if (!pode(usuario, "agenda.editar") && !pode(usuario, "agenda.editar_propria")) return;
-  const id = String(form.get("id"));
+  if (!pode(usuario, "agenda.editar") && !pode(usuario, "agenda.editar_propria")) return { erro: "Sem permissão." };
   await comEscopo(escopo, async (tx) => {
     const item = await tx.agendaVisita.findUnique({ where: { id } });
     if (!item) return;
@@ -50,6 +64,7 @@ export async function removerAgenda(form: FormData) {
     await tx.agendaVisita.delete({ where: { id } });
   });
   revalidatePath("/");
+  return { ok: "Removido." };
 }
 
 /** Lança um programado (cliente, data prevista, valor). */

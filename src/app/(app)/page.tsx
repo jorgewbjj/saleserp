@@ -5,8 +5,13 @@ import { brl, pctFmt } from "@/lib/indicadores";
 import { dadosPainel } from "@/lib/painel";
 import { dadosProgramacao } from "@/lib/programacao";
 import { DIAS_SEMANA, ddmm, hojeBR, iso, lerDataISO, segundaDaSemana, somarDias } from "@/lib/datas";
-import { cancelarProgramado, removerAgenda, salvarDolar } from "./acoes-programacao";
-import { FormAgenda, FormProgramado } from "./formularios-programacao";
+import { serieMes, ultimosMeses } from "@/lib/desempenho";
+import { BarraMeta, GraficoAcumulado, GraficoMeses } from "@/components/graficos";
+import { cancelarProgramado, salvarDolar } from "./acoes-programacao";
+import { FormProgramado } from "./formularios-programacao";
+import { GradeAgenda } from "./grade-agenda";
+
+const MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 
 /**
  * Página inicial: a "foto do dia" ao vivo.
@@ -19,12 +24,32 @@ export default async function Programacao({ searchParams }: { searchParams: Prom
   const segunda = segundaDaSemana(lerDataISO((await searchParams).semana) ?? hoje);
   const d = await dadosProgramacao(escopo, segunda, hoje);
   const verPainel = pode(usuario, "painel.ver");
-  const painel = verPainel ? (await dadosPainel(escopo, hoje.getUTCFullYear(), hoje.getUTCMonth() + 1, hoje)).painel : null;
+  const ano = hoje.getUTCFullYear(), mes = hoje.getUTCMonth() + 1;
+  const [painel, serieAtual, serieAnterior, meses] = verPainel
+    ? await Promise.all([
+        dadosPainel(escopo, ano, mes, hoje).then((r) => r.painel),
+        serieMes(escopo, ano, mes, hoje),
+        serieMes(escopo, ano - 1, mes, new Date(Date.UTC(ano - 1, mes, 0))),
+        ultimosMeses(escopo, hoje, 13),
+      ])
+    : [null, null, null, null];
+
+  // Comparativo com o mesmo período do ano anterior (mesmo nº de dias úteis)
+  let comparativo: { atual: number; anterior: number; variacao: number | null; diaUtil: number } | null = null;
+  if (serieAtual && serieAnterior) {
+    let k = -1;
+    serieAtual.acumulado.forEach((v, i) => { if (v !== null) k = i; });
+    const idxAnt = Math.min(k, serieAnterior.acumulado.length - 1);
+    const ant = idxAnt >= 0 ? serieAnterior.acumulado[idxAnt] : null;
+    if (k >= 0 && ant !== null && ant > 0) {
+      const atualV = serieAtual.acumulado[k]!;
+      comparativo = { atual: atualV, anterior: ant, variacao: atualV / ant - 1, diaUtil: k + 1 };
+    }
+  }
 
   const editaTodos = pode(usuario, "agenda.editar");
   const editaPropria = pode(usuario, "agenda.editar_propria");
   const podeEditar = (pessoaId: string) => editaTodos || (editaPropria && pessoaId === usuario.vendedorId);
-  const pessoasEditaveis = d.pessoas.filter((p) => podeEditar(p.id));
   const editaProg = pode(usuario, "programacao.editar");
   const somaProg = d.programado.reduce((s, p) => s + p.valor, 0);
 
@@ -69,65 +94,59 @@ export default async function Programacao({ searchParams }: { searchParams: Prom
         </div>
       </div>
 
-      {/* Agenda semanal: linhas = dias, colunas = pessoas */}
-      <section className="card overflow-x-auto p-0">
-        <table className="w-full min-w-[900px] border-collapse text-sm">
-          <thead>
-            <tr className="bg-slate-100 text-left">
-              <th className="sticky left-0 z-10 w-28 bg-slate-100 px-2 py-2">Dia</th>
-              <th className="w-32 px-2 py-2 text-right">Faturado</th>
-              {d.pessoas.map((p) => (
-                <th key={p.id} className="px-2 py-2">
-                  {p.nome}
-                  {p.tipo === "TECNICO" && <span className="ml-1 rounded bg-amber-100 px-1 text-xs font-normal text-amber-800">técnico</span>}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {d.dias.map((dia, i) => (
-              <tr key={dia.chave} className={`border-t border-slate-200 align-top ${dia.hoje ? "bg-sky-50" : ""} ${dia.util ? "" : "bg-slate-50 text-slate-400"}`}>
-                <td className={`sticky left-0 z-10 px-2 py-2 font-medium ${dia.hoje ? "bg-sky-50" : dia.util ? "bg-white" : "bg-slate-50"}`}>
-                  {DIAS_SEMANA[i]}
-                  <div className="text-xs font-normal text-slate-500">{ddmm(dia.data)}{dia.feriado ? ` · ${dia.feriado}` : ""}</div>
-                </td>
-                <td className="px-2 py-2 text-right tabular-nums">{d.faturadoDia.has(dia.chave) ? brl(d.faturadoDia.get(dia.chave)!) : "—"}</td>
-                {d.pessoas.map((p) => (
-                  <td key={p.id} className="px-2 py-2">
-                    <ul className="space-y-1">
-                      {(d.celulas.get(`${p.id}|${dia.chave}`) ?? []).map((c) => (
-                        <li key={c.id} className="group flex items-start justify-between gap-1 rounded bg-slate-100 px-1.5 py-0.5 text-slate-800">
-                          <span>{c.descricao}</span>
-                          {podeEditar(p.id) && (
-                            <form action={removerAgenda}>
-                              <input type="hidden" name="id" value={c.id} />
-                              <button className="text-slate-400 hover:text-red-600" title="Remover" aria-label={`Remover ${c.descricao}`}>×</button>
-                            </form>
-                          )}
-                        </li>
-                      ))}
-                    </ul>
-                  </td>
-                ))}
-              </tr>
-            ))}
-            <tr className="border-t-2 border-slate-300 font-medium">
-              <td className="sticky left-0 bg-white px-2 py-2">Semana</td>
-              <td className="px-2 py-2 text-right tabular-nums">{brl(d.faturadoSemana)}</td>
-              <td colSpan={d.pessoas.length} />
-            </tr>
-          </tbody>
-        </table>
-        {d.pessoas.length === 0 && <p className="p-4 text-sm text-slate-500">Nenhuma pessoa cadastrada no seu escopo.</p>}
-      </section>
-
-      {pessoasEditaveis.length > 0 && (
-        <FormAgenda
-          pessoas={pessoasEditaveis}
-          dias={d.dias.map((x, i) => ({ chave: x.chave, rotulo: `${DIAS_SEMANA[i]} ${ddmm(x.data)}`, util: x.util }))}
-          clientes={d.nomesClientes}
-        />
+      {painel && serieAtual && serieAnterior && meses && (
+        <div className="grid gap-5 lg:grid-cols-[1fr_2fr]">
+          <section className="card space-y-5">
+            <div>
+              <h2 className="mb-3 font-medium">Atingimento da meta</h2>
+              <BarraMeta atingido={painel.atingidoPct} esperado={painel.diasUteisTotal ? painel.diasUteisDecorridos / painel.diasUteisTotal : 0} />
+            </div>
+            <div className="border-t border-slate-100 pt-4">
+              <h3 className="text-sm font-medium text-slate-600">Mesmo período de {ano - 1}</h3>
+              {comparativo ? (
+                <>
+                  <div className="mt-1 flex items-baseline gap-2">
+                    <span className={`text-2xl font-semibold tabular-nums ${comparativo.variacao !== null && comparativo.variacao < 0 ? "text-red-600" : "text-green-700"}`}>
+                      {comparativo.variacao === null ? "—" : `${comparativo.variacao >= 0 ? "▲ +" : "▼ "}${pctFmt(comparativo.variacao)}`}
+                    </span>
+                  </div>
+                  <p className="text-sm text-slate-600">
+                    {brl(comparativo.atual)} agora x {brl(comparativo.anterior)} em {MESES[mes - 1]}/{String(ano - 1).slice(2)}, ambos até o {comparativo.diaUtil}º dia útil.
+                  </p>
+                </>
+              ) : <p className="text-sm text-slate-500">Sem dados do ano anterior para comparar.</p>}
+            </div>
+            <p className="text-xs text-slate-500">
+              Atingido = faturado ÷ meta. Programado não conta.
+              {painel.fonte === "fotos" && painel.dataFonte && <> Fonte: foto diária de {ddmm(painel.dataFonte)} (ainda sem notas importadas no mês).</>}
+            </p>
+          </section>
+          <section className="card">
+            <h2 className="mb-2 font-medium">Faturado acumulado no mês</h2>
+            <GraficoAcumulado
+              rotuloAtual={`${MESES[mes - 1]}/${String(ano).slice(2)}`}
+              rotuloAnterior={`${MESES[mes - 1]}/${String(ano - 1).slice(2)}`}
+              atual={serieAtual.acumulado}
+              anterior={serieAnterior.acumulado}
+              meta={painel.meta}
+              metaAnterior={serieAnterior.meta}
+            />
+          </section>
+          <section className="card lg:col-span-2">
+            <h2 className="mb-2 font-medium">Faturado x meta, últimos 13 meses</h2>
+            <GraficoMeses pontos={meses.map((m) => ({ rotulo: `${MESES[m.mes - 1]}/${String(m.ano).slice(2)}`, faturado: m.faturado, meta: m.meta, parcial: m.parcial }))} />
+          </section>
+        </div>
       )}
+
+      <GradeAgenda
+        dias={d.dias.map((x, i) => ({ chave: x.chave, nome: DIAS_SEMANA[i], ddmm: ddmm(x.data), util: x.util, feriado: x.feriado, hoje: x.hoje }))}
+        pessoas={d.pessoas.map((x) => ({ id: x.id, nome: x.nome, tipo: x.tipo, editavel: podeEditar(x.id) }))}
+        celulas={d.celulas}
+        faturadoDia={Object.fromEntries(d.faturadoDia)}
+        faturadoSemana={d.faturadoSemana}
+        clientes={d.clientes}
+      />
 
       <div className="grid gap-5 lg:grid-cols-[2fr_1fr]">
         <section className="card">

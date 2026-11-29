@@ -246,6 +246,8 @@ model AgendaVisita {
   clienteId   String?   @map("cliente_id")
   cliente     Cliente?  @relation(fields: [clienteId], references: [id], onDelete: SetNull)
   descricao   String
+  /// Assunto da visita (ex.: "apresentar coleção", "cobrança")
+  assunto     String?
   criadoPorId String?   @map("criado_por_id")
   criadoEm    DateTime  @default(now()) @map("criado_em")
 
@@ -260,4 +262,29 @@ model CotacaoDolar {
   valor Decimal  @db.Decimal(10, 4)
 
   @@map("cotacao_dolar")
+}
+
+/// Histórico da empresa lido das fotos diárias (faturado acumulado no mês até a data de referência).
+/// Usado no comparativo com o ano anterior enquanto não houver notas importadas.
+model HistoricoDiario {
+  data       DateTime @id @db.Date
+  meta       Decimal? @db.Decimal(14, 2)
+  faturado   Decimal  @db.Decimal(14, 2)
+  programado Decimal? @db.Decimal(14, 2)
+  forecast   Decimal? @db.Decimal(14, 2)
+
+  @@map("historico_diario")
+}
+
+/// Fechamento mensal da empresa (fotos diárias). faturado nulo = mês em andamento.
+model HistoricoMensal {
+  ano       Int
+  mes       Int
+  meta      Decimal? @db.Decimal(14, 2)
+  faturado  Decimal? @db.Decimal(14, 2)
+  diasUteis Int?     @map("dias_uteis")
+  situacao  String?
+
+  @@id([ano, mes])
+  @@map("historico_mensal")
 }
