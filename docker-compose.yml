@@ -1,0 +1,45 @@
+# Hanier ERP — tudo isolado: rede, volume e nomes próprios.
+# O banco NÃO abre porta para fora; o app só escuta em 127.0.0.1 (o proxy do servidor encaminha).
+name: hanier-erp
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DB_ADMIN_PASSWORD:?defina DB_ADMIN_PASSWORD no .env}
+      POSTGRES_DB: postgres
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?defina APP_DB_PASSWORD no .env}
+    volumes:
+      - hanier_pgdata:/var/lib/postgresql/data
+      - ./docker/db-init.sh:/docker-entrypoint-initdb.d/01-init.sh:ro
+    networks: [hanier]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d hanier_erp"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  app:
+    build: .
+    image: hanier-erp:latest
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://hanier_app:${APP_DB_PASSWORD}@db:5432/hanier_erp
+      SESSION_SECRET: ${SESSION_SECRET:?defina SESSION_SECRET no .env}
+      SEED_SENHA_INICIAL: ${SEED_SENHA_INICIAL:-Hanier@2026}
+    ports:
+      - "127.0.0.1:${APP_PORT:-3080}:3000"
+    networks: [hanier]
+
+networks:
+  hanier:
+    name: hanier_net
+
+volumes:
+  hanier_pgdata:
+    name: hanier_pgdata
