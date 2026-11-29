@@ -7,11 +7,12 @@ import { dadosProgramacao } from "@/lib/programacao";
 import { DIAS_SEMANA, ddmm, hojeBR, iso, lerDataISO, segundaDaSemana, somarDias } from "@/lib/datas";
 import { serieMes, ultimosMeses } from "@/lib/desempenho";
 import { BarraMeta, GraficoAcumulado, GraficoMeses } from "@/components/graficos";
-import { cancelarProgramado, salvarDolar } from "./acoes-programacao";
-import { FormProgramado } from "./formularios-programacao";
+import { salvarDolar } from "./acoes-programacao";
+import { ListaProgramado } from "./formularios-programacao";
 import { GradeAgenda } from "./grade-agenda";
 import { atualizarDolarSeLiberado, NOME_FONTE_DOLAR } from "@/lib/dolar";
 
+const NOMES_MES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 const MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 
 /**
@@ -55,14 +56,22 @@ export default async function Programacao({ searchParams }: { searchParams: Prom
   const editaPropria = pode(usuario, "agenda.editar_propria");
   const podeEditar = (pessoaId: string) => editaTodos || (editaPropria && pessoaId === usuario.vendedorId);
   const editaProg = pode(usuario, "programacao.editar");
-  const somaProg = d.programado.reduce((s, p) => s + p.valor, 0);
 
   return (
     <div className="space-y-4 sm:space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-extrabold sm:text-[28px]">Programação</h1>
-          <p className="text-sm text-slate-500">Semana de {ddmm(segunda)} a {ddmm(somarDias(segunda, 4))}</p>
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+          <div>
+            <h1 className="text-xl font-extrabold sm:text-[28px]">Programação</h1>
+            <p className="text-sm text-slate-500">Semana de {ddmm(segunda)} a {ddmm(somarDias(segunda, 4))}</p>
+          </div>
+          {painel && (
+            <div className="rounded-xl border border-slate-200 bg-white px-4 py-2 shadow-sm">
+              <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Meta de {NOMES_MES[mes - 1]}</div>
+              <div className="font-display text-lg font-extrabold leading-tight tabular-nums sm:text-xl">{brl(painel.meta)}</div>
+              <div className="text-xs text-slate-500">{painel.diasUteisDecorridos} de {painel.diasUteisTotal} dias úteis</div>
+            </div>
+          )}
         </div>
         <div className="flex gap-2">
           <Link className="btn-sec px-3" href={`/?semana=${iso(somarDias(segunda, -7))}`} aria-label="Semana anterior">←<span className="hidden sm:inline">&nbsp;Anterior</span></Link>
@@ -72,17 +81,16 @@ export default async function Programacao({ searchParams }: { searchParams: Prom
       </div>
 
       {/* Bloco do mês, como no topo da foto */}
-      <div className="grid grid-cols-2 gap-2 sm:gap-3 md:grid-cols-3 xl:grid-cols-6">
+      <div className="grid grid-cols-2 gap-2 sm:gap-3 md:grid-cols-3 xl:grid-cols-5">
         {painel && (
           <>
-            <Kpi rotulo="Meta do mês" valor={brl(painel.meta)} sub={`${painel.diasUteisDecorridos} de ${painel.diasUteisTotal} dias úteis`} />
             <Kpi rotulo="Faturado" valor={brl(painel.faturado)} sub={`${pctFmt(painel.atingidoPct)} da meta (atingido)`} destaque />
             <Kpi rotulo="Programado" valor={brl(painel.programado)} sub="não conta como atingido" />
             <Kpi rotulo="Total (fat. + prog.)" valor={brl(painel.total)} sub={`${pctFmt(painel.totalPct)} só como visão`} />
             <Kpi rotulo="Forecast" valor={painel.forecast === null ? "—" : brl(painel.forecast)} sub={`${pctFmt(painel.forecastPct)} da meta`} />
           </>
         )}
-        <div className={`card ${painel ? "" : "col-span-2 md:col-span-1"}`}>
+        <div className="card col-span-2 md:col-span-1">
           <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Dólar</div>
           <div className="mt-1 text-[15px] font-semibold tabular-nums sm:text-lg">
             {d.dolar ? d.dolar.valor.toLocaleString("pt-BR", { minimumFractionDigits: 4 }) : "—"}
@@ -103,6 +111,17 @@ export default async function Programacao({ searchParams }: { searchParams: Prom
           )}
         </div>
       </div>
+
+      <ListaProgramado
+        itens={d.programado.map((p) => ({ id: p.id, cliente: p.cliente, vendedor: p.vendedor, data: iso(p.data), valor: p.valor }))}
+        clientes={d.nomesClientes}
+        hoje={iso(hoje)}
+        editavel={editaProg}
+        faturado={painel ? painel.faturado : null}
+        meta={painel ? painel.meta : null}
+        mesAtual={iso(hoje).slice(0, 7)}
+        rotuloMes={NOMES_MES[mes - 1]}
+      />
 
       {painel && serieAtual && serieAnterior && meses && (
         <div className="grid gap-4 sm:gap-5 lg:grid-cols-[1fr_2fr]">
@@ -157,44 +176,7 @@ export default async function Programacao({ searchParams }: { searchParams: Prom
         clientes={d.clientes}
       />
 
-      <div className="grid gap-4 sm:gap-5 lg:grid-cols-[2fr_1fr]">
-        <section className="card">
-          <div className="mb-2 flex items-baseline justify-between">
-            <h2 className="font-bold">Programado a faturar</h2>
-            <span className="text-sm tabular-nums text-slate-600">{brl(somaProg)}</span>
-          </div>
-          <table className="tabela tabela-cards">
-            <thead><tr><th>Cliente</th><th>Data</th><th>Vendedor</th><th className="text-right">Valor</th>{editaProg && <th />}</tr></thead>
-            <tbody>
-              {d.programado.map((p) => (
-                <tr key={p.id}>
-                  <td className="principal">{p.cliente}</td>
-                  <td data-label="Data" className={p.data < hoje ? "text-red-600" : ""} title={p.data < hoje ? "Data já passou e ainda não faturou" : undefined}>{ddmm(p.data)}</td>
-                  <td data-label="Vend.">{p.vendedor ?? "—"}</td>
-                  <td className="direita text-right font-medium tabular-nums sm:font-normal">{brl(p.valor)}</td>
-                  {editaProg && (
-                    <td className="text-right">
-                      <form action={cancelarProgramado}>
-                        <input type="hidden" name="id" value={p.id} />
-                        <button className="text-xs text-slate-400 hover:text-red-600">cancelar</button>
-                      </form>
-                    </td>
-                  )}
-                </tr>
-              ))}
-              {d.programado.length === 0 && <tr><td colSpan={5} className="text-slate-500">Nada programado.</td></tr>}
-            </tbody>
-          </table>
-          {editaProg && (
-            <FormProgramado
-              vendedores={d.pessoas.filter((p) => p.tipo === "VENDEDOR")}
-              clientes={d.nomesClientes}
-              dataPadrao={iso(hoje)}
-            />
-          )}
-        </section>
-
-        <section className="card">
+      <section className="card">
           <h2 className="mb-2 font-bold">Aniversariantes da semana</h2>
           <ul className="space-y-1 text-sm">
             {d.aniversariantes.map((a, i) => (
@@ -202,8 +184,7 @@ export default async function Programacao({ searchParams }: { searchParams: Prom
             ))}
             {d.aniversariantes.length === 0 && <li className="text-slate-500">Nenhum nesta semana.</li>}
           </ul>
-        </section>
-      </div>
+      </section>
     </div>
   );
 }

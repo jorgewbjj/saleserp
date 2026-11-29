@@ -67,13 +67,13 @@ export async function excluirAgenda(id: string): Promise<Retorno> {
   return { ok: "Removido." };
 }
 
-/** Lança um programado (cliente, data prevista, valor). */
-export async function adicionarProgramado(_: Retorno, form: FormData): Promise<Retorno> {
+/** Lança ou edita um programado (cliente, data prevista, valor). Vendedor = dono da carteira do cliente. */
+export async function salvarProgramado(_: Retorno, form: FormData): Promise<Retorno> {
   const { usuario, escopo } = await exigir("programacao.editar");
-  const nome = String(form.get("cliente") ?? "").trim();
+  const id = String(form.get("id") ?? "") || null;
+  const nome = String(form.get("cliente") ?? "").trim().slice(0, 160);
   const data = lerDataISO(String(form.get("data") ?? ""));
   const valor = lerValorBR(String(form.get("valor") ?? ""));
-  const vendedorId = String(form.get("vendedorId") ?? "") || null;
   if (!nome || !data || valor === null || valor <= 0) return { erro: "Preencha cliente, data e valor (ex.: 14.780,00)." };
 
   try {
@@ -82,16 +82,28 @@ export async function adicionarProgramado(_: Retorno, form: FormData): Promise<R
       let cliente = (await tx.cliente.findMany({ select: { id: true, razaoSocial: true, nomeFantasia: true, vendedorId: true } }))
         .find((c) => normalizarNome(c.razaoSocial) === alvo || (c.nomeFantasia && normalizarNome(c.nomeFantasia) === alvo));
       if (!cliente) {
-        cliente = await tx.cliente.create({ data: { razaoSocial: nome, vendedorId }, select: { id: true, razaoSocial: true, nomeFantasia: true, vendedorId: true } });
+        // Cliente novo: fica na carteira de quem lançou (se for vendedor); o admin pode alocar depois em Clientes
+        cliente = await tx.cliente.create({
+          data: { razaoSocial: nome, vendedorId: escopo.tudo ? null : usuario.vendedorId },
+          select: { id: true, razaoSocial: true, nomeFantasia: true, vendedorId: true },
+        });
       }
-      const p = await tx.programacao.create({ data: { clienteId: cliente.id, dataPrevista: data, valor, vendedorId: vendedorId ?? cliente.vendedorId } });
-      await tx.auditoria.create({ data: { usuarioId: usuario.id, acao: "programacao.criar", entidade: "programacao", entidadeId: p.id, dados: { nome, valor } } });
+      const dados = { clienteId: cliente.id, dataPrevista: data, valor, vendedorId: cliente.vendedorId };
+      if (id) {
+        const r = await tx.programacao.updateMany({ where: { id, status: "PREVISTO" }, data: dados });
+        if (r.count === 0) throw new Error("sumiu");
+      } else {
+        await tx.programacao.create({ data: dados });
+      }
+      await tx.auditoria.create({
+        data: { usuarioId: usuario.id, acao: id ? "programacao.editar" : "programacao.criar", entidade: "programacao", entidadeId: id, dados: { nome, valor, data: data.toISOString().slice(0, 10) } },
+      });
     });
-  } catch {
-    return { erro: "Não foi possível lançar: escolha o vendedor do cliente (fora da sua carteira?)." };
+  } catch (e) {
+    return { erro: (e as Error).message === "sumiu" ? "Esse programado já foi faturado ou cancelado." : "Não foi possível salvar: cliente fora da sua carteira?" };
   }
   revalidatePath("/");
-  return { ok: "Programado lançado." };
+  return { ok: id ? "Programado atualizado." : "Programado lançado." };
 }
 
 export async function cancelarProgramado(form: FormData) {
