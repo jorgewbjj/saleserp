@@ -23,8 +23,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <header className="safe-top sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
         <div className="mx-auto flex h-14 max-w-7xl items-center gap-4 px-4">
           <Link href="/" className="flex items-center gap-2 font-semibold">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-900 text-sm text-white">H</span>
-            <span>Hanier ERP</span>
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-900 text-sm text-white">S</span>
+            <span>Sales ERP</span>
           </Link>
           <MenuTopo itens={itens} />
           <div className="ml-auto flex items-center gap-3 text-sm">

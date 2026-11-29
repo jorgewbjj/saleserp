@@ -2,10 +2,10 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Hanier ERP",
-  description: "ERP comercial da Hanier",
-  applicationName: "Hanier ERP",
-  appleWebApp: { capable: true, title: "Hanier", statusBarStyle: "default" },
+  title: "Sales ERP",
+  description: "ERP comercial",
+  applicationName: "Sales ERP",
+  appleWebApp: { capable: true, title: "Sales ERP", statusBarStyle: "default" },
   formatDetection: { telephone: false },
 };
 

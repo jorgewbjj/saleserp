@@ -8,7 +8,7 @@ export default function Login() {
   return (
     <main className="flex min-h-screen items-center justify-center p-4">
       <form action={acao} className="card w-full max-w-sm space-y-4">
-        <h1 className="text-xl font-semibold">Hanier ERP</h1>
+        <h1 className="text-xl font-semibold">Sales ERP</h1>
         <label className="block text-sm">
           E-mail
           <input name="email" type="email" required className="input mt-1" autoComplete="username" />

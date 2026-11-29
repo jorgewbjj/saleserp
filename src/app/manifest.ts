@@ -3,9 +3,9 @@ import type { MetadataRoute } from "next";
 /** Permite "Adicionar à tela de início" no celular/tablet e abrir como aplicativo. */
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Hanier ERP",
-    short_name: "Hanier",
-    description: "ERP comercial da Hanier",
+    name: "Sales ERP",
+    short_name: "Sales ERP",
+    description: "ERP comercial",
     start_url: "/",
     display: "standalone",
     background_color: "#f8fafc",

@@ -1,6 +1,6 @@
-# Hanier ERP
+# Sales ERP
 
-ERP comercial da Hanier, multiusuário, com permissões por papel e por carteira.
+ERP comercial, multiusuário, com permissões por papel e por carteira.
 Fase 1: login, usuários e permissões, clientes, metas, faturado e programado, painel de meta e importação dos PDFs do sistema atual.
 
 ## Regras de negócio já embutidas

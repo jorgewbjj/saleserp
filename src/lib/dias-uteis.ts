@@ -1,5 +1,5 @@
 /**
- * Calendário de dias úteis da Hanier (regras passadas pelo Jorge):
+ * Calendário de dias úteis da empresa (regras passadas pelo Jorge):
  * - segunda a sexta, menos feriados nacionais;
  * - Carnaval (segunda e terça) e Corpus Christi também são folga;
  * - 20/11 (Consciência Negra) só é feriado a partir de 2026;
