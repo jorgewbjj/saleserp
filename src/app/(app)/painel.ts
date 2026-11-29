@@ -1,0 +1,61 @@
+import { comEscopo, prisma, type Escopo } from "@/lib/db";
+import { diasUteisDoMes, chave } from "@/lib/dias-uteis";
+import { calcularPainel } from "@/lib/indicadores";
+
+/** Dados do painel do mês, sempre filtrados pelo escopo do usuário (RLS). */
+export async function dadosPainel(escopo: Escopo, ano: number, mes: number, hoje: Date) {
+  const inicio = new Date(Date.UTC(ano, mes - 1, 1));
+  const fim = new Date(Date.UTC(ano, mes, 1));
+  const extras = new Set(
+    (await prisma.diaNaoUtil.findMany({ where: { data: { gte: inicio, lt: fim } } })).map((d) => chave(d.data)),
+  );
+  const ate = hoje < fim ? hoje : new Date(fim.getTime() - 86_400_000);
+  const dias = diasUteisDoMes(ano, mes, ate, extras);
+
+  return comEscopo(escopo, async (tx) => {
+    const [fat, prog, metas, vendedores, porVendedor, progPorCliente] = await Promise.all([
+      tx.notaFiscal.aggregate({ _sum: { valorTotal: true }, where: { dataEmissao: { gte: inicio, lt: fim } } }),
+      tx.programacao.aggregate({ _sum: { valor: true }, where: { status: "PREVISTO", dataPrevista: { gte: inicio, lt: fim } } }),
+      tx.meta.findMany({ where: { ano, mes } }),
+      tx.vendedor.findMany({ select: { id: true, nome: true } }),
+      tx.notaFiscal.groupBy({ by: ["vendedorId"], _sum: { valorTotal: true }, where: { dataEmissao: { gte: inicio, lt: fim } } }),
+      tx.programacao.findMany({
+        where: { status: "PREVISTO", dataPrevista: { gte: inicio, lt: fim } },
+        include: { cliente: { select: { razaoSocial: true } } },
+        orderBy: { dataPrevista: "asc" },
+      }),
+    ]);
+
+    // Quem vê tudo usa a meta da empresa; quem vê parte soma as metas dos seus vendedores
+    const metaEmpresa = metas.find((m) => m.vendedorId === null);
+    const metaVendedores = metas.filter((m) => m.vendedorId !== null);
+    const meta = escopo.tudo && metaEmpresa
+      ? Number(metaEmpresa.valor)
+      : metaVendedores.reduce((s, m) => s + Number(m.valor), 0);
+
+    const painel = calcularPainel({
+      meta,
+      faturado: Number(fat._sum.valorTotal ?? 0),
+      programado: Number(prog._sum.valor ?? 0),
+      diasUteisTotal: dias.total,
+      diasUteisDecorridos: dias.decorridos,
+    });
+
+    const nomes = new Map(vendedores.map((v) => [v.id, v.nome]));
+    const metaPorVend = new Map(metaVendedores.map((m) => [m.vendedorId!, Number(m.valor)]));
+    const ranking = porVendedor
+      .filter((r) => r.vendedorId)
+      .map((r) => {
+        const faturado = Number(r._sum.valorTotal ?? 0);
+        const metaV = metaPorVend.get(r.vendedorId!) ?? 0;
+        return { nome: nomes.get(r.vendedorId!) ?? "?", faturado, meta: metaV, pct: metaV > 0 ? faturado / metaV : null };
+      })
+      .sort((a, b) => b.faturado - a.faturado);
+
+    return {
+      painel,
+      ranking,
+      programado: progPorCliente.map((p) => ({ cliente: p.cliente.razaoSocial, data: p.dataPrevista, valor: Number(p.valor) })),
+    };
+  });
+}

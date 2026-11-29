@@ -1,0 +1,90 @@
+import { exigir } from "@/lib/sessao";
+import { brl, pctFmt } from "@/lib/indicadores";
+import { dadosPainel } from "./painel";
+
+/** Hoje no fuso de São Paulo, como data UTC (só dia). */
+function hojeBR() {
+  const [a, m, d] = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date()).split("-").map(Number);
+  return new Date(Date.UTC(a, m - 1, d));
+}
+
+export default async function Painel({ searchParams }: { searchParams: Promise<{ mes?: string }> }) {
+  const { escopo } = await exigir("painel.ver");
+  const hoje = hojeBR();
+  const sp = await searchParams;
+  const [ano, mes] = sp.mes?.match(/^\d{4}-\d{2}$/)
+    ? sp.mes.split("-").map(Number)
+    : [hoje.getUTCFullYear(), hoje.getUTCMonth() + 1];
+  const { painel: p, ranking, programado } = await dadosPainel(escopo, ano, mes, hoje);
+
+  const kpis = [
+    { rotulo: "Meta", valor: brl(p.meta), sub: `${p.diasUteisDecorridos} de ${p.diasUteisTotal} dias úteis` },
+    { rotulo: "Faturado (atingido)", valor: brl(p.faturado), sub: pctFmt(p.atingidoPct) + " da meta", destaque: true },
+    { rotulo: "Programado", valor: brl(p.programado), sub: "não conta como atingido" },
+    { rotulo: "Forecast", valor: p.forecast === null ? "—" : brl(p.forecast), sub: pctFmt(p.forecastPct) + " da meta" },
+  ];
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <h1 className="text-2xl font-semibold">Painel de {String(mes).padStart(2, "0")}/{ano}</h1>
+        <form className="flex gap-2">
+          <input type="month" name="mes" defaultValue={`${ano}-${String(mes).padStart(2, "0")}`} className="input" />
+          <button className="btn-sec">Ver</button>
+        </form>
+      </div>
+
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {kpis.map((k) => (
+          <div key={k.rotulo} className={`card ${k.destaque ? "border-slate-900" : ""}`}>
+            <div className="text-xs uppercase text-slate-500">{k.rotulo}</div>
+            <div className="mt-1 text-xl font-semibold tabular-nums">{k.valor}</div>
+            <div className="text-xs text-slate-500">{k.sub}</div>
+          </div>
+        ))}
+      </div>
+
+      <div className="card text-sm text-slate-700">
+        Faltam <b>{brl(p.faltaParaMeta)}</b> para a meta
+        {p.necessarioPorDiaUtil !== null && <> · necessário <b>{brl(p.necessarioPorDiaUtil)}</b> por dia útil restante</>}
+        {" "}· Faturado + programado: {brl(p.total)} ({pctFmt(p.totalPct)}), só como visão.
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        <section className="card">
+          <h2 className="mb-2 font-medium">Ranking de vendedores</h2>
+          <table className="tabela">
+            <thead><tr><th>Vendedor</th><th className="text-right">Faturado</th><th className="text-right">Meta</th><th className="text-right">%</th></tr></thead>
+            <tbody>
+              {ranking.map((r) => (
+                <tr key={r.nome}>
+                  <td>{r.nome}</td>
+                  <td className="text-right tabular-nums">{brl(r.faturado)}</td>
+                  <td className="text-right tabular-nums">{r.meta ? brl(r.meta) : "—"}</td>
+                  <td className="text-right tabular-nums">{pctFmt(r.pct)}</td>
+                </tr>
+              ))}
+              {ranking.length === 0 && <tr><td colSpan={4} className="text-slate-500">Sem faturamento no mês.</td></tr>}
+            </tbody>
+          </table>
+        </section>
+        <section className="card">
+          <h2 className="mb-2 font-medium">Programado do mês</h2>
+          <table className="tabela">
+            <thead><tr><th>Cliente</th><th>Data</th><th className="text-right">Valor</th></tr></thead>
+            <tbody>
+              {programado.map((r, i) => (
+                <tr key={i}>
+                  <td>{r.cliente}</td>
+                  <td>{r.data.toLocaleDateString("pt-BR", { timeZone: "UTC" })}</td>
+                  <td className="text-right tabular-nums">{brl(r.valor)}</td>
+                </tr>
+              ))}
+              {programado.length === 0 && <tr><td colSpan={3} className="text-slate-500">Nada programado.</td></tr>}
+            </tbody>
+          </table>
+        </section>
+      </div>
+    </div>
+  );
+}

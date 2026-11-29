@@ -1,0 +1,225 @@
+// ERP Hanier — modelo de dados da Fase 1 (base comercial)
+// Convenção: modelos em português, tabelas em snake_case.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Papel {
+  ADMIN
+  DIRETOR
+  GERENTE
+  VENDEDOR
+  FINANCEIRO
+  FATURAMENTO
+}
+
+enum StatusProgramacao {
+  PREVISTO
+  FATURADO
+  CANCELADO
+}
+
+enum TipoImportacao {
+  FATURAMENTO
+  PROGRAMACAO
+  CLIENTES
+}
+
+enum StatusImportacao {
+  PREVIA
+  CONFIRMADA
+  DESCARTADA
+}
+
+model Usuario {
+  id                  String    @id @default(cuid())
+  nome                String
+  email               String    @unique
+  senhaHash           String    @map("senha_hash")
+  papel               Papel
+  ativo               Boolean   @default(true)
+  /// Vendedor ligado a este usuário (papel VENDEDOR)
+  vendedorId          String?   @unique @map("vendedor_id")
+  vendedor            Vendedor? @relation(fields: [vendedorId], references: [id])
+  /// Permissões concedidas além do papel (ex.: "margem.ver")
+  permissoesExtra     String[]  @default([]) @map("permissoes_extra")
+  /// Permissões do papel retiradas deste usuário
+  permissoesRemovidas String[]  @default([]) @map("permissoes_removidas")
+  equipesGerenciadas  Equipe[]  @relation("GerenteEquipe")
+  importacoes         Importacao[]
+  auditorias          Auditoria[]
+  criadoEm            DateTime  @default(now()) @map("criado_em")
+  atualizadoEm        DateTime  @updatedAt @map("atualizado_em")
+
+  @@map("usuario")
+}
+
+model Equipe {
+  id         String     @id @default(cuid())
+  nome       String     @unique
+  gerenteId  String?    @map("gerente_id")
+  gerente    Usuario?   @relation("GerenteEquipe", fields: [gerenteId], references: [id])
+  vendedores Vendedor[]
+
+  @@map("equipe")
+}
+
+model Vendedor {
+  id            String        @id @default(cuid())
+  nome          String
+  /// Código ou apelido usado no sistema de origem (ex.: "GB")
+  codigo        String        @unique
+  ativo         Boolean       @default(true)
+  equipeId      String?       @map("equipe_id")
+  equipe        Equipe?       @relation(fields: [equipeId], references: [id])
+  usuario       Usuario?
+  clientes      Cliente[]
+  notas         NotaFiscal[]
+  programacoes  Programacao[]
+  metas         Meta[]
+
+  @@map("vendedor")
+}
+
+model Cliente {
+  id           String        @id @default(cuid())
+  codigo       String?       @unique
+  razaoSocial  String        @map("razao_social")
+  nomeFantasia String?       @map("nome_fantasia")
+  cnpj         String?       @unique
+  cidade       String?
+  uf           String?       @db.Char(2)
+  /// Dono atual da carteira
+  vendedorId   String?       @map("vendedor_id")
+  vendedor     Vendedor?     @relation(fields: [vendedorId], references: [id])
+  contatos     Contato[]
+  notas        NotaFiscal[]
+  programacoes Programacao[]
+  criadoEm     DateTime      @default(now()) @map("criado_em")
+
+  @@index([vendedorId])
+  @@map("cliente")
+}
+
+model Contato {
+  id         String    @id @default(cuid())
+  clienteId  String    @map("cliente_id")
+  cliente    Cliente   @relation(fields: [clienteId], references: [id], onDelete: Cascade)
+  nome       String
+  cargo      String?
+  email      String?
+  telefone   String?
+  aniversario DateTime? @db.Date
+
+  @@map("contato")
+}
+
+model Produto {
+  id        String   @id @default(cuid())
+  codigo    String   @unique
+  descricao String
+  grupo     String?
+  unidade   String?
+  preco     Decimal? @db.Decimal(14, 4)
+  custo     Decimal? @db.Decimal(14, 4)
+  ativo     Boolean  @default(true)
+
+  @@map("produto")
+}
+
+/// Faturado = nota fiscal emitida. É a única base do atingimento de meta.
+model NotaFiscal {
+  id           String      @id @default(cuid())
+  numero       String
+  serie        String      @default("1")
+  dataEmissao  DateTime    @db.Date @map("data_emissao")
+  valorTotal   Decimal     @db.Decimal(14, 2) @map("valor_total")
+  clienteId    String      @map("cliente_id")
+  cliente      Cliente     @relation(fields: [clienteId], references: [id])
+  /// Vendedor no momento da venda (não muda se a carteira trocar de dono)
+  vendedorId   String?     @map("vendedor_id")
+  vendedor     Vendedor?   @relation(fields: [vendedorId], references: [id])
+  importacaoId String?     @map("importacao_id")
+  importacao   Importacao? @relation(fields: [importacaoId], references: [id])
+
+  @@unique([numero, serie])
+  @@index([dataEmissao])
+  @@index([vendedorId])
+  @@map("nota_fiscal")
+}
+
+/// Programado = previsto para faturar. Nunca conta como atingido.
+model Programacao {
+  id           String            @id @default(cuid())
+  dataPrevista DateTime          @db.Date @map("data_prevista")
+  valor        Decimal           @db.Decimal(14, 2)
+  status       StatusProgramacao @default(PREVISTO)
+  clienteId    String            @map("cliente_id")
+  cliente      Cliente           @relation(fields: [clienteId], references: [id])
+  vendedorId   String?           @map("vendedor_id")
+  vendedor     Vendedor?         @relation(fields: [vendedorId], references: [id])
+  importacaoId String?           @map("importacao_id")
+  importacao   Importacao?       @relation(fields: [importacaoId], references: [id])
+
+  @@index([dataPrevista])
+  @@index([vendedorId])
+  @@map("programacao")
+}
+
+/// Meta mensal. vendedorId nulo = meta da empresa.
+model Meta {
+  id         String    @id @default(cuid())
+  ano        Int
+  mes        Int
+  valor      Decimal   @db.Decimal(14, 2)
+  vendedorId String?   @map("vendedor_id")
+  vendedor   Vendedor? @relation(fields: [vendedorId], references: [id])
+
+  @@unique([ano, mes, vendedorId])
+  @@map("meta")
+}
+
+/// Dias não úteis além de sábado/domingo (feriados, férias coletivas)
+model DiaNaoUtil {
+  data      DateTime @id @db.Date
+  descricao String
+
+  @@map("dia_nao_util")
+}
+
+model Importacao {
+  id           String           @id @default(cuid())
+  tipo         TipoImportacao
+  arquivoNome  String           @map("arquivo_nome")
+  status       StatusImportacao @default(PREVIA)
+  linhas       Int              @default(0)
+  /// Linhas lidas do PDF (prévia) e avisos
+  conteudo     Json
+  usuarioId    String           @map("usuario_id")
+  usuario      Usuario          @relation(fields: [usuarioId], references: [id])
+  notas        NotaFiscal[]
+  programacoes Programacao[]
+  criadoEm     DateTime         @default(now()) @map("criado_em")
+
+  @@map("importacao")
+}
+
+model Auditoria {
+  id         String   @id @default(cuid())
+  usuarioId  String?  @map("usuario_id")
+  usuario    Usuario? @relation(fields: [usuarioId], references: [id])
+  acao       String
+  entidade   String
+  entidadeId String?  @map("entidade_id")
+  dados      Json?
+  criadoEm   DateTime @default(now()) @map("criado_em")
+
+  @@index([entidade, entidadeId])
+  @@map("auditoria")
+}

@@ -1,36 +1,73 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Hanier ERP
 
-## Getting Started
+ERP comercial da Hanier, multiusuário, com permissões por papel e por carteira.
+Fase 1: login, usuários e permissões, clientes, metas, faturado e programado, painel de meta e importação dos PDFs do sistema atual.
 
-First, run the development server:
+## Regras de negócio já embutidas
+
+- **Atingimento = FATURADO / META.** O programado aparece separado e nunca soma no atingido.
+- **Forecast** = faturado até hoje ÷ dias úteis decorridos × dias úteis do mês.
+- **Dias úteis**: segunda a sexta, menos feriados nacionais, Carnaval e Corpus Christi; 20/11 só a partir de 2026; férias coletivas e outros dias na tabela `dia_nao_util`.
+
+## Permissões
+
+| Papel | Enxerga | Destaques |
+| --- | --- | --- |
+| Administrador | tudo | único que gerencia usuários |
+| Diretor | tudo | define metas, vê margem |
+| Gerente comercial | vendedores das equipes que gerencia | vê margem da equipe |
+| Vendedor | só a própria carteira | não vê custo/margem |
+| Financeiro | tudo | importa PDFs, vê margem e financeiro |
+| Faturamento | tudo (operacional) | importa PDFs, lança programado |
+
+- Permissões no formato `modulo.acao` em `src/lib/rbac.ts`. Exceções por usuário pela tela **Usuários**.
+- O escopo de carteira é aplicado **no PostgreSQL com Row Level Security** (`prisma/migrations/*_rls_carteira`).
+  Toda consulta a clientes, notas, programado e metas deve passar por `comEscopo(...)` (`src/lib/db.ts`);
+  fora dele essas tabelas retornam vazio.
+- Toda alteração de permissão, login e importação vai para a tabela `auditoria`.
+
+## Importação de PDF
+
+Tela **Importar PDF** → escolhe o tipo (Faturamento, Programado, Clientes) → o sistema lê o PDF e mostra uma prévia
+com as linhas reconhecidas e as ignoradas → só grava depois de **Confirmar**. Clientes que não existem são criados pelo nome.
+As regras de leitura ficam em `src/lib/importacao/parsers.ts` e serão ajustadas com os PDFs reais.
+Há um exemplo em `exemplos/faturamento-exemplo.pdf`.
+
+## Rodar localmente
+
+Requisitos: Node 20+ e PostgreSQL 14+.
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+cp .env.example .env          # preencha DATABASE_URL e SESSION_SECRET
+npm install
+npx prisma migrate deploy     # cria as tabelas e as políticas de segurança
+npm run db:seed               # 15 usuários, 10 vendedores em 2 equipes
+npm run db:demo               # opcional: clientes e notas de demonstração no mês atual
+npm run dev                   # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Usuários do seed: `<nome>@hanier.local` (ex.: `jorge@hanier.local`, `mauro@hanier.local`, `diretoria@hanier.local`),
+senha `SEED_SENHA_INICIAL` (padrão `Hanier@2026`). **Troque e-mails e senhas antes de usar de verdade.**
+O usuário do banco usado pela aplicação **não pode ser superusuário**, senão o PostgreSQL ignora o RLS.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Testes
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+npm test          # regras de meta, calendário, permissões e leitura de PDF
+npm run typecheck
+```
 
-## Learn More
+## Levar para o VPS
 
-To learn more about Next.js, take a look at the following resources:
+1. Instale Node 20+, PostgreSQL e um proxy (Nginx ou Caddy com HTTPS).
+2. Crie um usuário de banco comum (sem superuser) e o banco `hanier_erp`.
+3. `npm ci && npx prisma migrate deploy && npm run db:seed && npm run build`.
+4. Rode `npm start` com PM2 ou systemd, atrás do proxy com HTTPS.
+5. Gere `SESSION_SECRET` com `openssl rand -hex 32`.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Próximos passos
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- Ajustar os leitores com os PDFs reais do sistema atual.
+- Telas de metas por vendedor e de cadastro/edição de cliente e transferência de carteira.
+- Troca de senha e redefinição por e-mail.
+- Fase 2: pedidos, agenda de visitas e CRM.

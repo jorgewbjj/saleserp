@@ -1,0 +1,116 @@
+import type { Prisma, TipoImportacao } from "@prisma/client";
+import { comEscopo, prisma, ESCOPO_SISTEMA } from "../db";
+import { extrairTextoPdf } from "./pdf";
+import { lerClientes, lerFaturamento, lerProgramacao, type Resultado } from "./parsers";
+import { normalizarNome } from "./texto";
+
+/**
+ * Fluxo da importação:
+ * 1. gerarPrevia(): lê o PDF, interpreta as linhas e salva uma Importacao com status PREVIA.
+ * 2. A pessoa confere na tela (linhas reconhecidas + ignoradas).
+ * 3. confirmar(): grava notas / programado / clientes. Clientes novos são criados pelo nome.
+ */
+
+export async function gerarPrevia(params: {
+  tipo: TipoImportacao;
+  arquivoNome: string;
+  buffer: Buffer;
+  usuarioId: string;
+  anoPadrao: number;
+}) {
+  const { texto, paginas } = await extrairTextoPdf(params.buffer);
+  const codigosVendedor = (await prisma.vendedor.findMany({ select: { codigo: true } })).map((v) => v.codigo);
+  const op = { anoPadrao: params.anoPadrao, codigosVendedor };
+  const resultado: Resultado<unknown> =
+    params.tipo === "FATURAMENTO" ? lerFaturamento(texto, op)
+    : params.tipo === "PROGRAMACAO" ? lerProgramacao(texto, op)
+    : lerClientes(texto, op);
+
+  return prisma.importacao.create({
+    data: {
+      tipo: params.tipo,
+      arquivoNome: params.arquivoNome,
+      usuarioId: params.usuarioId,
+      linhas: resultado.linhas.length,
+      conteudo: { paginas, ...resultado } as unknown as Prisma.InputJsonValue,
+    },
+  });
+}
+
+type Tx = Prisma.TransactionClient;
+
+async function mapaClientes(tx: Tx) {
+  const todos = await tx.cliente.findMany({ select: { id: true, razaoSocial: true, nomeFantasia: true, vendedorId: true } });
+  const m = new Map<string, { id: string; vendedorId: string | null }>();
+  for (const c of todos) {
+    m.set(normalizarNome(c.razaoSocial), c);
+    if (c.nomeFantasia) m.set(normalizarNome(c.nomeFantasia), c);
+  }
+  return m;
+}
+
+async function obterCliente(
+  tx: Tx, mapa: Awaited<ReturnType<typeof mapaClientes>>, nome: string, vendedorId: string | null,
+) {
+  const k = normalizarNome(nome);
+  const existente = mapa.get(k);
+  if (existente) return existente;
+  const novo = await tx.cliente.create({ data: { razaoSocial: nome, vendedorId }, select: { id: true, vendedorId: true } });
+  mapa.set(k, novo);
+  return novo;
+}
+
+export async function confirmar(importacaoId: string, usuarioId: string) {
+  const imp = await prisma.importacao.findUniqueOrThrow({ where: { id: importacaoId } });
+  if (imp.status !== "PREVIA") throw new Error("Esta importação já foi processada.");
+  const conteudo = imp.conteudo as unknown as Resultado<Record<string, unknown>>;
+
+  return comEscopo(ESCOPO_SISTEMA, async (tx) => {
+    const vendedores = new Map(
+      (await tx.vendedor.findMany({ select: { id: true, codigo: true } })).map((v) => [normalizarNome(v.codigo), v.id]),
+    );
+    const vend = (c: unknown) => (typeof c === "string" ? vendedores.get(normalizarNome(c)) ?? null : null);
+    const mapa = await mapaClientes(tx);
+    let gravadas = 0, duplicadas = 0;
+
+    for (const l of conteudo.linhas) {
+      if (imp.tipo === "FATURAMENTO") {
+        const cli = await obterCliente(tx, mapa, String(l.cliente), vend(l.vendedorCodigo));
+        // Sem número de nota no PDF, gera um identificador estável a partir da linha
+        const numero = (l.numeroNota as string | null) ?? `IMP-${imp.id.slice(-6)}-${gravadas + duplicadas}`;
+        const existe = await tx.notaFiscal.findUnique({ where: { numero_serie: { numero, serie: "1" } } });
+        if (existe) { duplicadas++; continue; }
+        await tx.notaFiscal.create({
+          data: {
+            numero, dataEmissao: new Date(String(l.data)), valorTotal: Number(l.valor),
+            clienteId: cli.id, vendedorId: vend(l.vendedorCodigo) ?? cli.vendedorId, importacaoId: imp.id,
+          },
+        });
+      } else if (imp.tipo === "PROGRAMACAO") {
+        const cli = await obterCliente(tx, mapa, String(l.cliente), vend(l.vendedorCodigo));
+        await tx.programacao.create({
+          data: {
+            dataPrevista: new Date(String(l.data)), valor: Number(l.valor),
+            clienteId: cli.id, vendedorId: vend(l.vendedorCodigo) ?? cli.vendedorId, importacaoId: imp.id,
+          },
+        });
+      } else {
+        const cnpj = (l.cnpj as string | null) ?? undefined;
+        const dados = {
+          razaoSocial: String(l.razaoSocial), codigo: (l.codigo as string | null) ?? undefined,
+          cidade: (l.cidade as string | null) ?? undefined, uf: (l.uf as string | null) ?? undefined,
+          vendedorId: vend(l.vendedorCodigo) ?? undefined,
+        };
+        if (cnpj) await tx.cliente.upsert({ where: { cnpj }, create: { ...dados, cnpj }, update: dados });
+        else await obterCliente(tx, mapa, dados.razaoSocial, dados.vendedorId ?? null);
+      }
+      gravadas++;
+    }
+
+    await tx.importacao.update({ where: { id: imp.id }, data: { status: "CONFIRMADA" } });
+    await tx.auditoria.create({
+      data: { usuarioId, acao: "importacao.confirmar", entidade: "importacao", entidadeId: imp.id, dados: { gravadas, duplicadas } },
+    });
+    return { gravadas, duplicadas };
+  });
+}
