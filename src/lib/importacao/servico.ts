@@ -24,7 +24,10 @@ export async function gerarPrevia(params: {
   if (params.tipo === "VENDAS_PRODUTO") {
     const { paginas } = await extrairLinhasPdf(params.buffer);
     const rel = lerRelatorioVendas(paginas);
-    if (!rel.clientes.length) throw new Error("Não encontrei clientes. Confira se é o Relatório de vendas por produto.");
+    if (!rel.meses.length)
+      throw new Error("Não achei a linha dos meses (ex.: JAN/25 FEV/25 ...). Confira se é o Relatório de vendas por produto.");
+    if (!rel.clientes.length)
+      throw new Error(`Achei os meses (${rel.meses.map((m) => m.rotulo).join(", ")}) mas nenhum cliente. Me mande este PDF para eu ajustar a leitura.`);
     const comparacao = await comEscopo(ESCOPO_SISTEMA, (tx) => compararComGravado(tx, rel));
     // Igual ao que já está gravado: descarta sozinho (fica registrado no histórico)
     return prisma.importacao.create({

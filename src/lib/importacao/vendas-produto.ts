@@ -185,6 +185,37 @@ function lerLinhaValores(l: LinhaPos, c: Colunas): LinhaValores {
 
 const RE_CLIENTE = /^\d{4,6}$/;
 
+const normalizarProduto = (s: string) => s.replace(/\s+/g, " ").trim().toUpperCase();
+
+function novoProduto(nome: string, v: LinhaValores, col: Colunas): ProdutoRelatorio {
+  return {
+    produto: nome, inativo: false, valores: v.meses, quantidades: col.meses.map(() => null),
+    total: v.total ?? 0, quantidadeTotal: 0,
+    precoAtual: v.direita.atual ? lerPreco(v.direita.atual) : null,
+    mlr: v.direita.mlr ? lerNumero(v.direita.mlr) : null,
+    precoMinimo: v.direita.minimo ? lerPreco(v.direita.minimo) : null,
+    precoIdeal: v.direita.ideal ? lerPreco(v.direita.ideal) : null,
+    frete: v.direita.frete ? lerNumero(v.direita.frete) : null,
+    dataRef: null,
+  };
+}
+
+/**
+ * No relatório de 12 meses o primeiro produto vem na mesma linha do cliente:
+ * "AJ BENEFICIAMENTO TEXTIL LTDA" + "EM 8037 ECO" (às vezes num pedaço só, grudado).
+ * Usa os produtos já vistos no relatório; sem isso, o último pedaço de texto é o produto.
+ */
+export function separarClienteProduto(textos: string[], conhecidos: Set<string>): { cliente: string; produto: string; incerto: boolean } {
+  const junto = normalizarProduto(textos.join(" "));
+  let melhor = "";
+  for (const p of conhecidos) {
+    if (p.length > melhor.length && p.length < junto.length && junto.endsWith(p)) melhor = p;
+  }
+  if (melhor) return { cliente: junto.slice(0, junto.length - melhor.length).trim(), produto: melhor, incerto: false };
+  if (textos.length >= 2) return { cliente: textos.slice(0, -1).join(" ").trim(), produto: textos.at(-1)!.trim(), incerto: false };
+  return { cliente: junto, produto: junto, incerto: true };
+}
+
 export function lerRelatorioVendas(paginas: LinhaPos[][]): RelatorioVendas {
   const rel: RelatorioVendas = {
     titulo: "", periodoInicio: null, periodoFim: null, base: null, geradoEm: null, dolar: null,
@@ -195,10 +226,15 @@ export function lerRelatorioVendas(paginas: LinhaPos[][]): RelatorioVendas {
   let cliente: ClienteRelatorio | null = null;
   let resumo = false;
   /** O que a próxima linha sem nome representa */
+  const produtosConhecidos = new Set<string>();
   let espera: "qtd-produto" | "qtd-total" | "valor-resumo" | "qtd-resumo" | "qtd-geral" | null = null;
+
+  /** Produtos cujo nome veio grudado no nome do cliente (layout de período longo), para separar no fim */
+  const grudados: { cliente: ClienteRelatorio; produto: ProdutoRelatorio; texto: string }[] = [];
 
   for (const [ip, linhas] of paginas.entries()) {
     let corpo = false;
+    const anteriores: LinhaPos[] = [];
     for (const l of linhas) {
       const txt = textoLinha(l);
       if (!corpo) {
@@ -223,8 +259,12 @@ export function lerRelatorioVendas(paginas: LinhaPos[][]): RelatorioVendas {
             if (ic >= 0) rel.tipoCfop = l.find((i) => i.x > l[ic].xf - 1)?.s ?? null;
           }
         }
-        if (l[0]?.s === "CLIENTE" && l.some((i) => /^[A-Z]{3}\/\d{2}$/.test(i.s))) {
-          const lido = lerColunas(l);
+        // Linha das colunas: no relatório diário vem numa linha só ("CLIENTE SET/26 ... TOTAL ATUAL MLR...");
+        // no de 12 meses os títulos podem ficar em linhas vizinhas, então junta com as anteriores.
+        const janela = [...anteriores.slice(-4), l];
+        const temMes = (x: LinhaPos) => x.some((i) => /^[A-Z]{3}\/\d{2}$/.test(i.s) && MESES[i.s.slice(0, 3)]);
+        if (janela.some(temMes)) {
+          const lido = lerColunas(janela.flat());
           if (lido) {
             col = lido.colunas;
             if (!rel.meses.length) rel.meses = lido.meses;
@@ -233,16 +273,28 @@ export function lerRelatorioVendas(paginas: LinhaPos[][]): RelatorioVendas {
             corpo = true;
           }
         }
+        anteriores.push(l);
         continue;
       }
       if (!col) continue;
 
-      // Cabeçalho de cliente
-      if (RE_CLIENTE.test(l[0].s) && l.length >= 2 && l[0].x < col.inicioValores && txt.includes("PRAZO")) {
+      // Cabeçalho de cliente: "00951 NOME   PRAZO: ..." (diário) ou "00951 NOME" / "00951 NOME  PRIMEIRO PRODUTO  valores..." (12 meses)
+      if (RE_CLIENTE.test(l[0].s) && l.length >= 2 && l[0].x < col.inicioValores && !ehValor(l[1].s)) {
         const codigo = l[0].s;
         const iPrazo = l.findIndex((i) => i.s.startsWith("PRAZO"));
-        const nome = l.slice(1, iPrazo).map((i) => i.s).join(" ").trim();
-        const prazoTxt = l.slice(iPrazo).map((i) => i.s).join(" ").replace(/^PRAZO:\s*/, "").trim();
+        const resto = iPrazo >= 0 ? null : lerLinhaValores(l.slice(1), col);
+        const comValores = !!resto && (resto.total !== null || resto.meses.some((x) => x !== null) || Object.keys(resto.direita).length > 0);
+        let nome = (iPrazo >= 0 ? l.slice(1, iPrazo) : l.slice(1)).map((i) => i.s).join(" ").trim();
+        let produtoGrudado: { nome: string; incerto: boolean; texto: string } | null = null;
+        if (comValores) {
+          const textos = l.slice(1).filter((i) => !ehValor(i.s) && centro(i) <= col!.total + 4);
+          const sep = separarClienteProduto(textos.map((i) => i.s), produtosConhecidos);
+          nome = sep.cliente;
+          produtoGrudado = { nome: sep.produto, incerto: sep.incerto, texto: textos.map((i) => i.s).join(" ") };
+        } else if (resto) {
+          nome = resto.rotulo || nome;
+        }
+        const prazoTxt = iPrazo >= 0 ? l.slice(iPrazo).map((i) => i.s).join(" ").replace(/^PRAZO:\s*/, "").trim() : "";
         const pm = /\((\d+)\)\s*$/.exec(prazoTxt);
         const prazo = prazoTxt.replace(/\(\d+\)\s*$/, "").trim() || null;
         const existente = porCodigo.get(codigo);
@@ -260,6 +312,12 @@ export function lerRelatorioVendas(paginas: LinhaPos[][]): RelatorioVendas {
           porCodigo.set(codigo, cliente);
           rel.clientes.push(cliente);
           espera = null;
+          if (produtoGrudado && resto) {
+            const prod = novoProduto(produtoGrudado.nome, resto, col);
+            cliente.produtos.push(prod);
+            if (produtoGrudado.incerto) grudados.push({ cliente, produto: prod, texto: produtoGrudado.texto });
+            espera = "qtd-produto";
+          }
         }
         continue;
       }
@@ -318,18 +376,18 @@ export function lerRelatorioVendas(paginas: LinhaPos[][]): RelatorioVendas {
       }
 
       if (!cliente || resumo) { rel.ignoradas.push(txt); continue; }
-      cliente.produtos.push({
-        produto: v.rotulo, inativo: false, valores: v.meses, quantidades: col.meses.map(() => null),
-        total: v.total ?? 0, quantidadeTotal: 0,
-        precoAtual: v.direita.atual ? lerPreco(v.direita.atual) : null,
-        mlr: v.direita.mlr ? lerNumero(v.direita.mlr) : null,
-        precoMinimo: v.direita.minimo ? lerPreco(v.direita.minimo) : null,
-        precoIdeal: v.direita.ideal ? lerPreco(v.direita.ideal) : null,
-        frete: v.direita.frete ? lerNumero(v.direita.frete) : null,
-        dataRef: null,
-      });
+      cliente.produtos.push(novoProduto(v.rotulo, v, col));
+      produtosConhecidos.add(normalizarProduto(v.rotulo));
       espera = "qtd-produto";
     }
+  }
+
+  // Separa de novo, agora conhecendo todos os produtos do relatório, os nomes que vieram grudados
+  for (const g of grudados) {
+    const sep = separarClienteProduto([g.texto], produtosConhecidos);
+    if (sep.incerto) { rel.avisos.push(`Cliente ${g.cliente.codigo}: não consegui separar o nome do primeiro produto em "${g.texto}".`); continue; }
+    g.cliente.nome = sep.cliente;
+    g.produto.produto = sep.produto;
   }
 
   conferir(rel);
