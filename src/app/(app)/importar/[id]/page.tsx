@@ -14,12 +14,12 @@ const COLUNAS: Record<string, [string, string][]> = {
   CLIENTES: [["cnpj", "CNPJ"], ["codigo", "Código"], ["razaoSocial", "Razão social"], ["cidade", "Cidade"], ["uf", "UF"], ["vendedorCodigo", "Vendedor"]],
 };
 
-export default async function Previa({ params }: { params: Promise<{ id: string }> }) {
+export default async function Previa({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ c?: string }> }) {
   await exigir("importacao.executar");
   const imp = await prisma.importacao.findUnique({ where: { id: (await params).id } });
   if (!imp) notFound();
   if (imp.tipo === "VENDAS_PRODUTO") {
-    return <PreviaVendas id={imp.id} arquivo={imp.arquivoNome} status={imp.status}
+    return <PreviaVendas id={imp.id} arquivo={imp.arquivoNome} status={imp.status} clienteAberto={(await searchParams).c ?? null}
       rel={imp.conteudo as unknown as RelatorioVendas & { paginas: number }} />;
   }
   const { linhas, ignoradas, paginas } = imp.conteudo as unknown as { linhas: Linha[]; ignoradas: string[]; paginas: number };

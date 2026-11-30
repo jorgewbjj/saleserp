@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { brl } from "@/lib/indicadores";
 import type { RelatorioVendas } from "@/lib/importacao/vendas-produto";
 import type { AcaoMes, Comparacao } from "@/lib/importacao/comparacao-vendas";
@@ -15,8 +16,8 @@ const num = (v: number | null | undefined, d = 0) =>
   v === null || v === undefined ? "" : v.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });
 const dataBR = (iso: string | null) => (iso ? iso.slice(0, 10).split("-").reverse().join("/") : "—");
 
-export function PreviaVendas({ id, arquivo, status, rel }: {
-  id: string; arquivo: string; status: string; rel: RelatorioVendas & { paginas: number; comparacao?: Comparacao; resultado?: { mesesGravados: string[] } };
+export function PreviaVendas({ id, arquivo, status, rel, clienteAberto }: {
+  id: string; arquivo: string; status: string; clienteAberto: string | null; rel: RelatorioVendas & { paginas: number; comparacao?: Comparacao; resultado?: { mesesGravados: string[] } };
 }) {
   const comp = rel.comparacao;
   const produtos = rel.clientes.reduce((s, c) => s + c.produtos.length, 0);
@@ -101,14 +102,22 @@ export function PreviaVendas({ id, arquivo, status, rel }: {
         <div className="card text-sm text-amber-800"><ul className="list-disc pl-5">{rel.avisos.map((a, i) => <li key={i}>{a}</li>)}</ul></div>
       )}
 
-      <div className="space-y-3">
-        {rel.clientes.map((c) => (
-          <details key={c.codigo} className="card">
-            <summary className="cursor-pointer text-sm">
+      {/* Lista leve por cliente; os produtos só aparecem do cliente aberto (relatórios longos têm mais de mil linhas) */}
+      <div className="card p-0">
+        <div className="border-b border-slate-100 px-4 py-3 text-sm text-slate-500">Toque num cliente para ver os produtos lidos.</div>
+        <ul className="divide-y divide-slate-100">
+        {rel.clientes.map((c) => {
+          const aberto = clienteAberto === c.codigo;
+          return (
+          <li key={c.codigo} id={`c-${c.codigo}`}>
+            <Link href={aberto ? `/importar/${id}` : `/importar/${id}?c=${c.codigo}#c-${c.codigo}`} scroll={false}
+              className={`flex flex-wrap items-baseline gap-x-3 gap-y-0.5 px-4 py-2.5 text-sm hover:bg-slate-50 ${aberto ? "bg-blue-50" : ""}`}>
               <span className="font-medium">{c.codigo} {c.nome}</span>
-              <span className="text-slate-500"> · prazo {c.prazo ?? "—"} ({c.prazoMedio ?? 0} dias) · {c.produtos.length} produtos · {brl(c.total)} · MLR {num(c.mlr, 2)}%</span>
-            </summary>
-            <div className="mt-2 overflow-x-auto">
+              <span className="text-slate-500">{c.prazo ? `prazo ${c.prazo} (${c.prazoMedio ?? 0} dias) · ` : ""}{c.produtos.length} produtos · MLR {num(c.mlr, 2)}%</span>
+              <span className="ml-auto font-semibold tabular-nums">{brl(c.total)}</span>
+            </Link>
+            {aberto && (
+            <div className="overflow-x-auto px-2 pb-3">
               <table className="tabela text-xs">
                 <thead><tr><th>Produto</th>{rel.meses.map((m) => <th key={m.rotulo} className="text-right">{m.rotulo}</th>)}<th className="text-right">Total</th><th className="text-right">Qtd</th><th className="text-right">Preço</th><th className="text-right">MLR</th><th className="text-right">Mín.</th><th className="text-right">Ideal</th><th className="text-right">Frete</th><th>Data</th></tr></thead>
                 <tbody>
@@ -129,8 +138,11 @@ export function PreviaVendas({ id, arquivo, status, rel }: {
                 </tbody>
               </table>
             </div>
-          </details>
-        ))}
+            )}
+          </li>
+          );
+        })}
+        </ul>
       </div>
     </div>
   );
