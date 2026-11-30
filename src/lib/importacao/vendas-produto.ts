@@ -176,6 +176,7 @@ function lerLinhaValores(l: LinhaPos, c: Colunas): LinhaValores {
     if (centro(it) > c.total + 4) { r.direita[colunaDireita(c, it)] = it.s; continue; }
     const v = lerNumero(it.s);
     const col = colunaQuantia(c, it);
+    if (v === null && /^-?[\d.,]+$/.test(it.s)) continue; // número cortado pela largura da coluna (ex.: "11.609.14")
     if (v === null || col === null) { rotulo.push(it.s); continue; }
     if (col === -1) r.total = v; else r.meses[col] = v;
   }
@@ -244,13 +245,22 @@ const RE_COM_INTEIROS = new RegExp(`${PADRAO_FORTE}|-?\\d+(?![\\d/,])`, "g");
  * ("JAN/25 FEV/25 MAR/25..." ou "4.170,00 2.780,00 ..."). Quebra esses pedaços em itens com a posição estimada,
  * para a leitura por coluna continuar funcionando. Textos com no máximo um número (ex.: "SOFT 4044 CONC") ficam como estão.
  */
-export function separarItens(l: LinhaPos): LinhaPos {
+export function separarItens(entrada: LinhaPos): LinhaPos {
+  // Preço duplo que vem em três pedaços ("17,500" "+" "0,000") vira um só, como no relatório diário
+  const l: LinhaPos = [];
+  for (let k = 0; k < entrada.length; k++) {
+    const a = entrada[k], mais = entrada[k + 1], b = entrada[k + 2];
+    if (mais?.s === "+" && b && RE_NUM.test(a.s) && RE_NUM.test(b.s) && mais.x - a.xf < 8 && b.x - mais.xf < 12) {
+      l.push({ s: `${a.s} + ${b.s}`, x: a.x, xf: b.xf });
+      k += 2;
+    } else l.push(a);
+  }
   const r: LinhaPos = [];
   for (const it of l) {
     const semValores = it.s.replace(RE_FORTE, " ").replace(/\b(INATIVO|TOTAL)\b/g, " ");
     const soNumeros = !/[A-Za-zÀ-ú]/.test(semValores);
     const achados = [...it.s.matchAll(soNumeros ? RE_COM_INTEIROS : RE_FORTE)];
-    if (achados.length < 2 || it.s.includes("PRAZO")) { r.push(it); continue; }
+    if (achados.length < 2 || it.s.includes("PRAZO") || !/\s/.test(it.s.trim())) { r.push(it); continue; }
     const pesos = [...it.s].map(larguraChar);
     const totalPeso = pesos.reduce((a, b) => a + b, 0) || 1;
     const px = (it.xf - it.x) / totalPeso;
@@ -411,7 +421,7 @@ export function lerRelatorioVendas(paginasOriginais: LinhaPos[][]): RelatorioVen
           continue;
         } else if (espera === "qtd-geral" && rel.totalGeral) {
           rel.totalGeral.quantidades = v.meses;
-          rel.totalGeral.quantidadeTotal = v.total ?? 0;
+          rel.totalGeral.quantidadeTotal = v.total ?? v.meses.reduce<number>((a, x) => a + (x ?? 0), 0);
         } else if (espera !== "qtd-resumo") {
           rel.ignoradas.push(txt);
         }

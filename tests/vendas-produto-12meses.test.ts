@@ -128,3 +128,19 @@ describe("Nome grudado com valores", () => {
     expect(separarItens([{ s: "INATIVO 200 200", x: 17, xf: 120 }]).map((i) => i.s)).toEqual(["INATIVO", "200", "200"]);
   });
 });
+
+describe("PDF real de 12 meses (página girada)", () => {
+  const caminho = process.env.RELATORIO_12_PDF;
+  it.skipIf(!caminho)("lê os 76 clientes e bate o total geral", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { extrairLinhasPdf } = await import("@/lib/importacao/pdf");
+    const { paginas } = await extrairLinhasPdf(readFileSync(caminho!));
+    const r = lerRelatorioVendas(paginas);
+    expect(r.meses).toHaveLength(12);
+    expect(r.clientes).toHaveLength(76);
+    expect(r.clientes.reduce((s, c) => s + c.produtos.length, 0)).toBe(1117);
+    expect(r.totalGeral?.total).toBe(173685706.77);
+    expect(r.avisos).toEqual([]);
+    expect(r.ignoradas).toEqual([]);
+  }, 300000);
+});

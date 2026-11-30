@@ -1,4 +1,13 @@
-import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
+import { getDocument, Util } from "pdfjs-dist/legacy/build/pdf.mjs";
+
+/**
+ * Posição do texto como aparece na tela (já considerando página girada, ex.: relatório
+ * paisagem salvo como A4 com rotação de 90°). y cresce para baixo.
+ */
+function posicaoNaTela(viewportTransform: number[], transform: number[]) {
+  const t = Util.transform(viewportTransform, transform);
+  return { x: t[4], y: t[5] };
+}
 
 interface Item { str: string; x: number; y: number; w: number }
 
@@ -12,13 +21,15 @@ export async function extrairTextoPdf(buffer: Buffer): Promise<{ texto: string; 
   for (let n = 1; n <= doc.numPages; n++) {
     const pagina = await doc.getPage(n);
     const conteudo = await pagina.getTextContent();
+    const vt = pagina.getViewport({ scale: 1 }).transform;
     const itens: Item[] = [];
     for (const it of conteudo.items) {
       if (!("str" in it) || !it.str.trim()) continue;
-      itens.push({ str: it.str, x: it.transform[4], y: it.transform[5], w: it.width });
+      const { x, y } = posicaoNaTela(vt, it.transform);
+      itens.push({ str: it.str, x, y, w: it.width });
     }
     // Agrupa por linha com tolerância de 2 pontos
-    itens.sort((a, b) => b.y - a.y || a.x - b.x);
+    itens.sort((a, b) => a.y - b.y || a.x - b.x);
     let atual: Item[] = [];
     let yAtual = Number.NaN;
     const fechar = () => {
@@ -53,13 +64,14 @@ export async function extrairLinhasPdf(buffer: Buffer): Promise<{ paginas: Linha
   for (let n = 1; n <= doc.numPages; n++) {
     const pagina = await doc.getPage(n);
     const conteudo = await pagina.getTextContent();
+    const vt = pagina.getViewport({ scale: 1 }).transform;
     const itens: (ItemPos & { y: number })[] = [];
     for (const it of conteudo.items) {
       if (!("str" in it) || !it.str.trim()) continue;
-      const x = it.transform[4];
-      itens.push({ s: it.str.trim(), x, xf: x + it.width, y: it.transform[5] });
+      const { x, y } = posicaoNaTela(vt, it.transform);
+      itens.push({ s: it.str.trim(), x, xf: x + it.width, y });
     }
-    itens.sort((a, b) => b.y - a.y || a.x - b.x);
+    itens.sort((a, b) => a.y - b.y || a.x - b.x);
     const linhas: LinhaPos[] = [];
     let atual: ItemPos[] = [];
     let yAtual = Number.NaN;
