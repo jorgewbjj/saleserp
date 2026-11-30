@@ -91,6 +91,7 @@ export function BarraInferior({ itens, nome, papel, sair }: { itens: ItemMenu[];
               ))}
             </div>
             <form action={sair} className="mt-3"><button className="btn-sec w-full">Sair</button></form>
+            <p className="mt-2 text-center text-[11px] text-slate-400">Versão {process.env.NEXT_PUBLIC_VERSAO}</p>
           </div>
         </div>
       )}

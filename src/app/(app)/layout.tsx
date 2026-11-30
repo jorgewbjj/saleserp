@@ -39,6 +39,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           </div>
           <form action={sair}><button className="text-sm font-medium text-slate-500 hover:text-blue-600">Sair</button></form>
         </div>
+        <p className="mt-3 px-2 text-[11px] text-slate-400">Versão {process.env.NEXT_PUBLIC_VERSAO}</p>
       </aside>
 
       {/* Celular e tablet: topo com o logo */}
