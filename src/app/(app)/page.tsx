@@ -57,71 +57,110 @@ export default async function Programacao({ searchParams }: { searchParams: Prom
   const podeEditar = (pessoaId: string) => editaTodos || (editaPropria && pessoaId === usuario.vendedorId);
   const editaProg = pode(usuario, "programacao.editar");
 
+  const horaDolar = d.dolar?.atualizadoEm.toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" });
+
   return (
     <div className="space-y-4 sm:space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-          <div>
-            <h1 className="text-xl font-extrabold sm:text-[28px]">Programação</h1>
-            <p className="text-sm text-slate-500">Semana de {ddmm(segunda)} a {ddmm(somarDias(segunda, 4))}</p>
-          </div>
-          {painel && (
-            <div className="rounded-xl border border-slate-200 bg-white px-4 py-2 shadow-sm">
-              <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Meta de {NOMES_MES[mes - 1]}</div>
-              <div className="font-display text-lg font-extrabold leading-tight tabular-nums sm:text-xl">{brl(painel.meta)}</div>
-              <div className="text-xs text-slate-500">{painel.diasUteisDecorridos} de {painel.diasUteisTotal} dias úteis</div>
-            </div>
-          )}
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-extrabold sm:text-[28px]">Programação</h1>
+          <p className="text-sm text-slate-500">Semana de {ddmm(segunda)} a {ddmm(somarDias(segunda, 4))}</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex gap-1.5 sm:gap-2">
           <Link className="btn-sec px-3" href={`/?semana=${iso(somarDias(segunda, -7))}`} aria-label="Semana anterior">←<span className="hidden sm:inline">&nbsp;Anterior</span></Link>
-          <Link className="btn-sec" href="/">Hoje</Link>
+          <Link className="btn-sec px-3" href="/">Hoje</Link>
           <Link className="btn-sec px-3" href={`/?semana=${iso(somarDias(segunda, 7))}`} aria-label="Próxima semana"><span className="hidden sm:inline">Próxima&nbsp;</span>→</Link>
         </div>
       </div>
 
-      {/* Bloco do mês, como no topo da foto */}
-      <div className="grid grid-cols-2 gap-2 sm:gap-3 md:grid-cols-3 xl:grid-cols-5">
-        {painel && (
-          <>
-            <Kpi rotulo="Faturado" valor={brl(painel.faturado)} sub={`${pctFmt(painel.atingidoPct)} da meta (atingido)`} destaque />
-            <Kpi rotulo="Programado" valor={brl(painel.programado)} sub="não conta como atingido" />
-            <Kpi rotulo="Total (fat. + prog.)" valor={brl(painel.total)} sub={`${pctFmt(painel.totalPct)} só como visão`} />
-            <Kpi rotulo="Forecast" valor={painel.forecast === null ? "—" : brl(painel.forecast)} sub={`${pctFmt(painel.forecastPct)} da meta`} />
-          </>
-        )}
-        <div className="card col-span-2 md:col-span-1">
-          <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Dólar</div>
-          <div className="mt-1 text-[15px] font-semibold tabular-nums sm:text-lg">
-            {d.dolar ? d.dolar.valor.toLocaleString("pt-BR", { minimumFractionDigits: 4 }) : "—"}
-          </div>
-          <div className="text-xs text-slate-500">
-            {!d.dolar
-              ? "aguardando a primeira atualização"
-              : dolarHoje
-                ? `${NOME_FONTE_DOLAR[d.dolar.fonte ?? ""] ?? "atualizado"} às ${d.dolar.atualizadoEm.toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" })}`
-                : `de ${ddmm(d.dolar.data)} (fonte fora do ar, último valor)`}
-          </div>
+      <div className="grid items-start gap-4 sm:gap-5 lg:grid-cols-2">
+        {/* Bloco do mês no formato da foto diária. Atingido = só o faturado. */}
+        <section className="card overflow-hidden p-0">
+          {painel ? (
+            <table className="w-full border-collapse text-sm">
+              <tbody>
+                <tr className="bg-[#0B1B33] text-white">
+                  <th className="px-3 py-2.5 text-left text-xs font-extrabold uppercase tracking-wide sm:px-4">Meta · {NOMES_MES[mes - 1]}</th>
+                  <td className="px-2 py-2.5 text-right font-display text-base font-extrabold tabular-nums">{brl(painel.meta)}</td>
+                  <td className="w-[72px] px-3 py-2.5 text-right text-xs text-slate-300 sm:px-4">{painel.diasUteisDecorridos}/{painel.diasUteisTotal} d.u.</td>
+                </tr>
+                <tr className="border-b border-blue-100 bg-blue-50">
+                  <th className="px-3 py-2.5 text-left text-xs font-extrabold uppercase tracking-wide text-blue-800 sm:px-4">Faturado</th>
+                  <td className="px-2 py-2.5 text-right font-display text-base font-extrabold tabular-nums text-blue-700">{brl(painel.faturado)}</td>
+                  <td className="px-3 py-2.5 text-right font-display font-extrabold tabular-nums text-blue-700 sm:px-4">{pctFmt(painel.atingidoPct)}</td>
+                </tr>
+                <tr className="border-b border-slate-100">
+                  <th className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wide text-slate-600 sm:px-4">Prog.</th>
+                  <td className="px-2 py-2 text-right font-semibold tabular-nums">{brl(painel.programado)}</td>
+                  <td className="px-3 py-2 text-right text-xs text-slate-400 sm:px-4">não conta</td>
+                </tr>
+                <tr className="border-b border-slate-100">
+                  <th className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wide text-slate-600 sm:px-4">Total <span className="font-normal normal-case text-slate-400">(fat. + prog.)</span></th>
+                  <td className="px-2 py-2 text-right font-semibold tabular-nums">{brl(painel.total)}</td>
+                  <td className="px-3 py-2 text-right tabular-nums text-slate-600 sm:px-4">{pctFmt(painel.totalPct)}</td>
+                </tr>
+                <tr className="border-b border-slate-100">
+                  <th className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wide text-slate-600 sm:px-4">Forecast</th>
+                  <td className="px-2 py-2 text-right font-semibold tabular-nums">{painel.forecast === null ? "—" : brl(painel.forecast)}</td>
+                  <td className="px-3 py-2 text-right tabular-nums text-slate-600 sm:px-4">{pctFmt(painel.forecastPct)}</td>
+                </tr>
+                <tr>
+                  <th className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wide text-slate-600 sm:px-4">Dólar</th>
+                  <td className="px-2 py-2 text-right font-semibold tabular-nums">{d.dolar ? `R$ ${d.dolar.valor.toLocaleString("pt-BR", { minimumFractionDigits: 4 })}` : "—"}</td>
+                  <td className="px-3 py-2 text-right text-xs text-slate-400 sm:px-4">{!d.dolar ? "" : dolarHoje ? horaDolar : ddmm(d.dolar.data)}</td>
+                </tr>
+              </tbody>
+            </table>
+          ) : (
+            <div className="flex items-baseline justify-between p-3">
+              <span className="text-xs font-bold uppercase tracking-wide text-slate-600">Dólar</span>
+              <span className="font-semibold tabular-nums">{d.dolar ? `R$ ${d.dolar.valor.toLocaleString("pt-BR", { minimumFractionDigits: 4 })}` : "—"}</span>
+            </div>
+          )}
           {editaTodos && !dolarHoje && (
-            <form action={salvarDolar} className="mt-2 flex gap-1">
+            <form action={salvarDolar} className="flex items-center gap-1 border-t border-slate-100 px-3 py-2 sm:px-4">
+              <span className="mr-auto text-xs text-slate-500">{d.dolar ? "Fonte do dólar fora do ar." : "Dólar ainda não atualizado."} Informar:</span>
               <input type="hidden" name="data" value={iso(hoje)} />
-              <input name="dolar" inputMode="decimal" placeholder="5,4321" className="input min-h-9 py-1" aria-label="Dólar de hoje" />
+              <input name="dolar" inputMode="decimal" placeholder="5,4321" className="input min-h-9 w-24 py-1" aria-label="Dólar de hoje" />
               <button className="btn-sec min-h-9 px-2 py-1">OK</button>
             </form>
           )}
-        </div>
+          {painel && <p className="border-t border-slate-100 px-3 py-2 text-[11px] text-slate-400 sm:px-4">% do faturado é o atingido. Total e programado são só visão.{d.dolar && dolarHoje ? ` Dólar: ${NOME_FONTE_DOLAR[d.dolar.fonte ?? ""] ?? "atualizado"}.` : ""}</p>}
+        </section>
+
+        <ListaProgramado
+          itens={d.programado.map((p) => ({ id: p.id, cliente: p.cliente, vendedor: p.vendedor, data: iso(p.data), valor: p.valor }))}
+          clientes={d.nomesClientes}
+          hoje={iso(hoje)}
+          editavel={editaProg}
+          mesAtual={iso(hoje).slice(0, 7)}
+          rotuloMes={NOMES_MES[mes - 1]}
+        />
       </div>
 
-      <ListaProgramado
-        itens={d.programado.map((p) => ({ id: p.id, cliente: p.cliente, vendedor: p.vendedor, data: iso(p.data), valor: p.valor }))}
-        clientes={d.nomesClientes}
-        hoje={iso(hoje)}
-        editavel={editaProg}
-        faturado={painel ? painel.faturado : null}
-        meta={painel ? painel.meta : null}
-        mesAtual={iso(hoje).slice(0, 7)}
-        rotuloMes={NOMES_MES[mes - 1]}
+      <GradeAgenda
+        dias={d.dias.map((x, i) => ({ chave: x.chave, nome: DIAS_SEMANA[i], ddmm: ddmm(x.data), util: x.util, feriado: x.feriado, hoje: x.hoje }))}
+        pessoas={d.pessoas.map((x) => ({ id: x.id, nome: x.nome, tipo: x.tipo, editavel: podeEditar(x.id) }))}
+        celulas={d.celulas}
+        clientes={d.clientes}
       />
+
+      <section className="card overflow-hidden p-0">
+        <h2 className="border-b border-slate-200 bg-slate-50 px-3 py-2 text-sm font-extrabold uppercase tracking-wide text-slate-700 sm:px-4">Aniversários da semana</h2>
+        <table className="w-full table-fixed border-collapse text-sm">
+          <colgroup><col className="w-[38%]" /><col /><col className="w-14" /></colgroup>
+          <tbody>
+            {d.aniversariantes.map((a, i) => (
+              <tr key={i} className="border-b border-slate-100 last:border-0">
+                <td className="truncate px-3 py-2 font-semibold uppercase sm:px-4">{a.empresa}</td>
+                <td className="truncate px-2 py-2">{a.nome}</td>
+                <td className="px-3 py-2 text-right tabular-nums text-slate-600 sm:px-4">{ddmm(a.dia)}</td>
+              </tr>
+            ))}
+            {d.aniversariantes.length === 0 && <tr><td colSpan={3} className="px-3 py-3 text-slate-500 sm:px-4">Nenhum nesta semana.</td></tr>}
+          </tbody>
+        </table>
+      </section>
 
       {painel && serieAtual && serieAnterior && meses && (
         <div className="grid gap-4 sm:gap-5 lg:grid-cols-[1fr_2fr]">
@@ -169,32 +208,6 @@ export default async function Programacao({ searchParams }: { searchParams: Prom
         </div>
       )}
 
-      <GradeAgenda
-        dias={d.dias.map((x, i) => ({ chave: x.chave, nome: DIAS_SEMANA[i], ddmm: ddmm(x.data), util: x.util, feriado: x.feriado, hoje: x.hoje }))}
-        pessoas={d.pessoas.map((x) => ({ id: x.id, nome: x.nome, tipo: x.tipo, editavel: podeEditar(x.id) }))}
-        celulas={d.celulas}
-        clientes={d.clientes}
-      />
-
-      <section className="card">
-          <h2 className="mb-2 font-bold">Aniversariantes da semana</h2>
-          <ul className="space-y-1 text-sm">
-            {d.aniversariantes.map((a, i) => (
-              <li key={i}><span className="tabular-nums text-slate-500">{ddmm(a.dia)}</span> · {a.nome} <span className="text-slate-500">({a.empresa})</span></li>
-            ))}
-            {d.aniversariantes.length === 0 && <li className="text-slate-500">Nenhum nesta semana.</li>}
-          </ul>
-      </section>
-    </div>
-  );
-}
-
-function Kpi(p: { rotulo: string; valor: string; sub: string; destaque?: boolean }) {
-  return (
-    <div className={`card ${p.destaque ? "border-blue-600 ring-1 ring-blue-600" : ""}`}>
-      <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{p.rotulo}</div>
-      <div className="mt-1 text-[15px] leading-tight font-display font-extrabold tracking-tight tabular-nums sm:text-lg">{p.valor}</div>
-      <div className="mt-0.5 text-xs leading-snug text-slate-500">{p.sub}</div>
     </div>
   );
 }

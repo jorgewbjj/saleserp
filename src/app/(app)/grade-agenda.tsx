@@ -9,6 +9,13 @@ interface Pessoa { id: string; nome: string; tipo: string; editavel: boolean }
 interface Edicao { pessoaId: string; dias: string[]; item?: ItemAgenda }
 
 const OUTRO = "__outro";
+/** Faixas de cor por dia, como na foto (tons claros da marca). */
+const TONS = ["bg-white", "bg-blue-50/70"];
+/** Divide as pessoas em tabelas de até `max` colunas, equilibradas (11 pessoas = 4 + 4 + 3, nunca 5 + 5 + 1). */
+const grupos = <T,>(xs: T[], max: number) => {
+  const k = Math.max(1, Math.ceil(xs.length / max)), n = Math.ceil(xs.length / k);
+  return Array.from({ length: k }, (_, i) => xs.slice(i * n, i * n + n)).filter((g) => g.length);
+};
 
 /** Grade da semana: clique no nome, no dia ou numa visita para alocar/editar. */
 export function GradeAgenda(p: {
@@ -19,64 +26,64 @@ export function GradeAgenda(p: {
   const primeiroUtil = p.dias.find((d) => d.hoje && d.util)?.chave ?? p.dias.find((d) => d.util)?.chave ?? p.dias[0].chave;
 
   const editaveis = p.pessoas.filter((x) => x.editavel);
-  const nomePessoa = new Map(p.pessoas.map((x) => [x.id, x]));
 
   return (
     <>
-      {/* Celular e tablet: um cartão por dia */}
-      <section className="space-y-3 lg:hidden">
-        <div className="card">
+      {/* Celular e tablet: a grade da foto diária, até 5 pessoas por tabela, dias nas linhas */}
+      <section className="card space-y-3 p-2 sm:p-3 lg:hidden">
+        <div className="flex items-baseline justify-between px-1">
           <h2 className="font-bold">Agenda da semana</h2>
-          {editaveis.length > 0 && (
-            <>
-              <p className="mt-2 text-xs text-slate-500">Toque no nome para alocar:</p>
-              <div className="-mx-1 mt-1 flex gap-2 overflow-x-auto px-1 pb-1">
-                {editaveis.map((pe) => (
-                  <button key={pe.id} onClick={() => setEdicao({ pessoaId: pe.id, dias: [primeiroUtil] })}
-                    className="shrink-0 rounded-full border border-slate-300 px-3 py-1.5 text-sm active:bg-slate-100">
-                    {pe.nome}{pe.tipo === "TECNICO" && <span className="text-amber-700"> · téc.</span>} <span className="text-slate-400">+</span>
-                  </button>
-                ))}
-              </div>
-            </>
-          )}
+          {editaveis.length > 0 && <span className="text-xs text-slate-500">Toque no nome ou na célula</span>}
         </div>
-        {p.dias.map((dia) => {
-          const itens = p.pessoas.flatMap((pe) => (p.celulas[`${pe.id}|${dia.chave}`] ?? []).map((c) => ({ pe, c })));
-          return (
-            <div key={dia.chave} className={`card ${dia.hoje ? "border-sky-300 ring-1 ring-sky-200" : ""} ${dia.util ? "" : "opacity-60"}`}>
-              <div className="flex items-baseline justify-between gap-2">
-                <div className="font-medium">
-                  {dia.nome} <span className="text-sm font-normal text-slate-500">{dia.ddmm}</span>
-                  {dia.hoje && <span className="ml-2 rounded-full bg-sky-100 px-2 py-0.5 text-xs text-sky-800">hoje</span>}
-                  {dia.feriado && <span className="ml-2 text-xs text-slate-500">{dia.feriado}</span>}
-                </div>
-              </div>
-              <ul className="mt-2 divide-y divide-slate-100">
-                {itens.map(({ pe, c }) => (
-                  <li key={c.id}>
-                    <button disabled={!pe.editavel} onClick={() => setEdicao({ pessoaId: pe.id, dias: [dia.chave], item: c })}
-                      className="flex w-full items-start gap-3 py-2 text-left active:bg-slate-50">
-                      <span className="w-20 shrink-0 text-sm font-medium text-slate-900">{nomePessoa.get(pe.id)?.nome}</span>
-                      <span className="text-sm">
-                        <span className="text-slate-800">{c.descricao}</span>
-                        {c.assunto && <span className="block text-xs text-slate-500">{c.assunto}</span>}
-                      </span>
+        {grupos(p.pessoas, 5).map((grupo, gi) => (
+          <table key={gi} className="w-full table-fixed border-collapse text-[11px] leading-tight sm:text-xs">
+            <colgroup><col className="w-9" />{grupo.map((pe) => <col key={pe.id} />)}</colgroup>
+            <thead>
+              <tr>
+                <th className="border border-slate-200 bg-white" />
+                {grupo.map((pe) => (
+                  <th key={pe.id} className="border border-slate-200 bg-white p-0">
+                    <button disabled={!pe.editavel} onClick={() => setEdicao({ pessoaId: pe.id, dias: [primeiroUtil] })}
+                      className="w-full break-words px-0.5 py-1.5 font-extrabold uppercase text-slate-900 active:bg-blue-50">
+                      {pe.nome.split(" ")[0]}
+                      {pe.tipo === "TECNICO" && <span className="block text-[9px] font-semibold normal-case text-amber-700">técnico</span>}
                     </button>
-                  </li>
+                  </th>
                 ))}
-                {itens.length === 0 && <li className="py-2 text-sm text-slate-400">Ninguém alocado.</li>}
-              </ul>
-              {editaveis.length > 0 && dia.util && (
-                <button onClick={() => setEdicao({ pessoaId: editaveis[0].id, dias: [dia.chave] })}
-                  className="mt-1 w-full rounded-lg border border-dashed border-slate-300 py-2 text-sm text-slate-500 active:bg-slate-50">
-                  + Alocar em {dia.nome.toLowerCase()}
-                </button>
-              )}
-            </div>
-          );
-        })}
-        {p.pessoas.length === 0 && <p className="card text-sm text-slate-500">Nenhuma pessoa cadastrada no seu escopo.</p>}
+              </tr>
+            </thead>
+            <tbody>
+              {p.dias.map((dia, di) => (
+                <tr key={dia.chave} className={dia.hoje ? "bg-blue-100/60" : dia.util ? TONS[di % TONS.length] : "bg-slate-100 text-slate-400"}>
+                  <th className={`border border-slate-200 px-0.5 py-1 text-center font-bold ${dia.hoje ? "bg-blue-600 text-white" : "text-slate-700"}`}>
+                    {dia.nome.slice(0, 3)}
+                    <span className={`block text-[9px] font-normal ${dia.hoje ? "text-blue-100" : "text-slate-500"}`}>{dia.ddmm.slice(0, 2)}</span>
+                  </th>
+                  {grupo.map((pe) => {
+                    const itens = p.celulas[`${pe.id}|${dia.chave}`] ?? [];
+                    return (
+                      <td key={pe.id} className="border border-slate-200 p-0 align-middle">
+                        {itens.map((c) => (
+                          <button key={c.id} disabled={!pe.editavel} onClick={() => setEdicao({ pessoaId: pe.id, dias: [dia.chave], item: c })}
+                            className="block w-full hyphens-auto break-words px-0.5 py-1 text-center active:bg-blue-100" lang="pt-BR">
+                            <span className="font-bold uppercase text-slate-900">{c.descricao}</span>
+                            {c.assunto && <span className="block text-[10px] text-slate-600">{c.assunto}</span>}
+                          </button>
+                        ))}
+                        {itens.length === 0 && pe.editavel && dia.util && (
+                          <button onClick={() => setEdicao({ pessoaId: pe.id, dias: [dia.chave] })}
+                            className="block min-h-9 w-full text-slate-300 active:bg-blue-100" aria-label={`Alocar ${pe.nome} em ${dia.nome}`}>+</button>
+                        )}
+                        {itens.length === 0 && !(pe.editavel && dia.util) && <span className="block min-h-9" />}
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ))}
+        {p.pessoas.length === 0 && <p className="px-1 text-sm text-slate-500">Nenhuma pessoa cadastrada no seu escopo.</p>}
       </section>
 
       {/* Computador: grade dias x pessoas */}

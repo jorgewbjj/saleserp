@@ -35,69 +35,66 @@ function FormProgramado({ item, clientes, dataPadrao, aoFechar }: { item?: ItemP
   );
 }
 
-/** Lista do programado a faturar, com lançar, editar e cancelar no próprio lugar. */
+/** Tabela do programado a faturar, no formato da foto diária: cliente, data, valor e total.
+ *  Toque numa linha para editar ou cancelar. */
 export function ListaProgramado(props: {
   itens: ItemProgramado[]; clientes: string[]; hoje: string; editavel: boolean;
-  faturado: number | null; meta: number | null; mesAtual: string; rotuloMes: string;
+  mesAtual: string; rotuloMes: string;
 }) {
   const [editando, setEditando] = useState<string | null>(null); // id, "novo" ou null
   const fechar = () => setEditando(null);
   const doMes = props.itens.filter((p) => p.data.slice(0, 7) <= props.mesAtual).reduce((s, p) => s + p.valor, 0);
   const depois = props.itens.filter((p) => p.data.slice(0, 7) > props.mesAtual).reduce((s, p) => s + p.valor, 0);
-  const total = props.faturado !== null ? props.faturado + doMes : null;
 
   return (
-    <section className="card space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h2 className="font-bold">Programado a faturar</h2>
-          <p className="text-xs text-slate-500">{props.itens.length} {props.itens.length === 1 ? "lançamento" : "lançamentos"}{depois > 0 ? ` · ${brl(depois)} para os próximos meses` : ""}</p>
-        </div>
+    <section className="card overflow-hidden p-0">
+      <div className="flex items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3 py-2 sm:px-4">
+        <h2 className="text-sm font-extrabold uppercase tracking-wide text-slate-700">Prog.</h2>
         {props.editavel && editando !== "novo" && (
-          <button onClick={() => setEditando("novo")} className="btn">+ Adicionar programado</button>
+          <button onClick={() => setEditando("novo")} className="btn min-h-9 px-3 py-1 text-sm">+ Adicionar</button>
         )}
       </div>
 
-      {editando === "novo" && <FormProgramado clientes={props.clientes} dataPadrao={props.hoje} aoFechar={fechar} />}
+      {editando === "novo" && <div className="p-2"><FormProgramado clientes={props.clientes} dataPadrao={props.hoje} aoFechar={fechar} /></div>}
 
-      <table className="tabela tabela-cards">
-        <thead><tr><th>Cliente</th><th>Data</th><th>Vendedor</th><th className="text-right">Valor</th>{props.editavel && <th />}</tr></thead>
+      <table className="w-full table-fixed border-collapse text-sm">
+        <colgroup><col /><col className="w-16 sm:w-24" /><col className="w-[136px] sm:w-44" /></colgroup>
         <tbody>
           {props.itens.map((p) => editando === p.id ? (
-            <tr key={p.id}><td colSpan={5} className="cheia py-2"><FormProgramado item={p} clientes={props.clientes} dataPadrao={props.hoje} aoFechar={fechar} /></td></tr>
+            <tr key={p.id}><td colSpan={3} className="space-y-2 border-b border-slate-200 p-2">
+              <FormProgramado item={p} clientes={props.clientes} dataPadrao={props.hoje} aoFechar={fechar} />
+              <form action={cancelarProgramado} className="text-right"
+                onSubmit={(e) => { if (!confirm(`Cancelar o programado de ${p.cliente} (${brl(p.valor)})?`)) e.preventDefault(); }}>
+                <input type="hidden" name="id" value={p.id} />
+                <button className="text-sm font-medium text-red-600 hover:underline">Cancelar este programado</button>
+              </form>
+            </td></tr>
           ) : (
-            <tr key={p.id}>
-              <td className="principal">{p.cliente}</td>
-              <td data-label="Data" className={p.data < props.hoje ? "font-medium text-red-600" : ""} title={p.data < props.hoje ? "Data já passou e ainda não faturou" : undefined}>{ddmm(p.data)}</td>
-              <td data-label="Vend.">{p.vendedor ?? "—"}</td>
-              <td className="direita text-right font-semibold tabular-nums">{brl(p.valor)}</td>
-              {props.editavel && (
-                <td className="text-right whitespace-nowrap">
-                  <button onClick={() => setEditando(p.id)} className="mr-3 text-sm font-medium text-blue-600 hover:underline">editar</button>
-                  <form action={cancelarProgramado} className="inline"
-                    onSubmit={(e) => { if (!confirm(`Cancelar o programado de ${p.cliente} (${brl(p.valor)})?`)) e.preventDefault(); }}>
-                    <input type="hidden" name="id" value={p.id} />
-                    <button className="text-sm text-slate-500 hover:text-red-600">cancelar</button>
-                  </form>
-                </td>
-              )}
+            <tr key={p.id} onClick={props.editavel ? () => setEditando(p.id) : undefined}
+              className={`border-b border-slate-100 ${props.editavel ? "cursor-pointer active:bg-blue-50 hover:bg-slate-50" : ""}`}>
+              <td className="truncate px-3 py-2 sm:px-4">
+                <span className="font-semibold uppercase text-slate-900">{p.cliente}</span>
+                {p.vendedor && <span className="ml-1.5 text-xs text-slate-400">{p.vendedor}</span>}
+              </td>
+              <td className={`px-1 py-2 text-center tabular-nums ${p.data < props.hoje ? "font-semibold text-red-600" : "text-slate-700"}`}
+                title={p.data < props.hoje ? "Data já passou e ainda não faturou" : undefined}>{ddmm(p.data)}</td>
+              <td className="px-3 py-2 text-right font-semibold tabular-nums sm:px-4">{brl(p.valor)}</td>
             </tr>
           ))}
-          {props.itens.length === 0 && <tr><td colSpan={5} className="text-slate-500">Nada programado. {props.editavel && "Use “+ Adicionar programado”."}</td></tr>}
+          {props.itens.length === 0 && <tr><td colSpan={3} className="px-3 py-3 text-slate-500 sm:px-4">Nada programado.</td></tr>}
         </tbody>
+        <tfoot>
+          <tr className="bg-blue-50">
+            <td colSpan={2} className="px-3 py-2 text-xs font-semibold uppercase tracking-wide text-slate-600 sm:px-4">Total {props.rotuloMes}</td>
+            <td className="px-3 py-2 text-right font-display font-extrabold tabular-nums text-blue-700 sm:px-4">{brl(doMes)}</td>
+          </tr>
+          {depois > 0 && (
+            <tr><td colSpan={2} className="px-3 py-1.5 text-xs text-slate-500 sm:px-4">Próximos meses</td>
+              <td className="px-3 py-1.5 text-right text-xs tabular-nums text-slate-500 sm:px-4">{brl(depois)}</td></tr>
+          )}
+        </tfoot>
       </table>
-
-      {/* Soma como na foto diária: o total é só visão; o atingido continua sendo faturado ÷ meta */}
-      <div className="grid gap-2 rounded-xl bg-slate-50 p-3 text-sm sm:grid-cols-3">
-        <div><div className="text-xs font-semibold uppercase tracking-wide text-slate-500">Programado de {props.rotuloMes}</div><div className="font-display text-lg font-extrabold tabular-nums">{brl(doMes)}</div></div>
-        {props.faturado !== null && <div><div className="text-xs font-semibold uppercase tracking-wide text-slate-500">+ Faturado</div><div className="font-display text-lg font-extrabold tabular-nums">{brl(props.faturado)}</div></div>}
-        {total !== null && (
-          <div><div className="text-xs font-semibold uppercase tracking-wide text-slate-500">= Total até o momento</div>
-            <div className="font-display text-lg font-extrabold tabular-nums text-blue-700">{brl(total)}</div>
-            {props.meta ? <div className="text-xs text-slate-500">{(total / props.meta * 100).toLocaleString("pt-BR", { maximumFractionDigits: 2 })}% da meta, só como visão (atingido é só o faturado)</div> : null}
-          </div>
-        )}
-      </div>
+      {props.editavel && props.itens.length > 0 && <p className="px-3 py-2 text-xs text-slate-400 sm:px-4">Toque numa linha para editar ou cancelar.</p>}
     </section>
   );
 }
