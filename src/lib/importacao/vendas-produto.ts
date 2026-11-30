@@ -216,7 +216,65 @@ export function separarClienteProduto(textos: string[], conhecidos: Set<string>)
   return { cliente: junto, produto: junto, incerto: true };
 }
 
-export function lerRelatorioVendas(paginas: LinhaPos[][]): RelatorioVendas {
+
+/** Largura relativa de cada caractere (métrica tipo Arial/Helvetica), para estimar a posição de pedaços de um texto. */
+function larguraChar(c: string): number {
+  if (/\d/.test(c)) return 0.556;
+  if (c === " ") return 0.35; // espaço "falso" que o PDF põe no lugar do vão entre colunas
+  if (c === "." || c === "," || c === "/" || c === ":") return 0.278;
+  if (c === "-" || c === "(" || c === ")") return 0.333;
+  if (c === "+") return 0.584;
+  if (/[A-ZÀ-Ý]/.test(c)) return 0.68;
+  return 0.5;
+}
+
+const PADRAO_FORTE = [
+  "-?\\.?[\\d.]*\\d(?:,\\d+)?\\s*\\+\\s*-?\\.?[\\d.]*\\d(?:,\\d+)?", // preço duplo "17,500 + 0,000"
+  "(?:JAN|FEV|MAR|ABR|MAI|JUN|JUL|AGO|SET|OUT|NOV|DEZ)\\/\\d{2}(?!\\d)",
+  "\\d{2}\\/\\d{2}\\/\\d{4}",
+  "-?\\.?\\d{1,3}(?:\\.\\d{3})+(?:,\\d+)?(?![\\d/])", // 1.390 / 1.390,00
+  "-?\\.?\\d+,\\d+(?![\\d/])", // 13,210
+].join("|");
+const RE_FORTE = new RegExp(PADRAO_FORTE, "g");
+/** Com inteiros soltos (quantidades: "600 400 200"), só quando o pedaço não tem texto de nome de produto/cliente */
+const RE_COM_INTEIROS = new RegExp(`${PADRAO_FORTE}|-?\\d+(?![\\d/,])`, "g");
+
+/**
+ * No relatório de 12 meses as colunas ficam tão juntas que o PDF entrega vários valores num pedaço só
+ * ("JAN/25 FEV/25 MAR/25..." ou "4.170,00 2.780,00 ..."). Quebra esses pedaços em itens com a posição estimada,
+ * para a leitura por coluna continuar funcionando. Textos com no máximo um número (ex.: "SOFT 4044 CONC") ficam como estão.
+ */
+export function separarItens(l: LinhaPos): LinhaPos {
+  const r: LinhaPos = [];
+  for (const it of l) {
+    const semValores = it.s.replace(RE_FORTE, " ").replace(/\b(INATIVO|TOTAL)\b/g, " ");
+    const soNumeros = !/[A-Za-zÀ-ú]/.test(semValores);
+    const achados = [...it.s.matchAll(soNumeros ? RE_COM_INTEIROS : RE_FORTE)];
+    if (achados.length < 2 || it.s.includes("PRAZO")) { r.push(it); continue; }
+    const pesos = [...it.s].map(larguraChar);
+    const totalPeso = pesos.reduce((a, b) => a + b, 0) || 1;
+    const px = (it.xf - it.x) / totalPeso;
+    const posicao = (ini: number) => it.x + pesos.slice(0, ini).reduce((a, b) => a + b, 0) * px;
+    let cursor = 0;
+    const empurra = (ini: number, fim: number) => {
+      const bruto = it.s.slice(ini, fim);
+      const t = bruto.trim();
+      if (!t) return;
+      const a = ini + bruto.indexOf(t);
+      r.push({ s: t, x: posicao(a), xf: posicao(a + t.length) });
+    };
+    for (const m of achados) {
+      empurra(cursor, m.index!);
+      empurra(m.index!, m.index! + m[0].length);
+      cursor = m.index! + m[0].length;
+    }
+    empurra(cursor, it.s.length);
+  }
+  return r;
+}
+
+export function lerRelatorioVendas(paginasOriginais: LinhaPos[][]): RelatorioVendas {
+  const paginas = paginasOriginais.map((p) => p.map(separarItens));
   const rel: RelatorioVendas = {
     titulo: "", periodoInicio: null, periodoFim: null, base: null, geradoEm: null, dolar: null,
     representante: null, tipoCfop: null, meses: [], clientes: [], totalGeral: null, avisos: [], ignoradas: [], mesesParciais: [],

@@ -14,6 +14,21 @@ import { normalizarNome } from "./texto";
  * 3. confirmar(): grava notas / programado / clientes. Clientes novos são criados pelo nome.
  */
 
+/** Erro de leitura com o texto lido do PDF (posições de cada pedaço), para baixar e mandar ao suporte. */
+export class ErroLeitura extends Error {
+  constructor(msg: string, public diagnostico: string) { super(msg); }
+}
+
+function diagnosticoPdf(nome: string, paginas: { s: string; x: number; xf: number }[][][]) {
+  const escolhidas = [...paginas.slice(0, 3).map((p, i) => [i, p] as const), ...(paginas.length > 3 ? [[paginas.length - 1, paginas.at(-1)!] as const] : [])];
+  const linhas = [`Diagnóstico de leitura · ${nome} · ${paginas.length} páginas`, "Formato: [x inicial-x final]texto", ""];
+  for (const [i, p] of escolhidas) {
+    linhas.push(`===== Página ${i + 1} =====`);
+    for (const l of p) linhas.push(l.map((it) => `[${it.x.toFixed(0)}-${it.xf.toFixed(0)}]${it.s}`).join(" "));
+  }
+  return linhas.join("\n");
+}
+
 export async function gerarPrevia(params: {
   tipo: TipoImportacao;
   arquivoNome: string;
@@ -24,10 +39,10 @@ export async function gerarPrevia(params: {
   if (params.tipo === "VENDAS_PRODUTO") {
     const { paginas } = await extrairLinhasPdf(params.buffer);
     const rel = lerRelatorioVendas(paginas);
-    if (!rel.meses.length)
-      throw new Error("Não achei a linha dos meses (ex.: JAN/25 FEV/25 ...). Confira se é o Relatório de vendas por produto.");
-    if (!rel.clientes.length)
-      throw new Error(`Achei os meses (${rel.meses.map((m) => m.rotulo).join(", ")}) mas nenhum cliente. Me mande este PDF para eu ajustar a leitura.`);
+    const falha = !rel.meses.length
+      ? "Não achei a linha dos meses (ex.: JAN/25 FEV/25 ...). Confira se é o Relatório de vendas por produto."
+      : !rel.clientes.length ? `Achei os meses (${rel.meses.map((m) => m.rotulo).join(", ")}) mas nenhum cliente.` : null;
+    if (falha) throw new ErroLeitura(falha, diagnosticoPdf(params.arquivoNome, paginas));
     const comparacao = await comEscopo(ESCOPO_SISTEMA, (tx) => compararComGravado(tx, rel));
     // Igual ao que já está gravado: descarta sozinho (fica registrado no histórico)
     return prisma.importacao.create({

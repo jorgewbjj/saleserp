@@ -99,3 +99,32 @@ describe("Títulos das colunas em ordem diferente", () => {
     expect(r.totalGeral?.total).toBe(somaAJ + somaB);
   });
 });
+
+describe("Valores grudados num pedaço só", () => {
+  it("quebra o pedaço e estima a posição de cada valor", async () => {
+    const { separarItens } = await import("@/lib/importacao/vendas-produto");
+    const w = (c: string) => (/\d/.test(c) ? 0.556 : c === " " ? 0.35 : /[.,/:]/.test(c) ? 0.278 : c === "+" ? 0.584 : /[A-Z]/.test(c) ? 0.68 : 0.5);
+    const largura = (t: string) => [...t].reduce((a, c) => a + w(c), 0) * 7;
+    const texto = "JAN/25 FEV/25 MAR/25 4.170,00 2.780,00 17,500 + 0,000";
+    const r = separarItens([{ s: "INTER 01", x: 17, xf: 44 }, { s: texto, x: 100, xf: 100 + largura(texto) }]);
+    expect(r.map((i) => i.s)).toEqual(["INTER 01", "JAN/25", "FEV/25", "MAR/25", "4.170,00", "2.780,00", "17,500 + 0,000"]);
+    const fimFev = 100 + largura("JAN/25 FEV/25");
+    expect(Math.abs(r[2].xf - fimFev)).toBeLessThan(0.5);
+    const fim = 100 + largura("JAN/25 FEV/25 MAR/25 4.170,00 2.780,00");
+    expect(Math.abs(r[5].xf - fim)).toBeLessThan(0.5);
+  });
+  it("não mexe em nomes com um número só", async () => {
+    const { separarItens } = await import("@/lib/importacao/vendas-produto");
+    expect(separarItens([{ s: "SOFT 4044 CONC", x: 17, xf: 68 }])).toHaveLength(1);
+  });
+});
+
+describe("Nome grudado com valores", () => {
+  it("mantém o código do produto no nome e quebra quantidades inteiras", async () => {
+    const { separarItens } = await import("@/lib/importacao/vendas-produto");
+    expect(separarItens([{ s: "AJ BENEFICIAMENTO TEXTIL LTDAEM 8037 ECO 3.520,00 3.520,00", x: 46, xf: 300 }]).map((i) => i.s))
+      .toEqual(["AJ BENEFICIAMENTO TEXTIL LTDAEM 8037 ECO", "3.520,00", "3.520,00"]);
+    expect(separarItens([{ s: "600 400 400 200", x: 100, xf: 200 }]).map((i) => i.s)).toEqual(["600", "400", "400", "200"]);
+    expect(separarItens([{ s: "INATIVO 200 200", x: 17, xf: 120 }]).map((i) => i.s)).toEqual(["INATIVO", "200", "200"]);
+  });
+});

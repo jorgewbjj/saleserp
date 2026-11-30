@@ -4,12 +4,12 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import type { TipoImportacao } from "@prisma/client";
 import { exigir } from "@/lib/sessao";
-import { confirmar, gerarPrevia } from "@/lib/importacao/servico";
+import { confirmar, ErroLeitura, gerarPrevia } from "@/lib/importacao/servico";
 import { prisma } from "@/lib/db";
 
 const TIPOS: TipoImportacao[] = ["VENDAS_PRODUTO", "FATURAMENTO", "PROGRAMACAO", "CLIENTES"];
 
-export async function enviarPdf(_: unknown, form: FormData) {
+export async function enviarPdf(_: unknown, form: FormData): Promise<{ erro: string; diagnostico?: string } | null> {
   const { usuario } = await exigir("importacao.executar");
   const arquivo = form.get("arquivo");
   const tipo = String(form.get("tipo")) as TipoImportacao;
@@ -26,7 +26,10 @@ export async function enviarPdf(_: unknown, form: FormData) {
     });
     id = imp.id;
   } catch (e) {
-    return { erro: `Não foi possível ler o PDF: ${(e as Error).message}` };
+    return {
+      erro: `Não foi possível ler o PDF: ${(e as Error).message}`,
+      diagnostico: e instanceof ErroLeitura ? e.diagnostico : undefined,
+    };
   }
   redirect(`/importar/${id}`);
 }
