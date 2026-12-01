@@ -2,12 +2,15 @@ import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { exigir } from "@/lib/sessao";
 import { FormularioImportacao } from "./formulario";
+import { HistoricoDados } from "./historico-dados";
+import { historicoDados } from "@/lib/historico-dados";
 
 const TIPO = { VENDAS_PRODUTO: "Vendas por produto", FATURAMENTO: "Faturamento", PROGRAMACAO: "Programado", CLIENTES: "Clientes" };
 const STATUS = { PREVIA: "Aguardando conferência", CONFIRMADA: "Gravada", DESCARTADA: "Descartada" };
 
 export default async function Importar() {
-  await exigir("importacao.executar");
+  const { escopo } = await exigir("importacao.executar");
+  const meses = await historicoDados(escopo);
   // Datas base já gravadas do relatório de vendas por produto
   // Lê só os campos de data do JSON (o conteúdo inteiro é grande)
   const gravados = await prisma.$queryRaw<{ id: string; base: string | null; inicio: string | null; fim: string | null }[]>`
@@ -48,6 +51,8 @@ export default async function Importar() {
           </div>
         </details>
       )}
+      <HistoricoDados meses={meses} />
+      <h2 className="pt-2 font-bold">Últimas importações</h2>
       <div className="card overflow-x-auto">
         <table className="tabela tabela-cards">
           <thead><tr><th>Quando</th><th>Tipo</th><th>Arquivo</th><th>Linhas</th><th>Status</th><th>Por</th></tr></thead>
