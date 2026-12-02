@@ -3,8 +3,22 @@
 import { useActionState } from "react";
 import { enviarPdf } from "./actions";
 
+type Estado = Awaited<ReturnType<typeof enviarPdf>>;
+
+/** Envia o PDF. Se a conexão cair no meio (no iPhone aparece "Load failed"), mostra o aviso em vez de quebrar a tela. */
+async function enviarComAviso(anterior: Estado, form: FormData): Promise<Estado> {
+  try {
+    return await enviarPdf(anterior, form);
+  } catch (e) {
+    if (e instanceof TypeError) {
+      return { erro: "A conexão caiu durante o envio do PDF (sinal fraco ou o servidor reiniciando). Confira em “Últimas importações” abaixo se a prévia já apareceu; se não, tente de novo, de preferência no Wi-Fi." };
+    }
+    throw e;
+  }
+}
+
 export function FormularioImportacao() {
-  const [estado, acao, pendente] = useActionState(enviarPdf, null);
+  const [estado, acao, pendente] = useActionState(enviarComAviso, null);
   return (
     <form action={acao} className="card grid gap-3 md:grid-cols-4 md:items-end">
       <label className="text-sm">
