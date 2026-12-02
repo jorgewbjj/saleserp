@@ -50,7 +50,7 @@ export async function dadosProgramacao(escopo: Escopo, segunda: Date, hoje: Date
       }),
       tx.contato.findMany({
         where: { aniversario: { not: null }, cliente: { id: { not: "" } } }, // join força o RLS do cliente
-        select: { nome: true, aniversario: true, cliente: { select: { razaoSocial: true } } },
+        select: { nome: true, cargo: true, aniversario: true, cliente: { select: { razaoSocial: true } } },
       }),
       tx.cliente.findMany({ select: { id: true, razaoSocial: true }, orderBy: { razaoSocial: "asc" }, take: 2000 }),
     ]);
@@ -73,11 +73,17 @@ export async function dadosProgramacao(escopo: Escopo, segunda: Date, hoje: Date
     }
 
     // Aniversariantes da semana (compara só dia/mês)
-    const mmddSemana = new Map(dias.map((d) => [chave(d).slice(5), d]));
+    // Semana inteira (segunda a domingo): quem faz aniversário no fim de semana também aparece
+    const mmddSemana = new Map([0, 1, 2, 3, 4, 5, 6].map((i) => somarDias(segunda, i)).map((d) => [chave(d).slice(5), d]));
     const aniversariantes = contatos
       .filter((c) => c.aniversario && mmddSemana.has(chave(c.aniversario).slice(5)))
-      .map((c) => ({ nome: c.nome, empresa: c.cliente.razaoSocial, dia: mmddSemana.get(chave(c.aniversario!).slice(5))! }))
-      .sort((a, b) => a.dia.getTime() - b.dia.getTime());
+      .map((c) => ({ nome: c.nome, cargo: c.cargo, empresa: c.cliente.razaoSocial, dia: mmddSemana.get(chave(c.aniversario!).slice(5))! }))
+      .sort((a, b) => a.dia.getTime() - b.dia.getTime() || a.nome.localeCompare(b.nome));
+    const mmddHoje = chave(hoje).slice(5);
+    const aniversariantesHoje = contatos
+      .filter((c) => c.aniversario && chave(c.aniversario).slice(5) === mmddHoje)
+      .map((c) => ({ nome: c.nome, cargo: c.cargo, empresa: c.cliente.razaoSocial }))
+      .sort((a, b) => a.nome.localeCompare(b.nome));
 
     return {
       dias: infoDias,
@@ -90,6 +96,7 @@ export async function dadosProgramacao(escopo: Escopo, segunda: Date, hoje: Date
       })),
       dolar: cotacao ? { data: cotacao.data, valor: Number(cotacao.valor), fonte: cotacao.fonte, atualizadoEm: cotacao.atualizadoEm } : null,
       aniversariantes,
+      aniversariantesHoje,
       nomesClientes: clientes.map((c) => c.razaoSocial),
       clientes: clientes.map((c) => ({ id: c.id, nome: c.razaoSocial })),
     };

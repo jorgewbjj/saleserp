@@ -3,6 +3,7 @@ import { exigir } from "@/lib/sessao";
 import { brl } from "@/lib/indicadores";
 import { rotuloMes } from "@/lib/vendas";
 import { salvarVendedores } from "./actions";
+import { AbasClientes } from "./abas";
 
 export default async function Clientes({ searchParams }: { searchParams: Promise<{ q?: string; sem?: string; ok?: string }> }) {
   const { escopo, permissoes } = await exigir("cliente.ver");
@@ -50,6 +51,7 @@ export default async function Clientes({ searchParams }: { searchParams: Promise
 
   return (
     <div className="space-y-4">
+      <AbasClientes atual="clientes" />
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-xl font-extrabold sm:text-[28px]">Clientes</h1>

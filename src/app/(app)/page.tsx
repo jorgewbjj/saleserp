@@ -73,6 +73,20 @@ export default async function Programacao({ searchParams }: { searchParams: Prom
         </div>
       </div>
 
+      {d.aniversariantesHoje.length > 0 && (
+        <section className="flex items-start gap-3 rounded-2xl border border-blue-200 bg-blue-50 px-3 py-3 sm:px-4">
+          <span className="text-2xl leading-none" aria-hidden>🎂</span>
+          <div className="min-w-0">
+            <h2 className="text-sm font-extrabold uppercase tracking-wide text-blue-800">Aniversariantes de hoje</h2>
+            <ul className="mt-1 space-y-0.5 text-sm">
+              {d.aniversariantesHoje.map((a, i) => (
+                <li key={i}><b>{a.nome}</b>{a.cargo && <span className="text-slate-500"> · {a.cargo}</span>} <span className="text-xs font-semibold uppercase text-slate-600">({a.empresa})</span></li>
+              ))}
+            </ul>
+          </div>
+        </section>
+      )}
+
       <div className="grid items-start gap-4 sm:gap-5 lg:grid-cols-2">
         {/* Bloco do mês no formato da foto diária. Atingido = só o faturado. */}
         <section className="card overflow-hidden p-0">
@@ -82,7 +96,7 @@ export default async function Programacao({ searchParams }: { searchParams: Prom
                 <tr className="bg-[#0B1B33] text-white">
                   <th className="px-3 py-2.5 text-left text-xs font-extrabold uppercase tracking-wide sm:px-4">Meta · {NOMES_MES[mes - 1]}</th>
                   <td className="px-2 py-2.5 text-right font-display text-base font-extrabold tabular-nums">{brl(painel.meta)}</td>
-                  <td className="w-[72px] px-3 py-2.5 text-right text-xs text-slate-300 sm:px-4">{painel.diasUteisDecorridos}/{painel.diasUteisTotal} d.u.</td>
+                  <td className="whitespace-nowrap px-3 py-2.5 text-right text-xs text-slate-300 sm:px-4">{painel.diasUteisDecorridos}/{painel.diasUteisTotal} d.u.</td>
                 </tr>
                 <tr className="border-b border-blue-100 bg-blue-50">
                   <th className="px-3 py-2.5 text-left text-xs font-extrabold uppercase tracking-wide text-blue-800 sm:px-4">Faturado</th>
@@ -92,7 +106,7 @@ export default async function Programacao({ searchParams }: { searchParams: Prom
                 <tr className="border-b border-slate-100">
                   <th className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wide text-slate-600 sm:px-4">Prog.</th>
                   <td className="px-2 py-2 text-right font-semibold tabular-nums">{brl(painel.programado)}</td>
-                  <td className="px-3 py-2 text-right text-xs text-slate-400 sm:px-4">não conta</td>
+                  <td className="whitespace-nowrap px-3 py-2 text-right text-xs text-slate-400 sm:px-4">não conta</td>
                 </tr>
                 <tr className="border-b border-slate-100">
                   <th className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wide text-slate-600 sm:px-4">Total <span className="font-normal normal-case text-slate-400">(fat. + prog.)</span></th>
@@ -146,12 +160,15 @@ export default async function Programacao({ searchParams }: { searchParams: Prom
       />
 
       <section className="card overflow-hidden p-0">
-        <h2 className="border-b border-slate-200 bg-slate-50 px-3 py-2 text-sm font-extrabold uppercase tracking-wide text-slate-700 sm:px-4">Aniversários da semana</h2>
+        <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-3 py-2 sm:px-4">
+          <h2 className="text-sm font-extrabold uppercase tracking-wide text-slate-700">Aniversários da semana</h2>
+          <Link href="/clientes/aniversariantes" className="text-xs font-semibold text-blue-600">Cadastrar</Link>
+        </div>
         <table className="w-full table-fixed border-collapse text-sm">
           <colgroup><col className="w-[38%]" /><col /><col className="w-14" /></colgroup>
           <tbody>
             {d.aniversariantes.map((a, i) => (
-              <tr key={i} className="border-b border-slate-100 last:border-0">
+              <tr key={i} className={`border-b border-slate-100 last:border-0 ${iso(a.dia) === iso(hoje) ? "bg-blue-50 font-semibold" : ""}`}>
                 <td className="truncate px-3 py-2 font-semibold uppercase sm:px-4">{a.empresa}</td>
                 <td className="truncate px-2 py-2">{a.nome}</td>
                 <td className="px-3 py-2 text-right tabular-nums text-slate-600 sm:px-4">{ddmm(a.dia)}</td>
