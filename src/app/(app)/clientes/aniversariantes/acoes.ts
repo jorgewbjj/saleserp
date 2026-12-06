@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { comEscopo } from "@/lib/db";
 import { exigir } from "@/lib/sessao";
+import { clientePorNomeOuNovo } from "@/lib/cliente-por-nome";
 
 /** Ano fixo (bissexto, aceita 29/02): o aniversário só usa dia e mês. */
 const ANO_ANIVERSARIO = 2000;
@@ -16,16 +17,17 @@ export async function salvarAniversariante(form: FormData) {
   const id = String(form.get("id") ?? "") || undefined;
   const nome = String(form.get("nome") ?? "").trim().slice(0, 120);
   const cargo = String(form.get("cargo") ?? "").trim().slice(0, 80) || null;
-  const clienteId = String(form.get("clienteId") ?? "");
+  const empresa = String(form.get("empresa") ?? "").trim().slice(0, 160);
   const dia = Number(form.get("dia")), mes = Number(form.get("mes"));
   if (!nome) erro("Informe o nome.", id);
-  if (!clienteId) erro("Escolha a empresa.", id);
+  if (!empresa) erro("Escolha ou digite a empresa.", id);
   const data = new Date(Date.UTC(ANO_ANIVERSARIO, mes - 1, dia));
   if (!(mes >= 1 && mes <= 12 && dia >= 1 && data.getUTCMonth() === mes - 1)) erro("Data inválida.", id);
 
   const r = await comEscopo(escopo, async (tx) => {
-    // A empresa precisa estar na carteira de quem lança (RLS do cliente)
-    if (!(await tx.cliente.findUnique({ where: { id: clienteId }, select: { id: true } }))) return "Empresa fora da sua carteira.";
+    // Empresa da lista (respeita a carteira) ou nova, criada na hora
+    const cliente = await clientePorNomeOuNovo(tx, empresa, escopo, usuario.vendedorId);
+    const clienteId = cliente.id;
     if (id) {
       const atual = await tx.contato.findFirst({ where: { id, cliente: { id: { not: "" } } }, select: { id: true } });
       if (!atual) return "Aniversariante não encontrado.";
@@ -33,7 +35,7 @@ export async function salvarAniversariante(form: FormData) {
     } else {
       await tx.contato.create({ data: { nome, cargo, clienteId, aniversario: data } });
     }
-    await tx.auditoria.create({ data: { usuarioId: usuario.id, acao: id ? "aniversariante.editar" : "aniversariante.criar", entidade: "contato", entidadeId: id ?? null, dados: { nome, clienteId, dia, mes } } });
+    await tx.auditoria.create({ data: { usuarioId: usuario.id, acao: id ? "aniversariante.editar" : "aniversariante.criar", entidade: "contato", entidadeId: id ?? null, dados: { nome, clienteId, empresaNova: cliente.novo, dia, mes } } });
     return null;
   });
   if (r) erro(r, id);

@@ -77,8 +77,8 @@ export default async function Aniversariantes({ searchParams }: { searchParams: 
             </div>
           </fieldset>
           <div className="text-xs font-medium text-slate-600">Empresa
-            <BuscaEmpresa className="mt-1" name="clienteId" obrigatorio valor={editando?.clienteId ?? ""}
-              opcoes={clientes.map((c) => ({ id: c.id, nome: c.razaoSocial }))} />
+            <BuscaEmpresa className="mt-1" name="empresa" modo="nome" obrigatorio valor={editando?.cliente.razaoSocial ?? ""}
+              opcoes={[...new Set(clientes.map((c) => c.razaoSocial))].map((n) => ({ id: n, nome: n }))} placeholder="Busque ou digite uma empresa nova" />
           </div>
           <div className="flex gap-2">
             <button className="btn flex-1 sm:flex-none">{editando ? "Salvar" : "Cadastrar"}</button>

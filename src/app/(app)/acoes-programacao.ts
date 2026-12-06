@@ -5,7 +5,8 @@ import { comEscopo, prisma } from "@/lib/db";
 import { exigir } from "@/lib/sessao";
 import { pode } from "@/lib/rbac";
 import { lerDataISO } from "@/lib/datas";
-import { lerValorBR, normalizarNome } from "@/lib/importacao/texto";
+import { lerValorBR } from "@/lib/importacao/texto";
+import { clientePorNomeOuNovo } from "@/lib/cliente-por-nome";
 
 export type Retorno = { erro?: string; ok?: string } | null;
 
@@ -78,16 +79,7 @@ export async function salvarProgramado(_: Retorno, form: FormData): Promise<Reto
 
   try {
     await comEscopo(escopo, async (tx) => {
-      const alvo = normalizarNome(nome);
-      let cliente = (await tx.cliente.findMany({ select: { id: true, razaoSocial: true, nomeFantasia: true, vendedorId: true } }))
-        .find((c) => normalizarNome(c.razaoSocial) === alvo || (c.nomeFantasia && normalizarNome(c.nomeFantasia) === alvo));
-      if (!cliente) {
-        // Cliente novo: fica na carteira de quem lançou (se for vendedor); o admin pode alocar depois em Clientes
-        cliente = await tx.cliente.create({
-          data: { razaoSocial: nome, vendedorId: escopo.tudo ? null : usuario.vendedorId },
-          select: { id: true, razaoSocial: true, nomeFantasia: true, vendedorId: true },
-        });
-      }
+      const cliente = await clientePorNomeOuNovo(tx, nome, escopo, usuario.vendedorId);
       const dados = { clienteId: cliente.id, dataPrevista: data, valor, vendedorId: cliente.vendedorId };
       if (id) {
         const r = await tx.programacao.updateMany({ where: { id, status: "PREVISTO" }, data: dados });
