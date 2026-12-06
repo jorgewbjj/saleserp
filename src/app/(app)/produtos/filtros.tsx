@@ -3,14 +3,17 @@ import { rotuloMes } from "@/lib/vendas";
 import { BuscaEmpresa } from "@/components/busca-empresa";
 
 /** Formulário de filtros (GET): período, cliente, vendedor e busca. */
-export function Filtros({ per, sp, clientes, vendedores, acao, busca = true, mostrarCliente = true }: {
+export function Filtros({ per, sp, clientes, vendedores, acao, busca = true, mostrarCliente = true, manter = {} }: {
   per: Periodo; sp: Record<string, string | undefined>;
   clientes: { id: string; razaoSocial: string; codigo: string | null }[];
   vendedores: { id: string; nome: string }[]; acao: string; busca?: boolean; mostrarCliente?: boolean;
+  /** Parâmetros da página que o formulário deve manter (campos escondidos). */
+  manter?: Record<string, string | undefined>;
 }) {
   const opMes = per.disponiveis.map((i) => <option key={i} value={chaveMes(i)}>{rotuloMes(deIdx(i).ano, deIdx(i).mes)}</option>);
   return (
     <form action={acao} className="card grid grid-cols-2 gap-2 sm:grid-cols-3 lg:flex lg:flex-wrap lg:items-end">
+      {Object.entries(manter).map(([k, v]) => v ? <input key={k} type="hidden" name={k} value={v} /> : null)}
       <label className="text-xs text-slate-500">De
         <select name="de" defaultValue={chaveMes(per.de)} className="input mt-1">{opMes}</select>
       </label>
