@@ -125,10 +125,24 @@ export default async function Programacao({ searchParams }: { searchParams: Prom
                   <td className="px-3 py-2 text-right tabular-nums text-slate-600 sm:px-4">{pctFmt(painel.totalPct)}</td>
                 </tr>
                 <tr className="border-b border-slate-100">
-                  <th className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wide text-slate-600 sm:px-4">Forecast</th>
+                  <th className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wide text-slate-600 sm:px-4">Forecast <span className="rounded bg-emerald-100 px-1 text-[10px] font-bold normal-case tracking-normal text-emerald-800">auto</span></th>
                   <td className="px-2 py-2 text-right font-semibold tabular-nums">{painel.forecast === null ? "—" : brl(painel.forecast)}</td>
                   <td className="px-3 py-2 text-right tabular-nums text-slate-600 sm:px-4">{pctFmt(painel.forecastPct)}</td>
                 </tr>
+                {painel.forecastManual !== null && (
+                  <>
+                    <tr className="border-b border-slate-100">
+                      <th className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wide text-slate-600 sm:px-4">Forecast <span className="font-normal normal-case text-slate-400">manual{painel.forecastManualData && ` ${ddmm(painel.forecastManualData)}`}</span></th>
+                      <td className="px-2 py-2 text-right font-semibold tabular-nums">{brl(painel.forecastManual)}</td>
+                      <td className="px-3 py-2 text-right tabular-nums text-slate-600 sm:px-4">{pctFmt(painel.forecastManualPct)}</td>
+                    </tr>
+                    <tr className="border-b border-emerald-100 bg-emerald-50">
+                      <th className="px-3 py-2 text-left text-xs font-extrabold uppercase tracking-wide text-emerald-800 sm:px-4">Estimativa <span className="font-normal normal-case">(média)</span></th>
+                      <td className="px-2 py-2 text-right font-extrabold tabular-nums text-emerald-800">{painel.forecastMelhor === null ? "—" : brl(painel.forecastMelhor)}</td>
+                      <td className="px-3 py-2 text-right font-semibold tabular-nums text-emerald-800 sm:px-4">{pctFmt(painel.forecastMelhorPct)}</td>
+                    </tr>
+                  </>
+                )}
                 <tr>
                   <th className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wide text-slate-600 sm:px-4">Dólar</th>
                   <td className="px-2 py-2 text-right font-semibold tabular-nums">{d.dolar ? `R$ ${d.dolar.valor.toLocaleString("pt-BR", { minimumFractionDigits: 4 })}` : "—"}</td>
@@ -150,7 +164,7 @@ export default async function Programacao({ searchParams }: { searchParams: Prom
               <button className="btn-sec min-h-9 px-2 py-1">OK</button>
             </form>
           )}
-          {painel && <p className="border-t border-slate-100 px-3 py-2 text-[11px] text-slate-400 sm:px-4">% do faturado é o atingido. Total e programado são só visão.{d.dolar && dolarHoje ? ` Dólar: ${NOME_FONTE_DOLAR[d.dolar.fonte ?? ""] ?? "atualizado"}.` : ""}</p>}
+          {painel && <p className="border-t border-slate-100 px-3 py-2 text-[11px] text-slate-400 sm:px-4">% do faturado é o atingido. Total e programado são só visão. Forecast auto: faturado projetado pela curva histórica dos dias úteis (recalcula a cada atualização).{d.dolar && dolarHoje ? ` Dólar: ${NOME_FONTE_DOLAR[d.dolar.fonte ?? ""] ?? "atualizado"}.` : ""}</p>}
         </section>
 
         <ListaProgramado

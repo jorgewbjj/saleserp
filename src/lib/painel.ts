@@ -2,6 +2,7 @@ import { comEscopo, prisma, type Escopo } from "@/lib/db";
 import { diasUteisDoMes, chave } from "@/lib/dias-uteis";
 import { calcularPainel } from "@/lib/indicadores";
 import { faturadoMesRelatorio } from "@/lib/relatorio-faturado";
+import { historicoForecast, projetar } from "@/lib/forecast";
 
 /** Dados do painel do mês, sempre filtrados pelo escopo do usuário (RLS). */
 export async function dadosPainel(escopo: Escopo, ano: number, mes: number, hoje: Date) {
@@ -66,14 +67,32 @@ export async function dadosPainel(escopo: Escopo, ano: number, mes: number, hoje
       }
     }
 
+    const base = calcularPainel({
+      meta: metaFinal,
+      faturado,
+      programado,
+      diasUteisTotal: dias.total,
+      diasUteisDecorridos: decorridos,
+    });
+    // Forecast automático pela curva de dias úteis (recalculado a cada dado novo).
+    // Ritmo geral e forecast manual são da empresa: só entram para quem vê tudo.
+    const hist = await historicoForecast(ano, mes);
+    const prev = projetar({
+      faturado, decorridos, total: dias.total, mes, curva: hist.curva,
+      basePorDU: escopo.tudo ? hist.basePorDU : null,
+      manual: escopo.tudo ? hist.manual?.valor ?? null : null,
+    });
+    const pctMeta = (v: number | null) => (v === null || !metaFinal ? null : v / metaFinal);
     const painel = {
-      ...calcularPainel({
-        meta: metaFinal,
-        faturado,
-        programado,
-        diasUteisTotal: dias.total,
-        diasUteisDecorridos: decorridos,
-      }),
+      ...base,
+      forecast: prev.valor,
+      forecastPct: pctMeta(prev.valor),
+      linear: base.forecast,
+      forecastManual: prev.manual,
+      forecastManualPct: pctMeta(prev.manual),
+      forecastManualData: escopo.tudo ? hist.manual?.data ?? null : null,
+      forecastMelhor: prev.melhor,
+      forecastMelhorPct: pctMeta(prev.melhor),
       fonte,
       dataFonte,
     };
