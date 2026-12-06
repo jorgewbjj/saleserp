@@ -6,6 +6,7 @@ import { rotuloMes } from "@/lib/vendas";
 import { GraficoSerieMensal } from "@/components/graficos";
 import { Mini } from "@/components/mini";
 import { Filtros, qs, Variacao } from "./filtros";
+import { AbasProdutos } from "./abas";
 
 const num = (v: number, d = 0) => v.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });
 
@@ -36,6 +37,7 @@ export default async function Produtos({ searchParams }: { searchParams: Promise
 
   return (
     <div className="space-y-4 sm:space-y-5">
+      <AbasProdutos atual="lista" sp={sp} />
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-xl font-extrabold sm:text-[28px]">Produtos</h1>

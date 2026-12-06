@@ -8,6 +8,11 @@ import { BuscaAoVivo } from "@/components/busca-ao-vivo";
 import { AbasClientes } from "../abas";
 import { excluirAmostra, mudarSituacao, salvarAmostra } from "./acoes";
 import { BotaoExcluir } from "../aniversariantes/botao-excluir";
+import { ImportarAmostras } from "./form-importar";
+import { confirmarAmostras, descartarAmostras } from "./importar";
+import { compararPrevia } from "@/lib/amostras-previa";
+import { prisma } from "@/lib/db";
+import type { RelatorioAmostras } from "@/lib/importacao/amostras";
 
 const ROTULO: Record<StatusAmostra, string> = {
   ENVIADA: "Enviada", EM_TESTE: "Em teste", APROVADA: "Aprovada", REPROVADA: "Reprovada", SEM_RETORNO: "Sem retorno",
@@ -28,11 +33,15 @@ type Filtro = keyof typeof FILTROS;
 const PRAZO_PADRAO = 15; // dias para cobrar o retorno
 
 export default async function Amostras({ searchParams }: {
-  searchParams: Promise<{ f?: string; q?: string; editar?: string; novo?: string; ok?: string; erro?: string }>;
+  searchParams: Promise<{ f?: string; q?: string; editar?: string; novo?: string; ok?: string; erro?: string; imp?: string }>;
 }) {
   const { escopo, permissoes } = await exigir("cliente.ver");
   const sp = await searchParams;
   const pode = permissoes.has("cliente.editar");
+  const podeImportar = permissoes.has("importacao.executar");
+  const imp = podeImportar && sp.imp ? await prisma.importacao.findUnique({ where: { id: sp.imp } }) : null;
+  const previa = imp && imp.tipo === "AMOSTRAS" && imp.status === "PREVIA" ? await compararPrevia(imp.conteudo as unknown as RelatorioAmostras) : null;
+  const relPrevia = previa ? (imp!.conteudo as unknown as RelatorioAmostras) : null;
   const hoje = hojeBR();
   const f: Filtro = (sp.f && sp.f in FILTROS ? sp.f : "abertas") as Filtro;
   const q = sp.q?.trim() ?? "";
@@ -86,6 +95,42 @@ export default async function Amostras({ searchParams }: {
           <span className="font-semibold text-amber-900">Ver →</span>
         </Link>
       )}
+
+      {previa && relPrevia && (
+        <section className="card space-y-3 border-blue-300 ring-1 ring-blue-200">
+          <div>
+            <h2 className="font-bold">Prévia do relatório de amostras</h2>
+            <p className="text-xs text-slate-500">
+              {imp!.arquivoNome} · período {relPrevia.periodoInicio ? ddmm(new Date(`${relPrevia.periodoInicio}T00:00:00Z`)) : "?"} a {relPrevia.periodoFim ? ddmm(new Date(`${relPrevia.periodoFim}T00:00:00Z`)) : "?"} · {relPrevia.clientes.length} {relPrevia.clientes.length === 1 ? "cliente" : "clientes"}
+            </p>
+          </div>
+          <table className="w-full table-fixed border-collapse text-sm">
+            <colgroup><col /><col className="w-14" /><col className="w-24" /></colgroup>
+            <thead><tr className="text-left text-[11px] uppercase tracking-wide text-slate-500"><th className="py-1">Cliente / produto</th><th className="text-right">Qtd</th><th className="text-right">Situação</th></tr></thead>
+            <tbody>
+              {previa.map((l, i) => (
+                <tr key={i} className="border-t border-slate-100">
+                  <td className="py-1.5 pr-2">
+                    <div className="truncate text-xs font-bold uppercase text-slate-500">{l.cliente}{!l.clienteExiste && <span className="ml-1 normal-case text-amber-700">(cliente novo)</span>}</div>
+                    <div className="truncate font-semibold">{l.produto} <span className="text-xs font-normal text-slate-400">{l.mes.slice(5)}/{l.mes.slice(2, 4)}</span></div>
+                  </td>
+                  <td className="text-right tabular-nums">{l.quantidade.toLocaleString("pt-BR")}</td>
+                  <td className={`text-right text-xs font-semibold ${l.jaRegistrada ? "text-slate-400" : "text-emerald-700"}`}>{l.jaRegistrada ? "já registrada" : "nova"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="text-xs text-slate-500">O relatório traz só o mês do envio: a data fica como o início do período ({relPrevia.periodoInicio ? ddmm(new Date(`${relPrevia.periodoInicio}T00:00:00Z`)) : "dia 1"}) e a cobrança 15 dias depois. Dá para ajustar cada uma depois.</p>
+          <div className="flex gap-2">
+            <form action={confirmarAmostras}><input type="hidden" name="id" value={imp!.id} />
+              <button className="btn">Gravar {previa.filter((l) => !l.jaRegistrada).length} {previa.filter((l) => !l.jaRegistrada).length === 1 ? "amostra nova" : "amostras novas"}</button>
+            </form>
+            <form action={descartarAmostras}><input type="hidden" name="id" value={imp!.id} /><button className="btn-sec">Descartar</button></form>
+          </div>
+        </section>
+      )}
+
+      {podeImportar && !previa && <ImportarAmostras />}
 
       {pode && (
         <details className="card group" open={formAberto} key={editando?.id ?? "novo"}>

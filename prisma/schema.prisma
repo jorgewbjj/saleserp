@@ -35,6 +35,7 @@ enum TipoImportacao {
   PROGRAMACAO
   CLIENTES
   VENDAS_PRODUTO
+  AMOSTRAS
 }
 
 enum StatusImportacao {
@@ -220,6 +221,7 @@ model Importacao {
   programacoes Programacao[]
   vendas       VendaMensal[]
   precos       PrecoCliente[]
+  amostras     Amostra[]
   criadoEm     DateTime         @default(now()) @map("criado_em")
 
   @@map("importacao")
@@ -397,9 +399,13 @@ model Amostra {
   criadoPor    Usuario       @relation(fields: [criadoPorId], references: [id])
   criadoEm     DateTime      @default(now()) @map("criado_em")
   atualizadoEm DateTime      @default(now()) @updatedAt @map("atualizado_em")
+  /// Veio do relatório de amostras (importação)
+  importacaoId String?       @map("importacao_id")
+  importacao   Importacao?   @relation(fields: [importacaoId], references: [id], onDelete: SetNull)
 
   @@index([clienteId])
   @@index([vendedorId])
   @@index([status, cobrarEm])
+  @@index([importacaoId])
   @@map("amostra")
 }
