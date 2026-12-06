@@ -34,6 +34,14 @@ export default async function Acompanhamento({ searchParams }: { searchParams: P
   const mostrar = ver === "parou" ? parados : ver === "voltou" ? voltaram : d.lista;
   const emRisco = parados.reduce((s, l) => s + l.mediaValor, 0);
   const clientesParados = new Set(parados.map((l) => l.clienteId)).size;
+  // Agrupa por empresa: quem deixou de comprar mais R$ por mês vem primeiro
+  const porCliente = new Map<string, { clienteId: string; cliente: string; vendedor: string | null; itens: typeof mostrar }>();
+  for (const l of mostrar) {
+    const g = porCliente.get(l.clienteId) ?? { clienteId: l.clienteId, cliente: l.cliente, vendedor: l.vendedor, itens: [] };
+    g.itens.push(l); porCliente.set(l.clienteId, g);
+  }
+  const soma = (g: { itens: typeof mostrar }) => g.itens.reduce((s, l) => s + (l.voltou === null ? l.mediaValor : 0), 0);
+  const grupos = [...porCliente.values()].sort((a, b) => soma(b) - soma(a) || b.itens.length - a.itens.length);
   const periodoTxt = per.de === per.ate ? rot(per.de) : `${rot(per.de)} a ${rot(per.ate)}`;
   const link = (extra: Record<string, string>) => `/produtos/acompanhamento${qs(sp, { seq: String(seq), ver, ...extra })}`;
 
@@ -74,53 +82,76 @@ export default async function Acompanhamento({ searchParams }: { searchParams: P
       </section>
 
       <ul className="space-y-2">
-        {mostrar.map((l) => {
-          const emAndamento = l.voltou === null && l.mes === mesAtual;
+        {grupos.map((g, gi) => {
+          const parados = g.itens.filter((l) => l.voltou === null);
+          const valor = (parados.length ? parados : g.itens).reduce((s, l) => s + l.mediaValor, 0);
           return (
-            <li key={`${l.clienteId}|${l.produtoId}`} className={`card space-y-2 border-l-4 p-3 sm:p-4 ${l.voltou === null ? "border-l-red-500" : "border-l-amber-400"}`}>
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <Link href={link({ cliente: l.clienteId })} scroll={false} className="block truncate font-bold hover:underline">{l.cliente}</Link>
-                  <Link href={`/produtos/${l.produtoId}${qs(sp, { cliente: l.clienteId })}`} className="block truncate text-sm text-blue-700 hover:underline">
-                    {l.codigoProduto && !l.produto.includes(l.codigoProduto) && <span className="text-slate-400">{l.codigoProduto} </span>}{l.produto}
-                  </Link>
-                </div>
-                <div className="shrink-0 text-right">
-                  <div className="font-display font-extrabold tabular-nums">{brl(l.mediaValor)}</div>
-                  <div className="text-[11px] text-slate-500">média/mês · {num(l.mediaQtd, l.mediaQtd < 10 ? 1 : 0)} qtd</div>
-                </div>
-              </div>
-
-              {/* Faixa dos últimos 12 meses com dados: azul = comprou, vermelho = falta */}
-              <div className="grid gap-0.5" style={{ gridTemplateColumns: `repeat(${l.faixa.length}, minmax(0, 1fr))` }} aria-label="Compras mês a mês">
-                {l.faixa.map((f) => {
-                  const falta = f.valor === null && f.disponivel && f.mes >= l.mes && (l.voltou === null || f.mes < l.voltou);
-                  const cor = f.valor !== null ? "bg-blue-600" : falta ? "bg-red-100 ring-1 ring-inset ring-red-500" : f.disponivel ? "bg-slate-100" : "bg-[repeating-linear-gradient(45deg,#f1f5f9_0_3px,#fff_3px_6px)]";
-                  return (
-                    <div key={f.mes} title={`${rot(f.mes)}: ${f.valor !== null ? brl(f.valor) : f.disponivel ? "sem compra" : "sem dados"}`}>
-                      <div className={`h-4 rounded-sm ${cor}`} />
-                      <div className={`mt-0.5 text-center text-[9px] ${f.mes === l.mes ? "font-bold text-red-600" : "text-slate-400"}`}>{NOME_MES[deIdx(f.mes).mes]}</div>
+            <li key={g.clienteId} className="card overflow-hidden p-0">
+              <details open={gi < 3 || grupos.length === 1} className="group">
+                <summary className={`flex cursor-pointer list-none items-start [&::-webkit-details-marker]:hidden justify-between gap-2 border-l-4 px-3 py-3 sm:px-4 ${parados.length ? "border-l-red-500" : "border-l-amber-400"}`}>
+                  <div className="min-w-0">
+                    <div className="truncate font-bold">{g.cliente}</div>
+                    <div className="text-xs text-slate-500">
+                      {plural(g.itens.length, "produto", "produtos")}
+                      {parados.length > 0 && parados.length < g.itens.length && <> · {parados.length} parados</>}
+                      {g.vendedor && <> · {g.vendedor}</>}
                     </div>
-                  );
-                })}
-              </div>
+                  </div>
+                  <div className="flex shrink-0 items-start gap-2 text-right">
+                    <div>
+                      <div className={`font-display font-extrabold tabular-nums ${parados.length ? "text-red-600" : "text-amber-700"}`}>{brl(valor)}</div>
+                      <div className="text-[11px] text-slate-500">{parados.length ? "por mês parado" : "média/mês"}</div>
+                    </div>
+                    <span aria-hidden className="mt-1 text-slate-400 transition group-open:rotate-180">▾</span>
+                  </div>
+                </summary>
+                <ul className="divide-y divide-slate-100 border-t border-slate-100">
+                  {g.itens.map((l) => {
+                    const emAndamento = l.voltou === null && l.mes === mesAtual;
+                    return (
+                      <li key={l.produtoId} className="space-y-2 px-3 py-3 sm:px-4">
+                        <div className="flex items-start justify-between gap-2">
+                          <Link href={`/produtos/${l.produtoId}${qs(sp, { cliente: l.clienteId })}`} className="min-w-0 truncate text-sm font-semibold text-blue-700 hover:underline">
+                            {l.codigoProduto && !l.produto.includes(l.codigoProduto) && <span className="text-slate-400">{l.codigoProduto} </span>}{l.produto}
+                          </Link>
+                          <div className="shrink-0 text-right">
+                            <div className="text-sm font-bold tabular-nums">{brl(l.mediaValor)}</div>
+                            <div className="text-[11px] text-slate-500">{num(l.mediaQtd, l.mediaQtd < 10 ? 1 : 0)} qtd/mês</div>
+                          </div>
+                        </div>
 
-              <p className="text-xs text-slate-600">
-                Comprou <b>{l.sequencia} meses seguidos</b> até {rot(l.ultimaCompra)}.{" "}
-                {l.voltou === null
-                  ? <span className="font-semibold text-red-600">Sem compra desde {rot(l.mes)}{l.semCompra > 1 && <> ({l.semCompra} meses)</>}{emAndamento && " · mês em andamento"}.</span>
-                  : <span className="font-semibold text-amber-700">Falhou {l.semCompra === 1 ? rot(l.mes) : `${l.semCompra} meses`} e voltou em {rot(l.voltou)}.</span>}
-              </p>
-              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                <span className={`rounded-full px-2 py-0.5 font-semibold ${l.compraOutros ? "bg-orange-50 text-orange-700" : "bg-slate-100 text-slate-600"}`}>
-                  {l.compraOutros ? `Comprou outros produtos em ${rot(l.mes)}` : `Não comprou nada em ${rot(l.mes)}`}
-                </span>
-                {l.vendedor && <span className="text-slate-500">· {l.vendedor}</span>}
-              </div>
+                        {/* Faixa dos últimos 12 meses com dados: azul = comprou, vermelho = falta */}
+                        <div className="grid gap-0.5" style={{ gridTemplateColumns: `repeat(${l.faixa.length}, minmax(0, 1fr))` }} aria-label="Compras mês a mês">
+                          {l.faixa.map((f) => {
+                            const falta = f.valor === null && f.disponivel && f.mes >= l.mes && (l.voltou === null || f.mes < l.voltou);
+                            const cor = f.valor !== null ? "bg-blue-600" : falta ? "bg-red-100 ring-1 ring-inset ring-red-500" : "bg-slate-100";
+                            return (
+                              <div key={f.mes} title={`${rot(f.mes)}: ${f.valor !== null ? brl(f.valor) : "sem compra"}`}>
+                                <div className={`h-3.5 rounded-sm ${cor}`} />
+                                <div className={`mt-0.5 text-center text-[9px] ${f.mes === l.mes ? "font-bold text-red-600" : "text-slate-400"}`}>{NOME_MES[deIdx(f.mes).mes]}</div>
+                              </div>
+                            );
+                          })}
+                        </div>
+
+                        <p className="text-xs text-slate-600">
+                          Comprou <b>{l.sequencia} meses seguidos</b> até {rot(l.ultimaCompra)}.{" "}
+                          {l.voltou === null
+                            ? <span className="font-semibold text-red-600">Sem compra desde {rot(l.mes)}{l.semCompra > 1 && <> ({l.semCompra} meses)</>}{emAndamento && " · mês em andamento"}.</span>
+                            : <span className="font-semibold text-amber-700">Falhou {l.semCompra === 1 ? rot(l.mes) : `${l.semCompra} meses`} e voltou em {rot(l.voltou)}.</span>}
+                          {" "}<span className={l.compraOutros ? "text-orange-700" : "text-slate-500"}>
+                            {l.compraOutros ? `Comprou outros produtos em ${rot(l.mes)}.` : `Não comprou nada em ${rot(l.mes)}.`}
+                          </span>
+                        </p>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </details>
             </li>
           );
         })}
-        {mostrar.length === 0 && (
+        {grupos.length === 0 && (
           <li className="card text-sm text-slate-500">
             {ver === "voltou" ? "Nenhuma falha com retorno no período." : `Nenhum cliente deixou de comprar um produto que comprava há ${seq} meses seguidos neste período.`}
           </li>
