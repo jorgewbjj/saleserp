@@ -4,6 +4,8 @@ import { brl } from "@/lib/indicadores";
 import { rotuloMes } from "@/lib/vendas";
 import { salvarVendedores } from "./actions";
 import { AbasClientes } from "./abas";
+import { BuscaAoVivo } from "@/components/busca-ao-vivo";
+import { FiltroSemVendedor } from "./filtro-sem-vendedor";
 
 export default async function Clientes({ searchParams }: { searchParams: Promise<{ q?: string; sem?: string; ok?: string }> }) {
   const { escopo, permissoes } = await exigir("cliente.ver");
@@ -59,11 +61,10 @@ export default async function Clientes({ searchParams }: { searchParams: Promise
             {clientes.length} cliente(s){escopo.tudo && totalSem > 0 && <> · <strong>{totalSem} sem vendedor</strong></>}. Os clientes novos entram sozinhos pelo relatório diário.
           </p>
         </div>
-        <form className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-          <input name="q" defaultValue={q} placeholder="Nome, código ou CNPJ" className="input basis-full sm:basis-auto sm:w-64" />
-          <label className="flex flex-1 items-center gap-1 text-sm sm:flex-none"><input type="checkbox" name="sem" value="1" defaultChecked={semVendedor} /> só sem vendedor</label>
-          <button className="btn-sec">Buscar</button>
-        </form>
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+          <BuscaAoVivo placeholder="Nome, código ou CNPJ" className="basis-full sm:basis-auto sm:w-72" />
+          <FiltroSemVendedor marcado={semVendedor} />
+        </div>
       </div>
       {sp.ok !== undefined && <p className="text-sm text-emerald-700">Vendedor salvo em {sp.ok} cliente(s).</p>}
 

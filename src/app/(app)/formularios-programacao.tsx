@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useState } from "react";
+import { BuscaEmpresa } from "@/components/busca-empresa";
 import { cancelarProgramado, salvarProgramado, type Retorno } from "./acoes-programacao";
 
 export interface ItemProgramado { id: string; cliente: string; vendedor: string | null; data: string; valor: number }
@@ -16,9 +17,10 @@ function FormProgramado({ item, clientes, dataPadrao, aoFechar }: { item?: ItemP
   return (
     <form action={acao} className="grid gap-2 rounded-xl border border-blue-200 bg-blue-50/50 p-3 sm:grid-cols-[2fr_1fr_1fr_auto] sm:items-end">
       {item && <input type="hidden" name="id" value={item.id} />}
-      <label className="text-xs font-medium text-slate-600">Cliente
-        <input name="cliente" list="lista-clientes-prog" required defaultValue={item?.cliente} placeholder="Digite para buscar" className="input mt-1" autoFocus />
-      </label>
+      <div className="text-xs font-medium text-slate-600">Cliente
+        <BuscaEmpresa className="mt-1" modo="nome" name="cliente" obrigatorio autoFocus={!item} valor={item?.cliente}
+          opcoes={clientes.map((c) => ({ id: c, nome: c }))} placeholder="Digite para buscar o cliente" />
+      </div>
       <label className="text-xs font-medium text-slate-600">Valor (R$)
         <input name="valor" required inputMode="decimal" defaultValue={item ? valorBR(item.valor) : ""} placeholder="14.780,00" className="input mt-1" />
       </label>
@@ -29,7 +31,6 @@ function FormProgramado({ item, clientes, dataPadrao, aoFechar }: { item?: ItemP
         <button className="btn flex-1 sm:flex-none" disabled={pendente}>{pendente ? "Salvando..." : item ? "Salvar" : "Lançar"}</button>
         <button type="button" onClick={aoFechar} className="btn-sec">Cancelar</button>
       </div>
-      <datalist id="lista-clientes-prog">{clientes.map((c) => <option key={c} value={c} />)}</datalist>
       {estado?.erro && <p className="text-sm text-red-600 sm:col-span-4">{estado.erro}</p>}
     </form>
   );

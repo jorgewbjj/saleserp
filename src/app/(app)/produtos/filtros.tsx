@@ -1,5 +1,6 @@
 import { chaveMes, deIdx, type Periodo } from "@/lib/produtos";
 import { rotuloMes } from "@/lib/vendas";
+import { BuscaEmpresa } from "@/components/busca-empresa";
 
 /** Formulário de filtros (GET): período, cliente, vendedor e busca. */
 export function Filtros({ per, sp, clientes, vendedores, acao, busca = true, mostrarCliente = true }: {
@@ -17,12 +18,10 @@ export function Filtros({ per, sp, clientes, vendedores, acao, busca = true, mos
         <select name="ate" defaultValue={chaveMes(per.ate)} className="input mt-1">{opMes}</select>
       </label>
       {mostrarCliente && (
-        <label className="col-span-2 text-xs text-slate-500 sm:col-span-1 lg:w-72">Cliente
-          <select name="cliente" defaultValue={sp.cliente ?? ""} className="input mt-1">
-            <option value="">Todos os clientes</option>
-            {clientes.map((c) => <option key={c.id} value={c.id}>{c.razaoSocial}</option>)}
-          </select>
-        </label>
+        <div className="col-span-2 text-xs text-slate-500 sm:col-span-1 lg:w-72">Cliente
+          <BuscaEmpresa className="mt-1" name="cliente" valor={sp.cliente ?? ""} vazio="Todos os clientes" placeholder="Todos os clientes"
+            opcoes={clientes.map((c) => ({ id: c.id, nome: c.razaoSocial, codigo: c.codigo }))} />
+        </div>
       )}
       {vendedores.length > 0 && (
         <label className="text-xs text-slate-500">Vendedor

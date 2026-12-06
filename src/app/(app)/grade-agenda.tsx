@@ -3,12 +3,14 @@
 import { useState, useTransition } from "react";
 import { excluirAgenda, salvarAgenda } from "./acoes-programacao";
 import type { ItemAgenda } from "@/lib/programacao";
+import { BuscaEmpresa } from "@/components/busca-empresa";
 
 interface Dia { chave: string; nome: string; ddmm: string; util: boolean; feriado: string | null; hoje: boolean }
 interface Pessoa { id: string; nome: string; tipo: string; editavel: boolean }
 interface Edicao { pessoaId: string; dias: string[]; item?: ItemAgenda }
 
 const OUTRO = "__outro";
+const EXTRAS = [{ id: OUTRO, nome: "Outro (escritório, folga, viagem…)" }];
 /** Faixas de cor por dia, como na foto (tons claros da marca). */
 const TONS = ["bg-white", "bg-blue-50/70"];
 /** Divide as pessoas em tabelas de até `max` colunas, equilibradas (11 pessoas = 4 + 4 + 3, nunca 5 + 5 + 1). */
@@ -203,13 +205,10 @@ function Dialogo({ edicao, dias, pessoas, clientes, fechar }: {
             })}
           </div>
         </fieldset>
-        <label className="block text-sm">Empresa
-          <select value={empresa} onChange={(e) => setEmpresa(e.target.value)} className="input mt-1">
-            <option value="" disabled>Escolha a empresa…</option>
-            {clientes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
-            <option value={OUTRO}>Outro (escritório, folga, viagem…)</option>
-          </select>
-        </label>
+        <div className="block text-sm">Empresa
+          <BuscaEmpresa className="mt-1" opcoes={clientes} valor={empresa} aoMudar={(id) => setEmpresa(id)} autoFocus={!it}
+            extras={EXTRAS} />
+        </div>
         {empresa === OUTRO && (
           <input value={outro} onChange={(e) => setOutro(e.target.value)} maxLength={120} placeholder="Ex.: Escritório" className="input" />
         )}

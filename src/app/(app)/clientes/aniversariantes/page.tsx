@@ -5,6 +5,8 @@ import { hojeBR } from "@/lib/datas";
 import { AbasClientes } from "../abas";
 import { excluirAniversariante, salvarAniversariante } from "./acoes";
 import { BotaoExcluir } from "./botao-excluir";
+import { BuscaEmpresa } from "@/components/busca-empresa";
+import { BuscaAoVivo } from "@/components/busca-ao-vivo";
 
 const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 const dd = (n: number) => String(n).padStart(2, "0");
@@ -74,12 +76,10 @@ export default async function Aniversariantes({ searchParams }: { searchParams: 
               </select>
             </div>
           </fieldset>
-          <label className="text-xs font-medium text-slate-600">Empresa
-            <select name="clienteId" required defaultValue={editando?.clienteId ?? ""} className="input mt-1">
-              <option value="" disabled>Escolha a empresa…</option>
-              {clientes.map((c) => <option key={c.id} value={c.id}>{c.razaoSocial}</option>)}
-            </select>
-          </label>
+          <div className="text-xs font-medium text-slate-600">Empresa
+            <BuscaEmpresa className="mt-1" name="clienteId" obrigatorio valor={editando?.clienteId ?? ""}
+              opcoes={clientes.map((c) => ({ id: c.id, nome: c.razaoSocial }))} />
+          </div>
           <div className="flex gap-2">
             <button className="btn flex-1 sm:flex-none">{editando ? "Salvar" : "Cadastrar"}</button>
             {editando && <Link href="/clientes/aniversariantes" className="btn-sec">Cancelar</Link>}
@@ -88,10 +88,7 @@ export default async function Aniversariantes({ searchParams }: { searchParams: 
         </details>
       )}
 
-      <form className="flex gap-2">
-        <input name="q" defaultValue={sp.q ?? ""} placeholder="Buscar por nome ou empresa" className="input" />
-        <button className="btn-sec">Buscar</button>
-      </form>
+      <BuscaAoVivo placeholder="Buscar por nome ou empresa" />
 
       {ordemMeses.map((m) => (
         <section key={m} className="card overflow-hidden p-0">
