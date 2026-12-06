@@ -59,6 +59,7 @@ model Usuario {
   permissoesRemovidas String[]     @default([]) @map("permissoes_removidas")
   importacoes         Importacao[]
   auditorias          Auditoria[]
+  amostras            Amostra[]
   criadoEm            DateTime     @default(now()) @map("criado_em")
   atualizadoEm        DateTime     @updatedAt @map("atualizado_em")
 
@@ -81,6 +82,7 @@ model Vendedor {
   programacoes Programacao[]
   metas        Meta[]
   agenda       AgendaVisita[]
+  amostras     Amostra[]
   vendasMes    VendaMensal[]
   precos       PrecoCliente[]
 
@@ -109,6 +111,7 @@ model Cliente {
   notas           NotaFiscal[]
   programacoes    Programacao[]
   agenda          AgendaVisita[]
+  amostras        Amostra[]
   criadoEm        DateTime       @default(now()) @map("criado_em")
 
   @@index([vendedorId])
@@ -362,4 +365,41 @@ model TotalRelatorio {
 
   @@id([data, representante, ano, mes])
   @@map("total_relatorio")
+}
+
+enum StatusAmostra {
+  ENVIADA
+  EM_TESTE
+  APROVADA
+  REPROVADA
+  SEM_RETORNO
+}
+
+/// Amostra enviada a um cliente, para cobrar o resultado do teste depois.
+model Amostra {
+  id           String        @id @default(cuid())
+  clienteId    String        @map("cliente_id")
+  cliente      Cliente       @relation(fields: [clienteId], references: [id])
+  /// Dono da carteira (vem do cliente); controla quem vê
+  vendedorId   String?       @map("vendedor_id")
+  vendedor     Vendedor?     @relation(fields: [vendedorId], references: [id])
+  produto      String
+  quantidade   String?
+  contato      String?
+  objetivo     String?
+  dataEnvio    DateTime      @map("data_envio") @db.Date
+  /// Quando cobrar o retorno do teste
+  cobrarEm     DateTime?     @map("cobrar_em") @db.Date
+  status       StatusAmostra @default(ENVIADA)
+  resultado    String?
+  retornoEm    DateTime?     @map("retorno_em") @db.Date
+  criadoPorId  String        @map("criado_por_id")
+  criadoPor    Usuario       @relation(fields: [criadoPorId], references: [id])
+  criadoEm     DateTime      @default(now()) @map("criado_em")
+  atualizadoEm DateTime      @default(now()) @updatedAt @map("atualizado_em")
+
+  @@index([clienteId])
+  @@index([vendedorId])
+  @@index([status, cobrarEm])
+  @@map("amostra")
 }

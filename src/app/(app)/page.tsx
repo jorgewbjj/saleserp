@@ -11,6 +11,7 @@ import { salvarDolar } from "./acoes-programacao";
 import { ListaProgramado } from "./formularios-programacao";
 import { GradeAgenda } from "./grade-agenda";
 import { atualizarDolarSeLiberado, NOME_FONTE_DOLAR } from "@/lib/dolar";
+import { comEscopo } from "@/lib/db";
 
 const NOMES_MES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 const MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
@@ -25,6 +26,9 @@ export default async function Programacao({ searchParams }: { searchParams: Prom
   const hoje = hojeBR();
   const segunda = segundaDaSemana(lerDataISO((await searchParams).semana) ?? hoje);
   const d = await dadosProgramacao(escopo, segunda, hoje);
+  const amostrasCobrar = pode(usuario, "cliente.ver")
+    ? await comEscopo(escopo, (tx) => tx.amostra.count({ where: { status: { in: ["ENVIADA", "EM_TESTE"] }, cobrarEm: { lte: hoje } } }))
+    : 0;
   // Garantia extra além do agendador de hora em hora: se a cotação estiver velha, atualiza em segundo plano.
   const dolarHoje = !!d.dolar && iso(d.dolar.data) === iso(hoje);
   if (!dolarHoje || Date.now() - d.dolar!.atualizadoEm.getTime() > 70 * 60 * 1000) atualizarDolarSeLiberado();
@@ -85,6 +89,13 @@ export default async function Programacao({ searchParams }: { searchParams: Prom
             </ul>
           </div>
         </section>
+      )}
+
+      {amostrasCobrar > 0 && (
+        <Link href="/clientes/amostras?f=cobrar" className="flex items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm sm:px-4">
+          <span><span aria-hidden>🧪 </span><b className="text-amber-900">{amostrasCobrar} {amostrasCobrar === 1 ? "amostra" : "amostras"} para cobrar retorno do teste</b></span>
+          <span className="shrink-0 font-semibold text-amber-900">Ver →</span>
+        </Link>
       )}
 
       <div className="grid items-start gap-4 sm:gap-5 lg:grid-cols-2">

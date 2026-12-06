@@ -27,6 +27,7 @@ export async function salvarVendedores(form: FormData) {
       await tx.cliente.update({ where: { id: c.id }, data: { vendedorId: novo } });
       await tx.vendaMensal.updateMany({ where: { clienteId: c.id }, data: { vendedorId: novo } });
       await tx.precoCliente.updateMany({ where: { clienteId: c.id }, data: { vendedorId: novo } });
+      await tx.amostra.updateMany({ where: { clienteId: c.id }, data: { vendedorId: novo } });
       await tx.auditoria.create({
         data: { usuarioId: usuario.id, acao: "carteira.transferir", entidade: "cliente", entidadeId: c.id, dados: { de: c.vendedorId, para: novo } },
       });
