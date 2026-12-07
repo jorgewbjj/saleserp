@@ -90,9 +90,12 @@ export async function excluirEstrategia(escopo: Escopo, id: string) {
 export async function dadosRelatorio(escopo: Escopo, ano: number, passa: (l: LinhaEstrategia) => boolean) {
   const [linhas, equipe] = await Promise.all([
     listarEstrategias(escopo, ano),
-    comEscopo(escopo, (tx) => tx.vendedor.findMany({ select: { id: true, nome: true } })),
+    comEscopo(escopo, (tx) => tx.vendedor.findMany({ orderBy: [{ ordem: "asc" }, { nome: "asc" }], select: { id: true, nome: true } })),
   ]);
   const nomes = new Map(equipe.map((e) => [e.id, e.nome]));
-  const filtradas = linhas.filter(passa).sort((a, b) => a.cliente.localeCompare(b.cliente));
+  // Agrupado por vendedor da carteira (ordem da Equipe, "sem vendedor" por último) e depois por cliente
+  const ordem = new Map(equipe.map((e, i) => [e.id, i]));
+  const pos = (l: LinhaEstrategia) => (l.vendedorId ? ordem.get(l.vendedorId) ?? 1e5 : 1e6);
+  const filtradas = linhas.filter(passa).sort((a, b) => pos(a) - pos(b) || a.cliente.localeCompare(b.cliente));
   return { linhas: filtradas, nomeDe: (id: string) => nomes.get(id) ?? "?" };
 }

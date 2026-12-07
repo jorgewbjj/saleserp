@@ -70,11 +70,19 @@ export default async function RelatorioPlanejamento({ searchParams }: { searchPa
             <th className="px-2 py-1.5 text-right">Potencial</th>
           </tr>
         </thead>
-        {[...grupos.entries()].map(([cliente, ls]) => (
+        {[...grupos.entries()].map(([cliente, ls], i, todos) => (
           <tbody key={cliente} className="break-inside-avoid">
+            {(i === 0 || todos[i - 1][1][0].vendedor !== ls[0].vendedor) && (
+              <tr className="bg-indigo-900 text-white">
+                <td colSpan={7} className="px-2 py-1.5 text-sm font-extrabold">
+                  {ls[0].vendedor ?? "Sem vendedor"}
+                  <span className="ml-2 text-xs font-normal text-indigo-200">{linhas.filter((l) => l.vendedor === ls[0].vendedor).length} estratégias</span>
+                </td>
+              </tr>
+            )}
             <tr className="bg-slate-100">
               <td colSpan={7} className="px-2 py-1.5 font-extrabold">
-                {cliente}<span className="ml-2 text-xs font-normal text-slate-500">{ls[0].vendedor ? `carteira ${ls[0].vendedor} · ` : ""}{ls.filter((l) => l.status === "CONCLUIDA").length}/{ls.length} concluídas</span>
+                {cliente}<span className="ml-2 text-xs font-normal text-slate-500">{ls.filter((l) => l.status === "CONCLUIDA").length}/{ls.length} concluídas</span>
               </td>
             </tr>
             {ls.map((l) => (

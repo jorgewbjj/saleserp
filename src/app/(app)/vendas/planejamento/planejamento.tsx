@@ -308,15 +308,28 @@ export function Planejamento({ ano, inicial, clientes: clientesIniciais, equipe,
 
   const filtradas = useMemo(() => linhas.filter((l) => passaFiltro(l, f) || l.id === novo), [linhas, f, novo]);
   const grupos = useMemo(() => {
-    const m = new Map<string, { clienteId: string; cliente: string; vendedor: string | null; itens: LinhaEstrategia[]; todos: LinhaEstrategia[] }>();
+    const m = new Map<string, { clienteId: string; cliente: string; vendedorId: string | null; vendedor: string | null; itens: LinhaEstrategia[]; todos: LinhaEstrategia[] }>();
     for (const l of linhas) {
-      const g = m.get(l.clienteId) ?? { clienteId: l.clienteId, cliente: l.cliente, vendedor: l.vendedor, itens: [], todos: [] };
+      const g = m.get(l.clienteId) ?? { clienteId: l.clienteId, cliente: l.cliente, vendedorId: l.vendedorId, vendedor: l.vendedor, itens: [], todos: [] };
       g.todos.push(l);
       m.set(l.clienteId, g);
     }
     for (const l of filtradas) m.get(l.clienteId)!.itens.push(l);
     return [...m.values()].filter((g) => g.itens.length).sort((a, b) => a.cliente.localeCompare(b.cliente));
   }, [linhas, filtradas]);
+  // Agrupamento padrão: vendedor da carteira > cliente > estratégias (na ordem da Equipe; "Sem vendedor" por último)
+  const [agrupar, setAgrupar] = useState<"vendedor" | "cliente">("vendedor");
+  const porVendedor = useMemo(() => {
+    const ordem = new Map(equipe.map((e, i) => [e.id, i]));
+    const m = new Map<string, { chave: string; nome: string; clientes: typeof grupos }>();
+    for (const g of grupos) {
+      const chave = g.vendedorId ?? "sem";
+      const v = m.get(chave) ?? { chave, nome: g.vendedor ?? "Sem vendedor", clientes: [] };
+      v.clientes.push(g); m.set(chave, v);
+    }
+    const pos = (k: string) => (k === "sem" ? 1e6 : ordem.get(k) ?? 1e5);
+    return [...m.values()].sort((a, b) => pos(a.chave) - pos(b.chave) || a.nome.localeCompare(b.nome));
+  }, [grupos, equipe]);
 
   const total = filtradas.length;
   const concluidas = filtradas.filter((l) => l.status === "CONCLUIDA").length;
@@ -380,6 +393,33 @@ export function Planejamento({ ano, inicial, clientes: clientesIniciais, equipe,
     );
   };
 
+  const cartaoCliente = (g: (typeof grupos)[number]) => {
+        const fechado = fechados.has(g.clienteId);
+        const feitas = g.todos.filter((l) => l.status === "CONCLUIDA").length;
+        const pot = g.todos.filter((l) => l.status !== "CANCELADA").reduce((s, l) => s + (l.potencial ?? 0), 0);
+        return (
+          <section key={g.clienteId} className="card p-0">
+            <header className="flex items-center gap-2 rounded-t-[inherit] bg-slate-50 px-3 py-2">
+              <button type="button" onClick={() => setFechados((f) => { const n = new Set(f); if (n.has(g.clienteId)) n.delete(g.clienteId); else n.add(g.clienteId); return n; })}
+                className="flex min-w-0 flex-1 items-center gap-2 text-left" aria-expanded={!fechado}>
+                <span className={`text-xs text-slate-400 transition ${fechado ? "" : "rotate-90"}`}>▶</span>
+                <span className="min-w-0">
+                  <span className="block truncate font-extrabold">{g.cliente}</span>
+                  <span className="block text-[11px] text-slate-500">
+                    {feitas}/{g.todos.length} concluídas{pot > 0 && <> · {brl0(pot)}</>}{agrupar === "cliente" && g.vendedor && <> · {g.vendedor}</>}
+                  </span>
+                </span>
+              </button>
+              <div className="hidden h-1.5 w-24 overflow-hidden rounded-full bg-slate-200 sm:block" aria-hidden>
+                <div className="h-full bg-green-500" style={{ width: `${(feitas / g.todos.length) * 100}%` }} />
+              </div>
+              {podeEditar && <button type="button" onClick={() => criar(g.clienteId)} className="shrink-0 rounded-lg px-2 py-1 text-sm font-semibold text-blue-700 hover:bg-blue-50">+ Estratégia</button>}
+            </header>
+            {!fechado && g.itens.map(linha)}
+          </section>
+        );
+      };
+
   return (
     <div className="space-y-3">
       {/* Barra fixa: busca, filtro, situação do salvamento e quem está vendo */}
@@ -442,6 +482,16 @@ export function Planejamento({ ano, inicial, clientes: clientesIniciais, equipe,
         <div className="card p-2"><div className="truncate font-display text-lg font-extrabold tabular-nums">{brl0(potencial)}</div><div className="text-[11px] text-slate-500">potencial</div></div>
       </div>
 
+      <div className="flex items-center gap-2 text-xs">
+        <span className="text-slate-500">Agrupar por</span>
+        <div className="inline-flex rounded-xl bg-slate-200/70 p-0.5 font-semibold">
+          {(["vendedor", "cliente"] as const).map((a) => (
+            <button key={a} type="button" onClick={() => setAgrupar(a)}
+              className={`rounded-lg px-2.5 py-1 ${agrupar === a ? "bg-white text-blue-700 shadow-sm" : "text-slate-600"}`}>{a === "vendedor" ? "Vendedor" : "Cliente"}</button>
+          ))}
+        </div>
+      </div>
+
       {/* Cabeçalho das colunas (tela grande) */}
       {grupos.length > 0 && (
         <div className="hidden grid-cols-[1.25rem_minmax(0,3fr)_minmax(0,1.2fr)_8.5rem_6.5rem_8rem_8.5rem_7.5rem_2rem] gap-x-2 px-2 text-[11px] font-bold uppercase tracking-wide text-slate-500 lg:grid">
@@ -450,30 +500,31 @@ export function Planejamento({ ano, inicial, clientes: clientesIniciais, equipe,
         </div>
       )}
 
-      {grupos.map((g) => {
-        const fechado = fechados.has(g.clienteId);
-        const feitas = g.todos.filter((l) => l.status === "CONCLUIDA").length;
-        const pot = g.todos.filter((l) => l.status !== "CANCELADA").reduce((s, l) => s + (l.potencial ?? 0), 0);
+      {agrupar === "cliente" ? grupos.map(cartaoCliente) : porVendedor.map((v) => {
+        const chave = `v:${v.chave}`;
+        const fechado = fechados.has(chave);
+        const todas = v.clientes.flatMap((g) => g.itens);
+        const feitas = todas.filter((l) => l.status === "CONCLUIDA").length;
+        const pot = todas.filter((l) => l.status !== "CANCELADA").reduce((s, l) => s + (l.potencial ?? 0), 0);
         return (
-          <section key={g.clienteId} className="card p-0">
-            <header className="flex items-center gap-2 rounded-t-[inherit] bg-slate-50 px-3 py-2">
-              <button type="button" onClick={() => setFechados((f) => { const n = new Set(f); if (n.has(g.clienteId)) n.delete(g.clienteId); else n.add(g.clienteId); return n; })}
-                className="flex min-w-0 flex-1 items-center gap-2 text-left" aria-expanded={!fechado}>
-                <span className={`text-xs text-slate-400 transition ${fechado ? "" : "rotate-90"}`}>▶</span>
-                <span className="min-w-0">
-                  <span className="block truncate font-extrabold">{g.cliente}</span>
-                  <span className="block text-[11px] text-slate-500">
-                    {feitas}/{g.todos.length} concluídas{pot > 0 && <> · {brl0(pot)}</>}{g.vendedor && <> · {g.vendedor}</>}
-                  </span>
+          <div key={chave} className="space-y-2">
+            <button type="button" aria-expanded={!fechado}
+              onClick={() => setFechados((f) => { const n = new Set(f); if (n.has(chave)) n.delete(chave); else n.add(chave); return n; })}
+              className="flex w-full items-center gap-3 rounded-2xl bg-[#0B1B33] px-3 py-2.5 text-left text-white">
+              <span className={`text-xs text-slate-400 transition ${fechado ? "" : "rotate-90"}`}>▶</span>
+              <span className={`flex size-8 shrink-0 items-center justify-center rounded-full text-sm font-extrabold ${v.chave === "sem" ? "bg-slate-600" : "bg-indigo-500"}`}>{v.nome.slice(0, 1).toUpperCase()}</span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-extrabold">{v.nome}</span>
+                <span className="block text-[11px] text-slate-300">
+                  {v.clientes.length} {v.clientes.length === 1 ? "cliente" : "clientes"} · {todas.length} {todas.length === 1 ? "estratégia" : "estratégias"} · {feitas}/{todas.length} concluídas{pot > 0 && <> · {brl0(pot)}</>}
                 </span>
-              </button>
-              <div className="hidden h-1.5 w-24 overflow-hidden rounded-full bg-slate-200 sm:block" aria-hidden>
-                <div className="h-full bg-green-500" style={{ width: `${(feitas / g.todos.length) * 100}%` }} />
-              </div>
-              {podeEditar && <button type="button" onClick={() => criar(g.clienteId)} className="shrink-0 rounded-lg px-2 py-1 text-sm font-semibold text-blue-700 hover:bg-blue-50">+ Estratégia</button>}
-            </header>
-            {!fechado && g.itens.map(linha)}
-          </section>
+              </span>
+              <span className="hidden h-1.5 w-24 overflow-hidden rounded-full bg-white/20 sm:block" aria-hidden>
+                <span className="block h-full bg-green-400" style={{ width: `${todas.length ? (feitas / todas.length) * 100 : 0}%` }} />
+              </span>
+            </button>
+            {!fechado && <div className="space-y-2 sm:pl-3">{v.clientes.map(cartaoCliente)}</div>}
+          </div>
         );
       })}
 
