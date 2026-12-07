@@ -24,6 +24,7 @@ export const PERMISSOES = {
   "agenda.editar": "Editar a agenda de todos que enxerga",
   "agenda.editar_propria": "Editar a própria agenda",
   "equipe.gerenciar": "Cadastrar vendedores e técnicos",
+  "telegram.avisar": "Enviar avisos pelo Telegram para a equipe",
 } as const;
 
 export type Permissao = keyof typeof PERMISSOES;
@@ -36,7 +37,7 @@ export const PERMISSOES_POR_PAPEL: Record<Papel, readonly Permissao[]> = {
   GERENTE: [
     "painel.ver", "cliente.ver", "cliente.editar", "faturamento.ver",
     "programacao.ver", "programacao.editar", "meta.ver", "margem.ver",
-    "agenda.ver", "agenda.editar",
+    "agenda.ver", "agenda.editar", "telegram.avisar",
   ],
   VENDEDOR: [
     "painel.ver", "cliente.ver", "cliente.editar", "faturamento.ver",

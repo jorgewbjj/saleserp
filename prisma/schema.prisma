@@ -46,25 +46,37 @@ enum StatusImportacao {
 }
 
 model Usuario {
-  id                  String       @id @default(cuid())
-  nome                String
-  email               String       @unique
-  senhaHash           String       @map("senha_hash")
-  papel               Papel
-  ativo               Boolean      @default(true)
+  id                       String          @id @default(cuid())
+  nome                     String
+  email                    String          @unique
+  senhaHash                String          @map("senha_hash")
+  papel                    Papel
+  ativo                    Boolean         @default(true)
   /// Vendedor ligado a este usuário (papel VENDEDOR)
-  vendedorId          String?      @unique @map("vendedor_id")
-  vendedor            Vendedor?    @relation(fields: [vendedorId], references: [id])
+  vendedorId               String?         @unique @map("vendedor_id")
+  vendedor                 Vendedor?       @relation(fields: [vendedorId], references: [id])
   /// Permissões concedidas além do papel (ex.: "margem.ver")
-  permissoesExtra     String[]     @default([]) @map("permissoes_extra")
+  permissoesExtra          String[]        @default([]) @map("permissoes_extra")
   /// Permissões do papel retiradas deste usuário
-  permissoesRemovidas String[]     @default([]) @map("permissoes_removidas")
-  importacoes         Importacao[]
-  auditorias          Auditoria[]
-  amostras            Amostra[]
-  estrategias         Estrategia[]
-  criadoEm            DateTime     @default(now()) @map("criado_em")
-  atualizadoEm        DateTime     @updatedAt @map("atualizado_em")
+  permissoesRemovidas      String[]        @default([]) @map("permissoes_removidas")
+  importacoes              Importacao[]
+  auditorias               Auditoria[]
+  amostras                 Amostra[]
+  estrategias              Estrategia[]
+  /// Chat privado do Telegram ligado a este usuário (avisos e consultas pelo bot)
+  telegramChatId           BigInt?         @unique @map("telegram_chat_id")
+  /// Nome da conta do Telegram no momento do vínculo (só para mostrar na tela)
+  telegramNome             String?         @map("telegram_nome")
+  telegramVinculadoEm      DateTime?       @map("telegram_vinculado_em")
+  /// Código de uso único para vincular (vale 30 minutos)
+  telegramCodigo           String?         @unique @map("telegram_codigo")
+  telegramCodigoExpira     DateTime?       @map("telegram_codigo_expira")
+  /// Tipos de aviso automático que o usuário desligou (ver AVISOS em src/lib/telegram/avisos.ts)
+  telegramAvisosDesligados String[]        @default([]) @map("telegram_avisos_desligados")
+  envios                   TelegramEnvio[] @relation("enviosDestino")
+  enviosFeitos             TelegramEnvio[] @relation("enviosRemetente")
+  criadoEm                 DateTime        @default(now()) @map("criado_em")
+  atualizadoEm             DateTime        @updatedAt @map("atualizado_em")
 
   @@map("usuario")
 }
@@ -174,16 +186,18 @@ model NotaFiscal {
 
 /// Programado = previsto para faturar. Nunca conta como atingido.
 model Programacao {
-  id           String            @id @default(cuid())
-  dataPrevista DateTime          @map("data_prevista") @db.Date
-  valor        Decimal           @db.Decimal(14, 2)
-  status       StatusProgramacao @default(PREVISTO)
-  clienteId    String            @map("cliente_id")
-  cliente      Cliente           @relation(fields: [clienteId], references: [id])
-  vendedorId   String?           @map("vendedor_id")
-  vendedor     Vendedor?         @relation(fields: [vendedorId], references: [id])
-  importacaoId String?           @map("importacao_id")
-  importacao   Importacao?       @relation(fields: [importacaoId], references: [id])
+  id              String            @id @default(cuid())
+  dataPrevista    DateTime          @map("data_prevista") @db.Date
+  valor           Decimal           @db.Decimal(14, 2)
+  status          StatusProgramacao @default(PREVISTO)
+  clienteId       String            @map("cliente_id")
+  cliente         Cliente           @relation(fields: [clienteId], references: [id])
+  vendedorId      String?           @map("vendedor_id")
+  vendedor        Vendedor?         @relation(fields: [vendedorId], references: [id])
+  importacaoId    String?           @map("importacao_id")
+  importacao      Importacao?       @relation(fields: [importacaoId], references: [id])
+  /// Já avisado pelo Telegram (programado novo). Os antigos entram como avisados.
+  avisadoTelegram Boolean           @default(false) @map("avisado_telegram")
 
   @@index([dataPrevista])
   @@index([vendedorId])
@@ -457,4 +471,32 @@ model Estrategia {
   @@index([ano, clienteId])
   @@index([vendedorId])
   @@map("estrategia")
+}
+
+/// Mensagens enviadas pelo bot do Telegram (avisos automáticos e manuais). `chave` evita aviso repetido.
+model TelegramEnvio {
+  id           String   @id @default(cuid())
+  usuarioId    String?  @map("usuario_id")
+  usuario      Usuario? @relation("enviosDestino", fields: [usuarioId], references: [id], onDelete: SetNull)
+  /// "manual", "manha", "resumo", "programado"
+  tipo         String
+  texto        String
+  ok           Boolean
+  erro         String?
+  chave        String?  @unique
+  enviadoPorId String?  @map("enviado_por_id")
+  enviadoPor   Usuario? @relation("enviosRemetente", fields: [enviadoPorId], references: [id], onDelete: SetNull)
+  criadoEm     DateTime @default(now()) @map("criado_em")
+
+  @@index([tipo, criadoEm])
+  @@map("telegram_envio")
+}
+
+/// Configurações gerais do sistema (chave -> valor JSON). Ex.: "telegram.horarios".
+model Configuracao {
+  chave        String   @id
+  valor        Json
+  atualizadoEm DateTime @default(now()) @updatedAt @map("atualizado_em")
+
+  @@map("configuracao")
 }

@@ -4,7 +4,7 @@ import { NOME_PAPEL, type Permissao } from "@/lib/rbac";
 import { sair } from "../login/actions";
 import { BarraInferior, MenuLateral, type ItemMenu } from "./navegacao";
 
-const MENU: (ItemMenu & { permissao: Permissao })[] = [
+const MENU: (ItemMenu & { permissao: Permissao | null })[] = [
   { href: "/", rotulo: "Programação", icone: "agenda", permissao: "agenda.ver" },
   { href: "/vendas", rotulo: "Vendas", icone: "vendas", permissao: "faturamento.ver" },
   { href: "/produtos", rotulo: "Produtos", icone: "produtos", permissao: "faturamento.ver" },
@@ -13,6 +13,8 @@ const MENU: (ItemMenu & { permissao: Permissao })[] = [
   { href: "/importar", rotulo: "Importar", icone: "importar", permissao: "importacao.executar" },
   { href: "/equipe", rotulo: "Equipe", icone: "equipe", permissao: "equipe.gerenciar" },
   { href: "/usuarios", rotulo: "Usuários", icone: "usuarios", permissao: "usuario.gerenciar" },
+  // Todo usuário liga o próprio Telegram
+  { href: "/telegram", rotulo: "Telegram", icone: "telegram", permissao: null },
 ];
 
 /** Logo horizontal oficial (símbolo S + "Sales ERP"). */
@@ -23,7 +25,7 @@ function Logo({ className = "h-8" }: { className?: string }) {
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const { usuario, permissoes } = await exigir();
-  const itens = MENU.filter((m) => permissoes.has(m.permissao)).map(({ href, rotulo, icone }) => ({ href, rotulo, icone }));
+  const itens = MENU.filter((m) => !m.permissao || permissoes.has(m.permissao)).map(({ href, rotulo, icone }) => ({ href, rotulo, icone }));
   const inicial = usuario.nome.trim().charAt(0).toUpperCase() || "?";
   return (
     <div className="min-h-dvh lg:pl-64">

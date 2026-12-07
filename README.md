@@ -74,6 +74,21 @@ reconstrói e sobe. Se o build falhar, volta para a versão anterior. Histórico
 Instalação (uma vez): chave de leitura no GitHub (Deploy key), `git clone` em `~/saleserp` e
 `bash ~/saleserp/deploy/instalar-auto-update.sh`. Forçar agora: `~/saleserp/deploy/atualizar.sh --forcar`.
 
+## Telegram (avisos e consultas)
+
+O bot roda dentro do próprio app (long polling: não precisa abrir porta nem mexer no proxy).
+
+1. No Telegram, fale com o **@BotFather**, mande `/newbot` e guarde o token.
+2. No `.env` do servidor: `TELEGRAM_BOT_TOKEN=<token>` e reinicie (`docker compose up -d`).
+3. Cada pessoa abre o menu **Telegram** no sistema, toca em **Gerar código** e manda o código ao bot (ou toca no link).
+
+- Consultas: `/faturado`, `/programado`, `/agenda`, `/aniversariantes`, `/tarefas`, `/amostras`, `/cliente nome`, também em frases simples.
+  Cada resposta usa o papel e a carteira do usuário (mesmo RLS das telas). Só conversa privada; grupos são ignorados.
+- Avisos (dias úteis): manhã (aniversariantes, tarefas do Planejamento vencendo, amostras a cobrar), fim da tarde (resumo do faturado x meta;
+  programado separado, nunca como atingido) e programado novo na hora. Horários na tela Telegram (administrador); cada pessoa desliga o que não quer.
+- Aviso manual: quem tem `telegram.avisar` (admin, diretor, gerente) escolhe as pessoas e envia pela tela.
+- Código em `src/lib/telegram/`. Para testes, `TELEGRAM_API_URL` aponta para um servidor falso.
+
 ## Próximos passos
 
 - Ajustar os leitores com os PDFs reais do sistema atual.

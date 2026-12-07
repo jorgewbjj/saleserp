@@ -1,0 +1,52 @@
+/**
+ * Chamadas à API de bots do Telegram (https://core.telegram.org/bots/api).
+ * O token fica só no .env do servidor (TELEGRAM_BOT_TOKEN), nunca no código.
+ */
+import { limitar } from "./formato";
+
+export const token = () => process.env.TELEGRAM_BOT_TOKEN?.trim() || null;
+const base = () => (process.env.TELEGRAM_API_URL?.trim() || "https://api.telegram.org").replace(/\/+$/, "");
+
+export class ErroTelegram extends Error {
+  constructor(public codigo: number, mensagem: string) { super(mensagem); }
+}
+
+export async function chamar<T = unknown>(metodo: string, params: Record<string, unknown> = {}, timeoutMs = 15_000): Promise<T> {
+  const t = token();
+  if (!t) throw new ErroTelegram(0, "TELEGRAM_BOT_TOKEN não configurado");
+  const r = await fetch(`${base()}/bot${t}/${metodo}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(params),
+    signal: AbortSignal.timeout(timeoutMs),
+    cache: "no-store",
+  });
+  const j = (await r.json().catch(() => null)) as { ok: boolean; result?: T; description?: string; error_code?: number } | null;
+  if (!j?.ok) throw new ErroTelegram(j?.error_code ?? r.status, j?.description ?? `HTTP ${r.status}`);
+  return j.result as T;
+}
+
+/** Envia texto em HTML (já escapado). Retorna null se deu certo ou a mensagem de erro. */
+export async function enviarTexto(chatId: bigint | number | string, html: string): Promise<string | null> {
+  try {
+    await chamar("sendMessage", {
+      chat_id: String(chatId),
+      text: limitar(html),
+      parse_mode: "HTML",
+      link_preview_options: { is_disabled: true },
+    });
+    return null;
+  } catch (e) {
+    return (e as Error).message.slice(0, 300);
+  }
+}
+
+export interface Atualizacao {
+  update_id: number;
+  message?: {
+    message_id: number;
+    text?: string;
+    chat: { id: number; type: string };
+    from?: { id: number; first_name?: string; last_name?: string; username?: string; is_bot?: boolean };
+  };
+}

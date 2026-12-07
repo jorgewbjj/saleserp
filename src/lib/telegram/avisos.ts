@@ -1,0 +1,165 @@
+/**
+ * Avisos automáticos pelo Telegram.
+ * - Manhã (dias úteis): aniversariantes do dia, tarefas do Planejamento vencendo e amostras para cobrar.
+ * - Fim da tarde (dias úteis): resumo do faturado do mês x meta (programado separado, nunca como atingido).
+ * - Na hora: programado novo lançado na carteira.
+ * Cada pessoa recebe só o que o papel e a carteira dela permitem ver, e pode desligar cada tipo.
+ */
+import type { Permissao } from "../rbac";
+import { ESCOPO_SISTEMA, comEscopo, prisma } from "../db";
+import { chave } from "../dias-uteis";
+import { enviarTexto } from "./api";
+import { brl, dataBR, esc, listar } from "./formato";
+import {
+  amostrasACobrar, aniversariantes, contextoPorUsuario, linhaAmostra, linhaAniversario, linhaTarefa,
+  tarefasPendentes, textoFaturado, type Contexto,
+} from "./consultas";
+
+export const AVISOS = [
+  { id: "aniversarios", nome: "Aniversariantes do dia", quando: "de manhã", permissao: "cliente.ver" },
+  { id: "tarefas", nome: "Tarefas do Planejamento vencendo", quando: "de manhã", permissao: "cliente.ver" },
+  { id: "amostras", nome: "Amostras para cobrar retorno", quando: "de manhã", permissao: "cliente.ver" },
+  { id: "programado", nome: "Programado novo lançado", quando: "na hora", permissao: "programacao.ver" },
+  { id: "resumo", nome: "Resumo do faturado do mês", quando: "no fim da tarde", permissao: "painel.ver" },
+] as const satisfies readonly { id: string; nome: string; quando: string; permissao: Permissao }[];
+
+export type TipoAviso = (typeof AVISOS)[number]["id"];
+
+export const avisoLigado = (ctx: Contexto, tipo: TipoAviso) => {
+  const a = AVISOS.find((x) => x.id === tipo)!;
+  return ctx.permissoes.has(a.permissao) && !ctx.usuario.telegramAvisosDesligados.includes(tipo);
+};
+
+// ---------- Horários ----------
+
+export interface Horarios { manha: string; resumo: string }
+export const HORARIOS_PADRAO: Horarios = { manha: "07:30", resumo: "18:00" };
+
+export async function lerHorarios(): Promise<Horarios> {
+  const c = await prisma.configuracao.findUnique({ where: { chave: "telegram.horarios" } });
+  const v = (c?.valor ?? {}) as Partial<Horarios>;
+  return { manha: v.manha ?? HORARIOS_PADRAO.manha, resumo: v.resumo ?? HORARIOS_PADRAO.resumo };
+}
+
+// ---------- Envio com registro ----------
+
+/** Envia e registra. Com `chave`, o mesmo aviso nunca sai duas vezes (ex.: reinício do servidor). */
+export async function enviarRegistrado(
+  destino: { usuarioId: string | null; chatId: bigint },
+  tipo: string, html: string, opcoes: { chave?: string; enviadoPorId?: string } = {},
+) {
+  if (opcoes.chave && await prisma.telegramEnvio.findUnique({ where: { chave: opcoes.chave }, select: { id: true } })) return "repetido";
+  const erro = await enviarTexto(destino.chatId, html);
+  await prisma.telegramEnvio.create({
+    data: {
+      usuarioId: destino.usuarioId, tipo, texto: html.slice(0, 4000), ok: !erro, erro,
+      // Falhou: não grava a chave, para tentar de novo na próxima volta
+      chave: erro ? null : opcoes.chave ?? null, enviadoPorId: opcoes.enviadoPorId ?? null,
+    },
+  }).catch(() => undefined);
+  return erro;
+}
+
+const vinculados = () => prisma.usuario.findMany({
+  where: { ativo: true, telegramChatId: { not: null } },
+  select: { id: true, telegramChatId: true },
+});
+
+const DIAS = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
+
+// ---------- Manhã ----------
+
+export async function textoManha(ctx: Contexto, hoje: Date) {
+  const blocos: string[] = [];
+  if (avisoLigado(ctx, "aniversarios")) {
+    const lista = (await aniversariantes(ctx.escopo, hoje, 0));
+    if (lista.length) blocos.push(`<b>🎂 Aniversariantes de hoje</b>\n${listar(lista, linhaAniversario, 25)}`);
+  }
+  if (avisoLigado(ctx, "tarefas")) {
+    const lista = await tarefasPendentes(ctx, hoje);
+    if (lista.length) blocos.push(`<b>📋 Planejamento: vencidas e para hoje</b>\n${listar(lista, linhaTarefa(hoje), 20)}`);
+  }
+  if (avisoLigado(ctx, "amostras")) {
+    const lista = await amostrasACobrar(ctx.escopo, hoje);
+    if (lista.length) blocos.push(`<b>🧪 Amostras para cobrar retorno</b>\n${listar(lista, linhaAmostra(hoje), 20)}`);
+  }
+  if (!blocos.length) return null;
+  const nome = esc(ctx.usuario.nome.trim().split(/\s+/)[0]);
+  return [`☀️ <b>Bom dia, ${nome}!</b> ${DIAS[hoje.getUTCDay()]}, ${dataBR(hoje)}`, ...blocos].join("\n\n");
+}
+
+export async function enviarManha(hoje: Date) {
+  let n = 0;
+  for (const u of await vinculados()) {
+    const k = `manha:${chave(hoje)}:${u.id}`;
+    if (await prisma.telegramEnvio.findUnique({ where: { chave: k }, select: { id: true } })) continue;
+    try {
+      const ctx = await contextoPorUsuario(u.id);
+      if (!ctx) continue;
+      const texto = await textoManha(ctx, hoje);
+      // Nada a avisar: registra mesmo assim para não recalcular a cada minuto
+      if (!texto) { await prisma.telegramEnvio.create({ data: { usuarioId: u.id, tipo: "manha", texto: "(nada a avisar)", ok: true, chave: k } }); continue; }
+      if (!(await enviarRegistrado({ usuarioId: u.id, chatId: u.telegramChatId! }, "manha", texto, { chave: k }))) n++;
+    } catch (e) {
+      console.warn("[telegram] aviso da manhã falhou:", (e as Error).message);
+    }
+  }
+  return n;
+}
+
+// ---------- Resumo do fim do dia ----------
+
+export async function enviarResumo(hoje: Date) {
+  let n = 0;
+  for (const u of await vinculados()) {
+    const k = `resumo:${chave(hoje)}:${u.id}`;
+    if (await prisma.telegramEnvio.findUnique({ where: { chave: k }, select: { id: true } })) continue;
+    try {
+      const ctx = await contextoPorUsuario(u.id);
+      if (!ctx || !avisoLigado(ctx, "resumo")) continue;
+      const texto = await textoFaturado(ctx, hoje, "🌙 Resumo do dia");
+      if (!(await enviarRegistrado({ usuarioId: u.id, chatId: u.telegramChatId! }, "resumo", texto, { chave: k }))) n++;
+    } catch (e) {
+      console.warn("[telegram] resumo falhou:", (e as Error).message);
+    }
+  }
+  return n;
+}
+
+// ---------- Programado novo ----------
+
+/** Pega os programados ainda não avisados, marca como avisados e manda a cada um o que é da sua carteira. */
+export async function avisarProgramadosNovos(hoje: Date) {
+  const novos = await comEscopo(ESCOPO_SISTEMA, async (tx) => {
+    const lista = await tx.programacao.findMany({
+      where: { avisadoTelegram: false },
+      orderBy: { dataPrevista: "asc" },
+      take: 500,
+      select: {
+        id: true, status: true, dataPrevista: true, valor: true, vendedorId: true,
+        cliente: { select: { razaoSocial: true } }, vendedor: { select: { nome: true } },
+      },
+    });
+    if (lista.length) await tx.programacao.updateMany({ where: { id: { in: lista.map((p) => p.id) } }, data: { avisadoTelegram: true } });
+    return lista.filter((p) => p.status === "PREVISTO");
+  });
+  if (!novos.length) return 0;
+  let n = 0;
+  for (const u of await vinculados()) {
+    try {
+      const ctx = await contextoPorUsuario(u.id);
+      if (!ctx || !avisoLigado(ctx, "programado")) continue;
+      const meus = ctx.escopo.tudo ? novos : novos.filter((p) => p.vendedorId && (ctx.escopo as { vendedorIds: string[] }).vendedorIds.includes(p.vendedorId));
+      if (!meus.length) continue;
+      const total = meus.reduce((s, p) => s + Number(p.valor), 0);
+      const texto = [
+        `<b>📦 ${meus.length === 1 ? "Programado novo" : `${meus.length} programados novos`}</b>${meus.length > 1 ? ` · ${brl(total)}` : ""}`,
+        listar(meus, (p) => `${p.dataPrevista < hoje ? "⚠️ " : ""}${dataBR(p.dataPrevista)} ${esc(p.cliente.razaoSocial)} — <b>${brl(Number(p.valor))}</b>${ctx.escopo.tudo && p.vendedor ? ` · ${esc(p.vendedor.nome)}` : ""}`, 25),
+      ].join("\n");
+      if (!(await enviarRegistrado({ usuarioId: u.id, chatId: u.telegramChatId! }, "programado", texto))) n++;
+    } catch (e) {
+      console.warn("[telegram] aviso de programado falhou:", (e as Error).message);
+    }
+  }
+  return n;
+}

@@ -1,0 +1,175 @@
+/**
+ * Bot do Telegram rodando dentro do próprio servidor do ERP.
+ * - Recebe mensagens por "long polling" (getUpdates): não precisa abrir porta nem mexer no Caddy.
+ * - Agenda os avisos (manhã, resumo do fim da tarde e programado novo) verificando a cada minuto.
+ * Só liga se TELEGRAM_BOT_TOKEN estiver no .env do servidor.
+ */
+import { prisma } from "../db";
+import { chave, ehDiaUtil } from "../dias-uteis";
+import { hojeBR } from "../datas";
+import { chamar, enviarTexto, token, type Atualizacao } from "./api";
+import { estadoBot } from "./estado";
+import { COMANDOS, agoraSP, ehCodigo, esc, interpretar, minutosDe, naJanela } from "./formato";
+import { vincularPorCodigo, desvincular } from "./vinculo";
+import {
+  SEM_PERMISSAO, contextoPorChat, podeComando, textoAgenda, textoAmostras, textoAniversariantes, textoCliente,
+  textoAjuda, textoFaturado, textoProgramado, textoTarefas, type Contexto,
+} from "./consultas";
+import { AVISOS, avisarProgramadosNovos, avisoLigado, enviarManha, enviarResumo, lerHorarios } from "./avisos";
+
+const NAO_VINCULADO =
+  "Este Telegram ainda não está ligado ao Sales ERP.\n\n" +
+  "No sistema, abra o menu <b>Telegram</b>, toque em <b>Gerar código</b> e mande o código aqui (ou toque no link que aparece lá).";
+
+// ---------- Respostas ----------
+
+async function responderComando(ctx: Contexto, texto: string): Promise<string> {
+  const pedido = interpretar(texto);
+  if (!pedido) return "Não entendi. 🤔\n\n" + textoAjuda(ctx);
+  const { cmd, arg } = pedido;
+  if (!podeComando(ctx, cmd)) return SEM_PERMISSAO;
+  const hoje = hojeBR();
+  switch (cmd) {
+    case "start":
+    case "ajuda": return textoAjuda(ctx);
+    case "faturado": return textoFaturado(ctx, hoje);
+    case "programado": return textoProgramado(ctx, hoje);
+    case "agenda": return textoAgenda(ctx, hoje, arg);
+    case "aniversariantes": return textoAniversariantes(ctx, hoje);
+    case "tarefas": return textoTarefas(ctx, hoje);
+    case "amostras": return textoAmostras(ctx, hoje);
+    case "cliente": return textoCliente(ctx, hoje, arg);
+    case "avisos": {
+      const { manha, resumo } = await lerHorarios();
+      return ["<b>🔔 Seus avisos automáticos</b>", "",
+        ...AVISOS.filter((a) => ctx.permissoes.has(a.permissao)).map((a) => `${avisoLigado(ctx, a.id) ? "✅" : "⛔"} ${esc(a.nome)} (${a.quando})`),
+        "", `Manhã: ${manha} · Fim da tarde: ${resumo} (dias úteis).`,
+        "Para ligar ou desligar, abra o menu <b>Telegram</b> no sistema."].join("\n");
+    }
+    case "sair":
+      await desvincular(ctx.usuario.id, ctx.usuario.id);
+      return "👋 Pronto, este Telegram foi desligado do Sales ERP. Para ligar de novo, gere um código no sistema.";
+  }
+}
+
+export async function tratarAtualizacao(a: Atualizacao) {
+  const m = a.message;
+  if (!m?.text || m.from?.is_bot) return;
+  if (m.chat.type !== "private") return; // só conversa direta: dados de carteira não vão para grupos
+  const chatId = BigInt(m.chat.id);
+  const texto = m.text.trim().slice(0, 500);
+
+  const ctx = await contextoPorChat(chatId);
+  if (ctx === "inativo") { await enviarTexto(chatId, "Seu acesso ao Sales ERP está desativado."); return; }
+
+  // Vínculo: "/start CODIGO" (link) ou o código digitado
+  const possivelCodigo = texto.replace(/^\/start(@\w+)?\s*/i, "");
+  if ((texto.startsWith("/start") && possivelCodigo) || (!ctx && ehCodigo(texto))) {
+    if (ehCodigo(possivelCodigo)) {
+      const nomeTg = [m.from?.first_name, m.from?.last_name].filter(Boolean).join(" ") + (m.from?.username ? ` (@${m.from.username})` : "");
+      const u = await vincularPorCodigo(possivelCodigo, chatId, nomeTg || "Telegram");
+      if (u) {
+        const novo = await contextoPorChat(chatId);
+        await enviarTexto(chatId, `✅ Pronto! Este Telegram está ligado ao usuário <b>${esc(u.nome)}</b> no Sales ERP.\n\n` +
+          (novo && novo !== "inativo" ? textoAjuda(novo) : ""));
+        return;
+      }
+      await enviarTexto(chatId, "Esse código não vale mais (passou de 30 minutos ou já foi usado). Gere outro no sistema, no menu <b>Telegram</b>.");
+      return;
+    }
+  }
+
+  if (!ctx) { await enviarTexto(chatId, NAO_VINCULADO); return; }
+  try {
+    await enviarTexto(chatId, await responderComando(ctx, texto));
+  } catch (e) {
+    console.warn("[telegram] erro na consulta:", (e as Error).message);
+    await enviarTexto(chatId, "Deu um erro ao buscar essa informação. Tente de novo em instantes.");
+  }
+}
+
+// ---------- Recebimento (long polling) ----------
+
+const espera = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+async function ciclo() {
+  let offset = 0;
+  let falhas = 0;
+  while (token()) {
+    try {
+      const lista = await chamar<Atualizacao[]>("getUpdates", { offset, timeout: 50, allowed_updates: ["message"] }, 65_000);
+      estadoBot.ultimoContato = new Date();
+      estadoBot.ultimoErro = null;
+      falhas = 0;
+      for (const a of lista) {
+        offset = a.update_id + 1;
+        try { await tratarAtualizacao(a); } catch (e) { console.warn("[telegram] mensagem com erro:", (e as Error).message); }
+      }
+    } catch (e) {
+      falhas++;
+      estadoBot.ultimoErro = (e as Error).message.slice(0, 200);
+      console.warn("[telegram] getUpdates falhou:", estadoBot.ultimoErro);
+      await espera(Math.min(60_000, 5_000 * falhas));
+    }
+  }
+  estadoBot.rodando = false;
+}
+
+async function prepararBot() {
+  // Se um dia alguém configurou webhook, o getUpdates não funciona: desliga.
+  await chamar("deleteWebhook", { drop_pending_updates: false }).catch(() => undefined);
+  const eu = await chamar<{ username?: string; first_name?: string }>("getMe");
+  estadoBot.usuarioBot = eu.username ?? null;
+  estadoBot.nomeBot = eu.first_name ?? null;
+  await chamar("setMyCommands", {
+    commands: COMANDOS.map((c) => ({ command: c.cmd, description: c.descricao.slice(0, 256) })),
+    language_code: "pt",
+  }).catch(() => undefined);
+  await chamar("setMyCommands", { commands: COMANDOS.map((c) => ({ command: c.cmd, description: c.descricao.slice(0, 256) })) }).catch(() => undefined);
+}
+
+// ---------- Agenda dos avisos ----------
+
+let rodandoAgenda = false;
+async function verificarAgenda() {
+  if (rodandoAgenda || !token()) return;
+  rodandoAgenda = true;
+  try {
+    const hoje = hojeBR();
+    await avisarProgramadosNovos(hoje);
+    const { minutos } = agoraSP();
+    const extras = new Set((await prisma.diaNaoUtil.findMany({ where: { data: hoje } })).map((d) => chave(d.data)));
+    if (!ehDiaUtil(hoje, extras)) return;
+    const h = await lerHorarios();
+    const manha = minutosDe(h.manha), resumo = minutosDe(h.resumo);
+    // Janela: do horário até 3 horas depois (se o servidor ficou fora, não manda bom-dia à noite)
+    if (manha !== null && naJanela(minutos, manha, manha + 180)) await enviarManha(hoje);
+    if (resumo !== null && naJanela(minutos, resumo, resumo + 180)) await enviarResumo(hoje);
+  } catch (e) {
+    console.warn("[telegram] agenda de avisos:", (e as Error).message);
+  } finally {
+    rodandoAgenda = false;
+  }
+}
+
+/** Chamado uma vez ao subir o servidor (src/instrumentation.ts). */
+export function iniciarTelegram() {
+  const g = globalThis as { __telegramIniciado?: boolean };
+  if (g.__telegramIniciado || !token()) return;
+  g.__telegramIniciado = true;
+  estadoBot.rodando = true;
+  void (async () => {
+    for (let tentativa = 1; ; tentativa++) {
+      try { await prepararBot(); break; } catch (e) {
+        estadoBot.ultimoErro = (e as Error).message.slice(0, 200);
+        console.warn("[telegram] não conectou:", estadoBot.ultimoErro);
+        if (/unauthorized|not found/i.test(estadoBot.ultimoErro)) { estadoBot.rodando = false; return; } // token errado
+        await espera(Math.min(300_000, 15_000 * tentativa));
+      }
+    }
+    console.log(`[telegram] bot @${estadoBot.usuarioBot} ligado`);
+    void ciclo();
+    setTimeout(() => void verificarAgenda(), 15_000).unref?.();
+    setInterval(() => void verificarAgenda(), 60_000).unref?.();
+  })();
+}
