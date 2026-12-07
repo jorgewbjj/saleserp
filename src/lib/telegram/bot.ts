@@ -12,6 +12,7 @@ import { esquecerConversa, iaLigada, perguntarIA } from "./ia";
 import { estadoBot } from "./estado";
 import { COMANDOS, agoraSP, ehCodigo, esc, interpretar, minutosDe, naJanela } from "./formato";
 import { vincularPorCodigo, desvincular } from "./vinculo";
+import { ErroVoz, transcrever, vozLigada, type Audio } from "./voz";
 import {
   SEM_PERMISSAO, contextoPorChat, podeComando, textoAgenda, textoAmostras, textoAniversariantes, textoCliente,
   textoAjuda, textoFaturado, textoProgramado, textoTarefas, type Contexto,
@@ -61,9 +62,12 @@ async function responderComando(ctx: Contexto, texto: string, chatId: bigint): P
 
 export async function tratarAtualizacao(a: Atualizacao) {
   const m = a.message;
-  if (!m?.text || m.from?.is_bot) return;
+  if (!m || m.from?.is_bot) return;
   if (m.chat.type !== "private") return; // só conversa direta: dados de carteira não vão para grupos
   const chatId = BigInt(m.chat.id);
+  const audio = m.voice ?? m.audio;
+  if (!m.text && audio) { await tratarVoz(chatId, audio); return; }
+  if (!m.text) return;
   const texto = m.text.trim().slice(0, 500);
 
   const ctx = await contextoPorChat(chatId);
@@ -91,6 +95,39 @@ export async function tratarAtualizacao(a: Atualizacao) {
     await enviarTexto(chatId, await responderComando(ctx, texto, chatId));
   } catch (e) {
     console.warn("[telegram] erro na consulta:", (e as Error).message);
+    await enviarTexto(chatId, "Deu um erro ao buscar essa informação. Tente de novo em instantes.");
+  }
+}
+
+/** Mensagem de voz: só para quem já está ligado; transcreve e responde como pergunta escrita. */
+async function tratarVoz(chatId: bigint, audio: Audio) {
+  const ctx = await contextoPorChat(chatId);
+  if (ctx === "inativo") { await enviarTexto(chatId, "Seu acesso ao Sales ERP está desativado."); return; }
+  if (!ctx) { await enviarTexto(chatId, NAO_VINCULADO); return; }
+  if (!vozLigada()) { await enviarTexto(chatId, "🎤 Ainda não entendo áudio por aqui. Mande a pergunta escrita, por favor."); return; }
+  const parar = manterDigitando(chatId);
+  let texto: string;
+  try {
+    texto = (await transcrever(audio)).slice(0, 500);
+  } catch (e) {
+    parar();
+    const msg = e instanceof ErroVoz ? e.message : "Não consegui ouvir o áudio agora.";
+    if (!(e instanceof ErroVoz)) console.warn("[telegram] voz:", (e as Error).message);
+    await enviarTexto(chatId, `🎤 ${esc(msg)} Se preferir, mande a pergunta escrita.`);
+    return;
+  }
+  parar();
+  if (!texto) { await enviarTexto(chatId, "🎤 Não consegui entender o áudio. Pode repetir ou escrever?"); return; }
+  // Comandos que mexem no vínculo não valem por voz (evita desligar sem querer)
+  const seguro = texto.replace(/^\/+/, "");
+  try {
+    const pedido = iaLigada() ? null : interpretar(seguro);
+    const resposta = pedido && (pedido.cmd === "sair" || pedido.cmd === "start")
+      ? "Por voz eu só respondo perguntas. Para sair, digite /sair."
+      : await responderComando(ctx, seguro, chatId);
+    await enviarTexto(chatId, `🎤 <i>Entendi:</i> "${esc(texto)}"\n\n${resposta}`);
+  } catch (e) {
+    console.warn("[telegram] erro na consulta por voz:", (e as Error).message);
     await enviarTexto(chatId, "Deu um erro ao buscar essa informação. Tente de novo em instantes.");
   }
 }

@@ -61,6 +61,10 @@ export interface Atualizacao {
   message?: {
     message_id: number;
     text?: string;
+    /** Mensagem de voz (botão do microfone) */
+    voice?: { file_id: string; duration?: number; mime_type?: string; file_size?: number };
+    /** Arquivo de áudio enviado */
+    audio?: { file_id: string; duration?: number; mime_type?: string; file_size?: number };
     chat: { id: number; type: string };
     from?: { id: number; first_name?: string; last_name?: string; username?: string; is_bot?: boolean };
   };
