@@ -15,8 +15,8 @@ export default function Login() {
         </div>
         <form action={acao} className="card space-y-4 sm:p-6">
           <label className="block text-sm font-medium">
-            E-mail
-            <input name="email" type="email" required className="input mt-1" autoComplete="username" />
+            Login ou e-mail
+            <input name="email" type="text" inputMode="email" autoCapitalize="none" autoCorrect="off" spellCheck={false} required className="input mt-1" autoComplete="username" />
           </label>
           <label className="block text-sm font-medium">
             Senha

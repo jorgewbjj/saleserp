@@ -2,10 +2,11 @@ import type { Papel } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { exigir } from "@/lib/sessao";
 import { NOME_PAPEL, PERMISSOES, permissoesEfetivas } from "@/lib/rbac";
-import { salvarUsuario } from "./actions";
+import { criarUsuario, redefinirSenha, salvarUsuario } from "./actions";
 
-export default async function Usuarios() {
+export default async function Usuarios({ searchParams }: { searchParams: Promise<{ ok?: string; erro?: string }> }) {
   await exigir("usuario.gerenciar");
+  const sp = await searchParams;
   const usuarios = await prisma.usuario.findMany({ orderBy: [{ papel: "asc" }, { nome: "asc" }], include: { vendedor: true } });
   const perms = Object.entries(PERMISSOES);
 
@@ -15,6 +16,34 @@ export default async function Usuarios() {
       <p className="text-sm text-slate-600">
         O papel define o pacote padrão. Marque ou desmarque permissões para abrir exceções a um usuário. Toda mudança fica na auditoria.
       </p>
+      {sp.ok && <p className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{sp.ok.slice(0, 200)}</p>}
+      {sp.erro && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{sp.erro.slice(0, 200)}</p>}
+
+      <details className="card group" open={!!sp.erro}>
+        <summary className="flex cursor-pointer list-none items-center justify-between font-bold [&::-webkit-details-marker]:hidden">
+          + Novo usuário
+          <span className="text-xs text-slate-400 group-open:rotate-180">▾</span>
+        </summary>
+        <form action={criarUsuario} className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-[1.2fr_1fr_auto_1fr_auto] lg:items-end">
+          <label className="text-xs font-medium text-slate-600">Nome
+            <input name="nome" required maxLength={120} placeholder="Ex.: Filial Sul" className="input mt-1" />
+          </label>
+          <label className="text-xs font-medium text-slate-600">Login
+            <input name="email" required maxLength={120} placeholder="ex.: haniersul" autoCapitalize="none" autoCorrect="off" className="input mt-1" />
+          </label>
+          <label className="text-xs font-medium text-slate-600">Papel
+            <select name="papel" defaultValue="VENDEDOR" className="input mt-1 w-auto">
+              {(Object.keys(NOME_PAPEL) as Papel[]).map((p) => <option key={p} value={p}>{NOME_PAPEL[p]}</option>)}
+            </select>
+          </label>
+          <label className="text-xs font-medium text-slate-600">Senha <span className="font-normal text-slate-400">(mín. 8)</span>
+            <input name="senha" type="password" required minLength={8} autoComplete="new-password" className="input mt-1" />
+          </label>
+          <button className="btn">Criar</button>
+        </form>
+        <p className="mt-2 text-xs text-slate-500">Login sem @ vira login@hanier.local. Administrador vê e edita tudo.</p>
+      </details>
+
       {usuarios.map((u) => {
         const ef = permissoesEfetivas(u);
         return (
@@ -40,6 +69,13 @@ export default async function Usuarios() {
                     {desc}
                   </label>
                 ))}
+              </div>
+            </details>
+            <details>
+              <summary className="cursor-pointer text-sm text-slate-600">Trocar senha</summary>
+              <div className="mt-2 flex gap-2">
+                <input name="senha" type="password" minLength={8} autoComplete="new-password" placeholder="Nova senha (mín. 8)" aria-label={`Nova senha de ${u.nome}`} className="input max-w-64" />
+                <button formAction={redefinirSenha} className="btn-sec">Salvar senha</button>
               </div>
             </details>
           </form>

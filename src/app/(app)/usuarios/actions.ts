@@ -1,6 +1,8 @@
 "use server";
 
+import bcrypt from "bcryptjs";
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import type { Papel } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { exigir } from "@/lib/sessao";
@@ -28,4 +30,41 @@ export async function salvarUsuario(form: FormData) {
     data: { usuarioId: admin.id, acao: "usuario.permissoes", entidade: "usuario", entidadeId: id, dados: { antes, depois: { papel, ativo, permissoesExtra, permissoesRemovidas } } },
   });
   revalidatePath("/usuarios");
+}
+
+const voltar = (tipo: "ok" | "erro", msg: string) => redirect(`/usuarios?${tipo}=${encodeURIComponent(msg)}`);
+const senhaFraca = (s: string) => s.length < 8 ? "A senha precisa ter pelo menos 8 caracteres." : null;
+
+/** Cadastra um usuário. Login sem "@" vira login@hanier.local (mesmo padrão dos demais). */
+export async function criarUsuario(form: FormData) {
+  const { usuario: admin } = await exigir("usuario.gerenciar");
+  const nome = String(form.get("nome") ?? "").trim().slice(0, 120);
+  let email = String(form.get("email") ?? "").trim().toLowerCase().replace(/\s+/g, "");
+  if (email && !email.includes("@")) email += "@hanier.local";
+  const papel = String(form.get("papel")) as Papel;
+  const senha = String(form.get("senha") ?? "");
+  if (!nome) voltar("erro", "Informe o nome.");
+  if (!/^[a-z0-9._-]+@[a-z0-9.-]+$/.test(email)) voltar("erro", "Login inválido: use letras, números, ponto ou hífen.");
+  if (!PAPEIS.includes(papel)) voltar("erro", "Papel inválido.");
+  const fraca = senhaFraca(senha);
+  if (fraca) voltar("erro", fraca);
+  if (await prisma.usuario.findUnique({ where: { email }, select: { id: true } })) voltar("erro", `Já existe um usuário com o login ${email}.`);
+  const u = await prisma.usuario.create({ data: { nome, email, papel, senhaHash: await bcrypt.hash(senha, 10) }, select: { id: true } });
+  await prisma.auditoria.create({ data: { usuarioId: admin.id, acao: "usuario.criar", entidade: "usuario", entidadeId: u.id, dados: { nome, email, papel } } });
+  revalidatePath("/usuarios");
+  voltar("ok", `Usuário ${nome} criado. Login: ${email}`);
+}
+
+/** O administrador define uma nova senha para o usuário. */
+export async function redefinirSenha(form: FormData) {
+  const { usuario: admin } = await exigir("usuario.gerenciar");
+  const id = String(form.get("id") ?? "");
+  const senha = String(form.get("senha") ?? "");
+  const fraca = senhaFraca(senha);
+  if (fraca) voltar("erro", fraca);
+  const u = await prisma.usuario.findUnique({ where: { id }, select: { nome: true } });
+  if (!u) voltar("erro", "Usuário não encontrado.");
+  await prisma.usuario.update({ where: { id }, data: { senhaHash: await bcrypt.hash(senha, 10) } });
+  await prisma.auditoria.create({ data: { usuarioId: admin.id, acao: "usuario.senha", entidade: "usuario", entidadeId: id } });
+  voltar("ok", `Senha de ${u!.nome} alterada.`);
 }

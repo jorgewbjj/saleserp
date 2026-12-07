@@ -6,7 +6,9 @@ import { prisma } from "@/lib/db";
 import { apagarCookieSessao, gravarCookieSessao } from "@/lib/sessao";
 
 export async function entrar(_: unknown, form: FormData) {
-  const email = String(form.get("email") ?? "").trim().toLowerCase();
+  let email = String(form.get("email") ?? "").trim().toLowerCase();
+  // Aceita só o login (ex.: "haniersul"): completa com o domínio padrão
+  if (email && !email.includes("@")) email += "@hanier.local";
   const senha = String(form.get("senha") ?? "");
   const u = await prisma.usuario.findUnique({ where: { email } });
   // Compara mesmo sem usuário para não revelar quais e-mails existem
