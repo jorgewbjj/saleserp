@@ -28,7 +28,7 @@ export function provedor(): Provedor | null {
 export const iaLigada = () => provedor() !== null;
 export const modeloAtual = () => { const p = provedor(); return p ? env("IA_MODELO") || MODELOS_PADRAO[p] : ""; };
 // Plano grátis do Groq tem poucos tokens por minuto: menos voltas e menos histórico
-const maxVoltas = () => (provedor() === "groq" ? 4 : 8);
+const maxVoltas = (ctx?: Contexto) => (provedor() === "groq" ? (ctx?.acessoTotal ? 6 : 4) : ctx?.acessoTotal ? 12 : 8);
 const historicoTurnos = () => (provedor() === "groq" ? 2 : 4);
 export const limiteDiario = () => {
   const n = Number(process.env.IA_LIMITE_DIARIO);
@@ -58,7 +58,10 @@ Como responder:
 - Se a ferramenta disser "sem permissão" ou não existir ferramenta para o assunto, diga que o usuário não tem acesso a essa informação e não tente deduzir o valor por outro caminho.
 - Responda em português do Brasil, curto e direto (até ~15 linhas, salvo se pedirem detalhe). Valores no formato R$ 1.234.567,89; percentuais com vírgula.
 - Formatação do Telegram: use só <b>negrito</b> e <i>itálico</i>. Sem Markdown, sem tabelas, sem títulos com #. Listas com "• ".
-- Para buscar dados, chame as ferramentas. Para falar de um cliente pelo nome, use buscar_clientes antes de detalhe_cliente.
+- SEMPRE chame uma ferramenta antes de responder sobre dados. Nunca diga que não há registro ou que não tem acesso sem ter consultado.
+- "O que o cliente X comprou" → produtos_do_cliente. "Quem compra o produto Y" → clientes_do_produto. Os dois aceitam o nome do jeito que a pessoa falou.
+- Para a ficha de um cliente, use buscar_clientes antes de detalhe_cliente.
+- "Mês passado", "este mês", "ano passado": converta para AAAA-MM com a data de hoje informada abaixo.
 - Perguntas fora do comercial da empresa: responda em uma linha que você só ajuda com dados do Sales ERP.`;
 
 // ---------- Histórico curto por chat (memória do processo) ----------
@@ -119,16 +122,17 @@ export async function perguntarIA(ctx: Contexto, pergunta: string, hoje: Date): 
   const p = provedor();
   if (!p) return { html: "A IA não está configurada no servidor." };
   const usados = await perguntasHoje(ctx.usuario.id);
-  if (usados >= limiteDiario()) {
+  if (!ctx.acessoTotal && usados >= limiteDiario()) {
     return { html: `Você já fez ${usados} perguntas hoje, o limite diário. Os comandos fixos (/ajuda) continuam funcionando.` };
   }
-  const visao = ctx.escopo.tudo ? "a empresa toda" : "apenas a própria carteira de clientes";
+  const visao = ctx.acessoTotal ? "a empresa toda, com ACESSO TOTAL" : ctx.escopo.tudo ? "a empresa toda" : "apenas a própria carteira de clientes";
   const contexto = [
-    `Hoje é ${hoje.toISOString().slice(0, 10)} (horário de Brasília).`,
+    `Hoje é ${hoje.toISOString().slice(0, 10)} (horário de Brasília). Mês atual = ${hoje.toISOString().slice(0, 7)}; mês passado = ${new Date(Date.UTC(hoje.getUTCFullYear(), hoje.getUTCMonth() - 1, 1)).toISOString().slice(0, 7)}.`,
     `Usuário: ${ctx.usuario.nome}, papel ${NOME_PAPEL[ctx.usuario.papel]}${ctx.tecnico ? " (técnico)" : ""}. Enxerga ${visao}.`,
     ctx.tecnico || !ctx.permissoes.has("faturamento.ver")
       ? "Este usuário NÃO pode ver faturado, metas, preços, valores médios, margens nem qualquer valor em R$. Recuse esses assuntos educadamente."
       : ctx.permissoes.has("margem.ver") ? "Pode ver margem (MLR)." : "Não pode ver margem (MLR): nunca fale de margem ou custo.",
+    ...(ctx.acessoTotal ? ["Este usuário tem acesso total aos dados comerciais (só leitura). Responda qualquer pergunta sobre a empresa: se as ferramentas fixas não bastarem, chame esquema_banco e depois consulta_sql com um SELECT agregado."] : []),
   ].join("\n");
 
   const m = modeloAtual();
@@ -176,7 +180,7 @@ async function rodarAnthropic(ctx: Contexto, m: string, contexto: string, hist: 
   const ferramentas = ferramentasDo(ctx);
   let voltas = 0;
   try {
-    for (; voltas < maxVoltas(); voltas++) {
+    for (; voltas < maxVoltas(ctx); voltas++) {
       const r = await apiAnthropic().beta.messages.create({
         model: m,
         max_tokens: 16000,
@@ -263,7 +267,7 @@ async function rodarGroq(ctx: Contexto, m: string, contexto: string, hist: Histo
   }));
   const uso: Uso = { entrada: 0, saida: 0, cacheLido: 0, cacheCriado: 0 };
   const gptOss = m.startsWith("openai/gpt-oss");
-  for (let voltas = 0; voltas < maxVoltas(); voltas++) {
+  for (let voltas = 0; voltas < maxVoltas(ctx); voltas++) {
     const r = await chamarGroq({
       model: m,
       messages: mensagens,
@@ -291,5 +295,5 @@ async function rodarGroq(ctx: Contexto, m: string, contexto: string, hist: Histo
     if (r.choices[0]?.finish_reason === "length") texto += "\n\n(resposta cortada)";
     return { texto, voltas: voltas + 1, uso };
   }
-  return { texto: "", voltas: maxVoltas(), uso };
+  return { texto: "", voltas: maxVoltas(ctx), uso };
 }

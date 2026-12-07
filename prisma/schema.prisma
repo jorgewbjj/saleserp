@@ -75,6 +75,8 @@ model Usuario {
   telegramCodigoExpira     DateTime?       @map("telegram_codigo_expira")
   /// Tipos de aviso automático que o usuário desligou (ver AVISOS em src/lib/telegram/avisos.ts)
   telegramAvisosDesligados String[]        @default([]) @map("telegram_avisos_desligados")
+  /// Acesso total no bot (ligado pelo admin): empresa toda, todos os assuntos, sem limite diário e consulta livre só de leitura
+  telegramAcessoTotal      Boolean         @default(false) @map("telegram_acesso_total")
   envios                   TelegramEnvio[] @relation("enviosDestino")
   enviosFeitos             TelegramEnvio[] @relation("enviosRemetente")
   criadoEm                 DateTime        @default(now()) @map("criado_em")

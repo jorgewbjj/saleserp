@@ -6,7 +6,7 @@
 import type { Papel, Prisma } from "@prisma/client";
 import { comEscopo, prisma, type Escopo } from "../db";
 import { escopoDoUsuario } from "../escopo";
-import { permissoesEfetivas, type Permissao } from "../rbac";
+import { PERMISSOES, permissoesEfetivas, type Permissao } from "../rbac";
 import { dadosPainel } from "../painel";
 import { chave } from "../dias-uteis";
 import { segundaDaSemana, somarDias } from "../datas";
@@ -21,11 +21,13 @@ export interface Contexto {
   permissoes: Set<Permissao>;
   /** Técnico: sem nenhum valor (faturado, preço, margem) no Telegram */
   tecnico: boolean;
+  /** Acesso total no bot (opção ligada pelo admin na tela Telegram) */
+  acessoTotal: boolean;
 }
 
 const SELECAO_USUARIO = {
   id: true, nome: true, papel: true, vendedorId: true, ativo: true,
-  telegramAvisosDesligados: true, permissoesExtra: true, permissoesRemovidas: true,
+  telegramAvisosDesligados: true, permissoesExtra: true, permissoesRemovidas: true, telegramAcessoTotal: true,
   vendedor: { select: { tipo: true } },
 } as const;
 
@@ -36,11 +38,20 @@ const SELECAO_USUARIO = {
  */
 export const PERMISSOES_DE_VALORES: Permissao[] = ["painel.ver", "faturamento.ver", "programacao.ver", "meta.ver", "margem.ver", "financeiro.ver"];
 
+/** No bot só existe leitura: com acesso total, a pessoa recebe todas as permissões de ver. */
+const PERMISSOES_DE_LEITURA = (Object.keys(PERMISSOES) as Permissao[]).filter((p) => p.endsWith(".ver"));
+
 function montarContexto(u: Prisma.UsuarioGetPayload<{ select: typeof SELECAO_USUARIO }>, escopo: Escopo): Contexto {
+  // Acesso total (ligado pelo admin): empresa toda e todos os assuntos, inclusive para técnico
+  if (u.telegramAcessoTotal) {
+    const permissoes = permissoesEfetivas(u);
+    for (const p of PERMISSOES_DE_LEITURA) permissoes.add(p);
+    return { usuario: u, escopo: { tudo: true }, permissoes, tecnico: false, acessoTotal: true };
+  }
   const permissoes = permissoesEfetivas(u);
   const tecnico = u.vendedor?.tipo === "TECNICO";
   if (tecnico) for (const p of PERMISSOES_DE_VALORES) permissoes.delete(p);
-  return { usuario: u, escopo, permissoes, tecnico };
+  return { usuario: u, escopo, permissoes, tecnico, acessoTotal: false };
 }
 
 /** Lê o usuário de novo a cada mensagem: desativar ou trocar o papel vale na hora. */

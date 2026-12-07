@@ -7,7 +7,7 @@ import { AVISOS, lerHorarios } from "@/lib/telegram/avisos";
 import { COMANDOS } from "@/lib/telegram/formato";
 import { iaLigada, limiteDiario, modeloAtual, provedor } from "@/lib/telegram/ia";
 import {
-  desligarMeuTelegram, desligarTelegramDe, enviarAvisoManual, gerarMeuCodigo, salvarHorarios, salvarMeusAvisos,
+  definirAcessoTotal, desligarMeuTelegram, desligarTelegramDe, enviarAvisoManual, gerarMeuCodigo, salvarHorarios, salvarMeusAvisos,
 } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -33,7 +33,7 @@ export default async function Telegram({ searchParams }: { searchParams: Promise
       ? prisma.usuario.findMany({
           where: { ativo: true },
           orderBy: [{ papel: "asc" }, { nome: "asc" }],
-          select: { id: true, nome: true, papel: true, telegramChatId: true, telegramNome: true, telegramVinculadoEm: true, vendedor: { select: { nome: true } } },
+          select: { id: true, nome: true, papel: true, telegramAcessoTotal: true, telegramChatId: true, telegramNome: true, telegramVinculadoEm: true, vendedor: { select: { nome: true } } },
         })
       : Promise.resolve([]),
     lerHorarios(),
@@ -202,15 +202,28 @@ export default async function Telegram({ searchParams }: { searchParams: Promise
               </ul>
             </details>
           )}
+          <p className="text-sm text-slate-500">
+            <b>Acesso total no bot</b>: a pessoa vê a empresa toda e pode perguntar qualquer coisa à IA (só leitura, sem limite diário),
+            mesmo sendo vendedor ou técnico. Vale também para os avisos dela. Não muda nada nas telas do sistema.
+          </p>
           <div className="overflow-x-auto">
             <table className="tabela tabela-cards">
-              <thead><tr><th>Usuário</th><th>Papel</th><th>Telegram</th><th /></tr></thead>
+              <thead><tr><th>Usuário</th><th>Papel</th><th>Telegram</th><th title="Empresa toda, todos os assuntos, sem limite diário de perguntas e consulta livre só de leitura">Acesso total no bot</th><th /></tr></thead>
               <tbody>
                 {pessoas.map((p) => (
                   <tr key={p.id}>
                     <td data-label="Usuário" className="principal">{p.nome}{p.vendedor ? <span className="text-xs text-slate-400"> · {p.vendedor.nome}</span> : null}</td>
                     <td data-label="Papel">{NOME_PAPEL[p.papel]}</td>
                     <td data-label="Telegram">{p.telegramChatId ? `✅ ${p.telegramNome ?? "ligado"}` : <span className="text-slate-400">não ligado</span>}</td>
+                    <td data-label="Acesso total no bot">
+                      <form action={definirAcessoTotal} className="inline">
+                        <input type="hidden" name="id" value={p.id} />
+                        <input type="hidden" name="ligar" value={p.telegramAcessoTotal ? "0" : "1"} />
+                        <button className={`text-sm hover:underline ${p.telegramAcessoTotal ? "font-semibold text-green-700" : "text-blue-600"}`}>
+                          {p.telegramAcessoTotal ? "✅ Ligado (desligar)" : "Ligar"}
+                        </button>
+                      </form>
+                    </td>
                     <td className="direita">
                       {p.telegramChatId && (
                         <form action={desligarTelegramDe}><input type="hidden" name="id" value={p.id} /><button className="text-sm text-red-600 hover:underline">Desligar</button></form>
