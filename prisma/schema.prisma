@@ -36,6 +36,7 @@ enum TipoImportacao {
   CLIENTES
   VENDAS_PRODUTO
   AMOSTRAS
+  ANIVERSARIOS
 }
 
 enum StatusImportacao {

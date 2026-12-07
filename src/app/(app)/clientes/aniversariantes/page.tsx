@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { comEscopo } from "@/lib/db";
 import { exigir } from "@/lib/sessao";
 import { hojeBR } from "@/lib/datas";
 import { AbasClientes } from "../abas";
@@ -7,11 +6,16 @@ import { excluirAniversariante, salvarAniversariante } from "./acoes";
 import { BotaoExcluir } from "./botao-excluir";
 import { BuscaEmpresa } from "@/components/busca-empresa";
 import { BuscaAoVivo } from "@/components/busca-ao-vivo";
+import { comEscopo, ESCOPO_SISTEMA, prisma } from "@/lib/db";
+import { sugerirCliente, type PlanilhaAniversarios } from "@/lib/importacao/aniversarios";
+import { ImportarAniversarios } from "./form-importar";
+import { confirmarAniversarios, descartarAniversarios } from "./importar";
+import { LinhaGrupo, type GrupoPrevia } from "./previa";
 
 const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 const dd = (n: number) => String(n).padStart(2, "0");
 
-export default async function Aniversariantes({ searchParams }: { searchParams: Promise<{ editar?: string; ok?: string; erro?: string; q?: string }> }) {
+export default async function Aniversariantes({ searchParams }: { searchParams: Promise<{ editar?: string; ok?: string; erro?: string; q?: string; imp?: string }> }) {
   const { escopo, permissoes } = await exigir("cliente.ver");
   const sp = await searchParams;
   const pode = permissoes.has("cliente.editar");
@@ -34,6 +38,8 @@ export default async function Aniversariantes({ searchParams }: { searchParams: 
   const distancia = (m: number, d: number) => ((m - mmHoje) * 31 + (d - ddHoje) + 12 * 31) % (12 * 31);
   lista.sort((a, b) => distancia(a.mes, a.dia) - distancia(b.mes, b.dia) || a.nome.localeCompare(b.nome));
   const ordemMeses = [...new Set(lista.map((c) => c.mes))];
+  const podeImportar = permissoes.has("importacao.executar");
+  const previa = podeImportar && sp.imp ? await montarPrevia(sp.imp) : null;
   const editando = sp.editar ? contatos.find((c) => c.id === sp.editar) : undefined;
 
   return (
@@ -48,6 +54,9 @@ export default async function Aniversariantes({ searchParams }: { searchParams: 
 
       {sp.ok && <p className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{sp.ok}</p>}
       {sp.erro && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{sp.erro}</p>}
+
+      {previa && <PreviaImportacao {...previa} />}
+      {podeImportar && !previa && <ImportarAniversarios />}
 
       {pode && (
         <details className="card group" open={!!editando || !!sp.erro || contatos.length === 0} key={editando?.id ?? "novo"}>
@@ -124,5 +133,56 @@ export default async function Aniversariantes({ searchParams }: { searchParams: 
       ))}
       {lista.length === 0 && <p className="card text-sm text-slate-500">{q ? "Ninguém encontrado." : "Nenhum aniversariante cadastrado ainda."}</p>}
     </div>
+  );
+}
+
+/** Prévia da planilha: casa cada empresa com o cadastro (todas as carteiras). */
+async function montarPrevia(id: string) {
+  const imp = await prisma.importacao.findUnique({ where: { id } });
+  if (!imp || imp.tipo !== "ANIVERSARIOS" || imp.status !== "PREVIA") return null;
+  const p = imp.conteudo as unknown as PlanilhaAniversarios;
+  const clientes = await comEscopo(ESCOPO_SISTEMA, (tx) => tx.cliente.findMany({ select: { id: true, razaoSocial: true, nomeFantasia: true }, orderBy: { razaoSocial: "asc" } }));
+  const grupos: GrupoPrevia[] = p.grupos.map((g, i) => {
+    const s = g.tipo === "sem" ? { tipo: "nenhum" as const } : sugerirCliente(g.empresa, clientes);
+    const cliente = s.tipo === "exato" || s.tipo === "provavel" ? s.cliente.razaoSocial : s.tipo === "duvida" ? s.opcoes[0].razaoSocial : g.tipo === "sem" ? "" : g.empresa;
+    return {
+      i, empresa: g.empresa, tipo: g.tipo, pessoas: g.pessoas, sugestao: s.tipo, cliente,
+      opcoes: s.tipo === "duvida" ? s.opcoes.map((o) => o.razaoSocial) : [],
+      marcado: g.tipo === "normal" && (s.tipo === "exato" || s.tipo === "provavel"),
+    };
+  });
+  return { id: imp.id, arquivo: imp.arquivoNome, aba: p.aba, semData: p.semData, grupos, clientes: [...new Set(clientes.map((c) => c.razaoSocial))] };
+}
+
+function PreviaImportacao({ id, arquivo, aba, semData, grupos, clientes }: NonNullable<Awaited<ReturnType<typeof montarPrevia>>>) {
+  const pessoas = (gs: GrupoPrevia[]) => gs.reduce((s, g) => s + g.pessoas.length, 0);
+  const conferir = grupos.filter((g) => g.tipo === "normal" && (g.sugestao === "nenhum" || g.sugestao === "duvida"));
+  const fora = grupos.filter((g) => g.tipo !== "normal");
+  const achadas = grupos.filter((g) => g.tipo === "normal" && (g.sugestao === "exato" || g.sugestao === "provavel"));
+  const secao = (titulo: string, nota: string, gs: GrupoPrevia[]) => gs.length > 0 && (
+    <div className="overflow-hidden rounded-xl border border-slate-200">
+      <h3 className="bg-slate-50 px-3 py-2 text-xs font-extrabold uppercase tracking-wide text-slate-700 sm:px-4">{titulo} · {gs.length} {gs.length === 1 ? "empresa" : "empresas"}, {pessoas(gs)} pessoas
+        <span className="block font-normal normal-case tracking-normal text-slate-500">{nota}</span></h3>
+      {gs.map((g) => <LinhaGrupo key={g.i} g={g} />)}
+    </div>
+  );
+  return (
+    <section className="card space-y-3 border-blue-300 ring-1 ring-blue-200">
+      <div>
+        <h2 className="font-bold">Prévia da lista de aniversários</h2>
+        <p className="text-xs text-slate-500">{arquivo} · aba {aba} · {pessoas(grupos)} pessoas com data em {grupos.length} empresas{semData ? ` · ${semData} sem data ficaram de fora` : ""}</p>
+      </div>
+      <form action={confirmarAniversarios} className="space-y-3">
+        <input type="hidden" name="id" value={id} />
+        <datalist id="aniv-clientes">{clientes.map((c) => <option key={c} value={c} />)}</datalist>
+        {secao("Para conferir", "Não achei a empresa no cadastro ou há mais de uma parecida. Escolha a empresa ou marque para cadastrar como nova.", conferir)}
+        {secao("Fora por padrão", "Ex-funcionários, sem empresa e equipe interna. Marque se quiser incluir.", fora)}
+        {secao("Empresas encontradas", "Já casadas com o cadastro. Desmarque o que não quiser importar.", achadas)}
+        <div className="sticky bottom-20 flex gap-2 rounded-xl bg-white/95 py-2 lg:bottom-2">
+          <button className="btn">Gravar as empresas marcadas</button>
+        </div>
+      </form>
+      <form action={descartarAniversarios}><input type="hidden" name="id" value={id} /><button className="btn-sec">Descartar prévia</button></form>
+    </section>
   );
 }

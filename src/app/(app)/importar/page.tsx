@@ -5,7 +5,7 @@ import { FormularioImportacao } from "./formulario";
 import { HistoricoDados } from "./historico-dados";
 import { historicoDados } from "@/lib/historico-dados";
 
-const TIPO = { VENDAS_PRODUTO: "Vendas por produto", FATURAMENTO: "Faturamento", PROGRAMACAO: "Programado", CLIENTES: "Clientes", AMOSTRAS: "Amostras" };
+const TIPO = { VENDAS_PRODUTO: "Vendas por produto", FATURAMENTO: "Faturamento", PROGRAMACAO: "Programado", CLIENTES: "Clientes", AMOSTRAS: "Amostras", ANIVERSARIOS: "Aniversários" };
 const STATUS = { PREVIA: "Aguardando conferência", CONFIRMADA: "Gravada", DESCARTADA: "Descartada" };
 
 export default async function Importar() {
