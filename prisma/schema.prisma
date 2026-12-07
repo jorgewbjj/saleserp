@@ -61,6 +61,7 @@ model Usuario {
   importacoes         Importacao[]
   auditorias          Auditoria[]
   amostras            Amostra[]
+  estrategias         Estrategia[]
   criadoEm            DateTime     @default(now()) @map("criado_em")
   atualizadoEm        DateTime     @updatedAt @map("atualizado_em")
 
@@ -68,24 +69,26 @@ model Usuario {
 }
 
 model Vendedor {
-  id           String         @id @default(cuid())
-  nome         String
+  id                     String         @id @default(cuid())
+  nome                   String
   /// Código ou apelido usado no sistema de origem (ex.: "GB")
-  codigo       String         @unique
+  codigo                 String         @unique
   /// Vendedor tem carteira; técnico só aparece na agenda
-  tipo         TipoPessoa     @default(VENDEDOR)
+  tipo                   TipoPessoa     @default(VENDEDOR)
   /// Ordem da coluna na agenda semanal
-  ordem        Int            @default(0)
-  ativo        Boolean        @default(true)
-  usuario      Usuario?
-  clientes     Cliente[]
-  notas        NotaFiscal[]
-  programacoes Programacao[]
-  metas        Meta[]
-  agenda       AgendaVisita[]
-  amostras     Amostra[]
-  vendasMes    VendaMensal[]
-  precos       PrecoCliente[]
+  ordem                  Int            @default(0)
+  ativo                  Boolean        @default(true)
+  usuario                Usuario?
+  clientes               Cliente[]
+  notas                  NotaFiscal[]
+  programacoes           Programacao[]
+  metas                  Meta[]
+  agenda                 AgendaVisita[]
+  amostras               Amostra[]
+  estrategias            Estrategia[]   @relation("carteiraEstrategia")
+  responsavelEstrategias Estrategia[]   @relation("responsavelEstrategia")
+  vendasMes              VendaMensal[]
+  precos                 PrecoCliente[]
 
   @@map("vendedor")
 }
@@ -113,6 +116,7 @@ model Cliente {
   programacoes    Programacao[]
   agenda          AgendaVisita[]
   amostras        Amostra[]
+  estrategias     Estrategia[]
   criadoEm        DateTime       @default(now()) @map("criado_em")
 
   @@index([vendedorId])
@@ -408,4 +412,49 @@ model Amostra {
   @@index([status, cobrarEm])
   @@index([importacaoId])
   @@map("amostra")
+}
+
+enum StatusEstrategia {
+  A_FAZER
+  EM_ANDAMENTO
+  CONCLUIDA
+  PAUSADA
+  CANCELADA
+}
+
+enum PrioridadeEstrategia {
+  BAIXA
+  MEDIA
+  ALTA
+  URGENTE
+}
+
+/// Planejamento do ano: estratégias por cliente (Vendas > Planejamento)
+model Estrategia {
+  id            String               @id @default(cuid())
+  ano           Int
+  clienteId     String               @map("cliente_id")
+  cliente       Cliente              @relation(fields: [clienteId], references: [id])
+  /// Dono da carteira (vem do cliente); controla quem vê
+  vendedorId    String?              @map("vendedor_id")
+  vendedor      Vendedor?            @relation("carteiraEstrategia", fields: [vendedorId], references: [id])
+  titulo        String
+  produto       String?
+  descricao     String?
+  status        StatusEstrategia     @default(A_FAZER)
+  prioridade    PrioridadeEstrategia @default(MEDIA)
+  responsavelId String?              @map("responsavel_id")
+  responsavel   Vendedor?            @relation("responsavelEstrategia", fields: [responsavelId], references: [id], onDelete: SetNull)
+  prazo         DateTime?            @db.Date
+  potencial     Decimal?             @db.Decimal(14, 2)
+  criadoPorId   String               @map("criado_por_id")
+  criadoPor     Usuario              @relation(fields: [criadoPorId], references: [id])
+  criadoEm      DateTime             @default(now()) @map("criado_em")
+  atualizadoEm  DateTime             @default(now()) @updatedAt @map("atualizado_em")
+  /// Nome de quem mexeu por último (mostrado na tela)
+  atualizadoPor String?              @map("atualizado_por")
+
+  @@index([ano, clienteId])
+  @@index([vendedorId])
+  @@map("estrategia")
 }

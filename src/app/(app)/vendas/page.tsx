@@ -2,6 +2,7 @@ import Link from "next/link";
 import { exigir } from "@/lib/sessao";
 import { brl } from "@/lib/indicadores";
 import { dadosVendas, rotuloMes } from "@/lib/vendas";
+import { AbasVendas } from "./abas";
 
 const num = (v: number, d = 0) => v.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });
 const dataBR = (d: Date) => d.toISOString().slice(0, 10).split("-").reverse().join("/");
@@ -26,6 +27,7 @@ export default async function Vendas({ searchParams }: { searchParams: Promise<{
   if (!d) {
     return (
       <div className="space-y-3">
+        <AbasVendas atual="vendas" />
         <h1 className="text-2xl font-extrabold">Vendas por produto</h1>
         <p className="card text-sm text-slate-600">
           Ainda não há dados. Importe o relatório diário de vendas por produto em <Link className="underline" href="/importar">Importar PDF</Link>.
@@ -44,6 +46,7 @@ export default async function Vendas({ searchParams }: { searchParams: Promise<{
 
   return (
     <div className="space-y-5">
+      <AbasVendas atual="vendas" />
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-xl font-extrabold sm:text-[28px]">Vendas por produto</h1>

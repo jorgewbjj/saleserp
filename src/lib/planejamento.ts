@@ -1,0 +1,82 @@
+import type { PrioridadeEstrategia, Prisma, StatusEstrategia } from "@prisma/client";
+import { comEscopo, type Escopo } from "./db";
+
+export const STATUS_ESTRATEGIA: StatusEstrategia[] = ["A_FAZER", "EM_ANDAMENTO", "CONCLUIDA", "PAUSADA", "CANCELADA"];
+export const PRIORIDADES: PrioridadeEstrategia[] = ["BAIXA", "MEDIA", "ALTA", "URGENTE"];
+
+export interface LinhaEstrategia {
+  id: string; ano: number; clienteId: string; cliente: string; codigoCliente: string | null; vendedor: string | null;
+  titulo: string; produto: string | null; descricao: string | null;
+  status: StatusEstrategia; prioridade: PrioridadeEstrategia; responsavelId: string | null;
+  prazo: string | null; potencial: number | null; atualizadoEm: string; atualizadoPor: string | null;
+}
+
+const selecao = {
+  id: true, ano: true, clienteId: true, titulo: true, produto: true, descricao: true, status: true, prioridade: true,
+  responsavelId: true, prazo: true, potencial: true, atualizadoEm: true, atualizadoPor: true, criadoEm: true,
+  cliente: { select: { razaoSocial: true, codigo: true, vendedor: { select: { nome: true } } } },
+} satisfies Prisma.EstrategiaSelect;
+
+type Bruta = Prisma.EstrategiaGetPayload<{ select: typeof selecao }>;
+const paraLinha = (e: Bruta): LinhaEstrategia => ({
+  id: e.id, ano: e.ano, clienteId: e.clienteId, cliente: e.cliente.razaoSocial, codigoCliente: e.cliente.codigo,
+  vendedor: e.cliente.vendedor?.nome ?? null, titulo: e.titulo, produto: e.produto, descricao: e.descricao,
+  status: e.status, prioridade: e.prioridade, responsavelId: e.responsavelId,
+  prazo: e.prazo ? e.prazo.toISOString().slice(0, 10) : null, potencial: e.potencial === null ? null : Number(e.potencial),
+  atualizadoEm: e.atualizadoEm.toISOString(), atualizadoPor: e.atualizadoPor,
+});
+
+export async function listarEstrategias(escopo: Escopo, ano: number) {
+  return comEscopo(escopo, async (tx) =>
+    (await tx.estrategia.findMany({ where: { ano }, select: selecao, orderBy: [{ criadoEm: "asc" }] })).map(paraLinha));
+}
+
+export async function criarEstrategia(escopo: Escopo, usuario: { id: string; nome: string }, ano: number, clienteId: string, titulo: string) {
+  return comEscopo(escopo, async (tx) => {
+    const cliente = await tx.cliente.findUnique({ where: { id: clienteId }, select: { vendedorId: true } });
+    if (!cliente) return null;
+    const e = await tx.estrategia.create({
+      data: { ano, clienteId, vendedorId: cliente.vendedorId, titulo, criadoPorId: usuario.id, atualizadoPor: usuario.nome, responsavelId: null },
+      select: selecao,
+    });
+    return paraLinha(e);
+  });
+}
+
+/** Valida e converte os campos editáveis vindos da tela. Retorna erro (texto) ou os dados. */
+export function lerCampos(c: Record<string, unknown>): Prisma.EstrategiaUncheckedUpdateInput | string {
+  const d: Prisma.EstrategiaUncheckedUpdateInput = {};
+  const texto = (v: unknown, max: number) => (v === null || v === undefined ? null : String(v).slice(0, max).trim() || null);
+  for (const [k, v] of Object.entries(c)) {
+    switch (k) {
+      case "titulo": { const t = texto(v, 300); d.titulo = t ?? ""; break; }
+      case "produto": d.produto = texto(v, 200); break;
+      case "descricao": d.descricao = texto(v, 5000); break;
+      case "status": if (!STATUS_ESTRATEGIA.includes(v as StatusEstrategia)) return "Situação inválida."; d.status = v as StatusEstrategia; break;
+      case "prioridade": if (!PRIORIDADES.includes(v as PrioridadeEstrategia)) return "Prioridade inválida."; d.prioridade = v as PrioridadeEstrategia; break;
+      case "responsavelId": d.responsavelId = v ? String(v) : null; break;
+      case "prazo":
+        if (v && !/^\d{4}-\d{2}-\d{2}$/.test(String(v))) return "Data inválida.";
+        d.prazo = v ? new Date(`${v}T00:00:00Z`) : null; break;
+      case "potencial": {
+        if (v === null || v === "" || v === undefined) { d.potencial = null; break; }
+        const n = Number(v);
+        if (!Number.isFinite(n) || Math.abs(n) > 1e11) return "Valor inválido.";
+        d.potencial = Math.round(n * 100) / 100; break;
+      }
+      default: return `Campo desconhecido: ${k}`;
+    }
+  }
+  return d;
+}
+
+export async function editarEstrategia(escopo: Escopo, usuario: { nome: string }, id: string, dados: Prisma.EstrategiaUncheckedUpdateInput) {
+  return comEscopo(escopo, async (tx) => {
+    if (!(await tx.estrategia.findUnique({ where: { id }, select: { id: true } }))) return null;
+    return paraLinha(await tx.estrategia.update({ where: { id }, data: { ...dados, atualizadoPor: usuario.nome }, select: selecao }));
+  });
+}
+
+export async function excluirEstrategia(escopo: Escopo, id: string) {
+  return comEscopo(escopo, async (tx) => (await tx.estrategia.deleteMany({ where: { id } })).count > 0);
+}
