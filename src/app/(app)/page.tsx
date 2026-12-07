@@ -10,6 +10,7 @@ import { BarraMeta, GraficoAcumulado, GraficoMeses } from "@/components/graficos
 import { salvarDolar } from "./acoes-programacao";
 import { ListaProgramado } from "./formularios-programacao";
 import { GradeAgenda } from "./grade-agenda";
+import { DicaForecast } from "@/components/dica-forecast";
 import { atualizarDolarSeLiberado, NOME_FONTE_DOLAR } from "@/lib/dolar";
 import { comEscopo } from "@/lib/db";
 
@@ -126,7 +127,7 @@ export default async function Programacao({ searchParams }: { searchParams: Prom
                 </tr>
                 <tr className="border-b border-slate-100">
                   <th className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wide text-slate-600 sm:px-4">Forecast <span className="rounded bg-emerald-100 px-1 text-[10px] font-bold normal-case tracking-normal text-emerald-800">auto</span></th>
-                  <td className="px-2 py-2 text-right font-semibold tabular-nums">{painel.forecast === null ? "—" : brl(painel.forecast)}</td>
+                  <td className="px-2 py-2 text-right font-semibold tabular-nums">{painel.forecast === null ? "—" : <DicaForecast texto={brl(painel.forecast)} faturado={painel.faturado} decorridos={painel.diasUteisDecorridos} total={painel.diasUteisTotal} meta={painel.meta} />}</td>
                   <td className="px-3 py-2 text-right tabular-nums text-slate-600 sm:px-4">{pctFmt(painel.forecastPct)}</td>
                 </tr>
                 {painel.forecastManual !== null && (
