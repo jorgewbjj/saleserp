@@ -42,6 +42,7 @@ services:
       IA_ESFORCO: ${IA_ESFORCO:-}
       IA_MODELO: ${IA_MODELO:-}
       IA_LIMITE_DIARIO: ${IA_LIMITE_DIARIO:-}
+      VOZ_MODELO: ${VOZ_MODELO:-}
     ports:
       - "${APP_BIND:-127.0.0.1}:${APP_PORT:-3080}:3000"
     networks: [hanier]

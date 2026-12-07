@@ -92,6 +92,9 @@ O bot roda dentro do próprio app (long polling: não precisa abrir porta nem me
   A IA só consulta o banco por ferramentas fixas (`src/lib/telegram/ia-ferramentas.ts`) rodando com o papel e a carteira de quem perguntou.
   Plano grátis do Groq (dez/2026): ~30 pedidos/min, 1.000/dia, 8 mil tokens/min e 200 mil tokens/dia por conta.
   Limite por pessoa por dia em `IA_LIMITE_DIARIO` (padrão 40). Uso e custo estimado na tela Telegram (admin), tabela `ia_pergunta`.
+- Áudio: mensagem de voz (até 2 minutos) é transcrita pelo Whisper do Groq (`whisper-large-v3-turbo`, mesma `GROQ_API_KEY`;
+  `VOZ_MODELO` troca) e respondida como pergunta escrita, com a mesma carteira e as mesmas travas. O bot mostra o que entendeu.
+  Sem `GROQ_API_KEY` o bot pede a pergunta escrita. Plano grátis do Whisper: ~20 áudios/min e 2.000/dia por conta.
 - **Técnicos** (pessoa da Equipe com tipo Técnico) nunca recebem valores pelo Telegram: faturado, metas, programado, preços e margem
   são cortados no servidor (comandos, avisos e IA), seja qual for o papel do usuário.
 - Código em `src/lib/telegram/`. Para testes, `TELEGRAM_API_URL`, `GROQ_BASE_URL` e `ANTHROPIC_BASE_URL` apontam para servidores falsos.
