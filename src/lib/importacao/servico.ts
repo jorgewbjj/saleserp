@@ -4,6 +4,8 @@ import { extrairLinhasPdf, extrairTextoPdf } from "./pdf";
 import { confirmarVendasProduto } from "./servico-vendas";
 import { compararComGravado } from "./comparacao-vendas";
 import { lerRelatorioVendas } from "./vendas-produto";
+import { ehRelatorioPedidos, lerPedidosAbertos } from "./pedidos-abertos";
+import { compararPedidos, confirmarPedidosAbertos } from "./servico-pedidos";
 import { lerClientes, lerFaturamento, lerProgramacao, type Resultado } from "./parsers";
 import { normalizarNome } from "./texto";
 
@@ -54,6 +56,24 @@ export async function gerarPrevia(params: {
       },
     });
   }
+  if (params.tipo === "PEDIDOS_ABERTOS") {
+    const { paginas } = await extrairLinhasPdf(params.buffer);
+    if (!ehRelatorioPedidos(paginas)) {
+      throw new ErroLeitura("Este PDF não parece o Relatório de pedidos em aberto (não achei o título “PEDIDOS EM ABERTO”).", diagnosticoPdf(params.arquivoNome, paginas));
+    }
+    const rel = lerPedidosAbertos(paginas);
+    if (!rel.pedidos.length) throw new ErroLeitura("Achei o relatório, mas nenhum pedido.", diagnosticoPdf(params.arquivoNome, paginas));
+    const comparacao = await comEscopo(ESCOPO_SISTEMA, (tx) => compararPedidos(tx, rel));
+    // Mesmo relatório de novo (nada muda): descarta sozinho
+    return prisma.importacao.create({
+      data: {
+        tipo: params.tipo, arquivoNome: params.arquivoNome, usuarioId: params.usuarioId,
+        status: comparacao.duplicado ? "DESCARTADA" : "PREVIA",
+        linhas: rel.pedidos.length,
+        conteudo: { paginas: paginas.length, ...rel, comparacao } as unknown as Prisma.InputJsonValue,
+      },
+    });
+  }
   const { texto, paginas } = await extrairTextoPdf(params.buffer);
   const codigosVendedor = (await prisma.vendedor.findMany({ select: { codigo: true } })).map((v) => v.codigo);
   const op = { anoPadrao: params.anoPadrao, codigosVendedor };
@@ -100,6 +120,7 @@ export async function confirmar(importacaoId: string, usuarioId: string) {
   const imp = await prisma.importacao.findUniqueOrThrow({ where: { id: importacaoId } });
   if (imp.status !== "PREVIA") throw new Error("Esta importação já foi processada.");
   if (imp.tipo === "VENDAS_PRODUTO") return confirmarVendasProduto(imp.id, imp.conteudo, usuarioId);
+  if (imp.tipo === "PEDIDOS_ABERTOS") return confirmarPedidosAbertos(imp.id, imp.conteudo, usuarioId);
   const conteudo = imp.conteudo as unknown as Resultado<Record<string, unknown>>;
 
   return comEscopo(ESCOPO_SISTEMA, async (tx) => {

@@ -4,6 +4,9 @@ import { exigir } from "@/lib/sessao";
 import { brl } from "@/lib/indicadores";
 import { confirmarImportacao, descartarImportacao } from "../actions";
 import { PreviaVendas } from "./previa-vendas";
+import { PreviaPedidos } from "./previa-pedidos";
+import type { RelatorioPedidos } from "@/lib/importacao/pedidos-abertos";
+import type { ComparacaoPedidos } from "@/lib/importacao/servico-pedidos";
 import type { RelatorioVendas } from "@/lib/importacao/vendas-produto";
 
 type Linha = Record<string, string | number | null>;
@@ -21,6 +24,10 @@ export default async function Previa({ params, searchParams }: { params: Promise
   if (imp.tipo === "VENDAS_PRODUTO") {
     return <PreviaVendas id={imp.id} arquivo={imp.arquivoNome} status={imp.status} clienteAberto={(await searchParams).c ?? null}
       rel={imp.conteudo as unknown as RelatorioVendas & { paginas: number }} />;
+  }
+  if (imp.tipo === "PEDIDOS_ABERTOS") {
+    return <PreviaPedidos id={imp.id} arquivo={imp.arquivoNome} status={imp.status}
+      rel={imp.conteudo as unknown as RelatorioPedidos & { paginas: number; comparacao: ComparacaoPedidos }} />;
   }
   const { linhas, ignoradas, paginas } = imp.conteudo as unknown as { linhas: Linha[]; ignoradas: string[]; paginas: number };
   const cols = COLUNAS[imp.tipo];

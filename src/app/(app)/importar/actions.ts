@@ -7,13 +7,13 @@ import { exigir } from "@/lib/sessao";
 import { confirmar, ErroLeitura, gerarPrevia } from "@/lib/importacao/servico";
 import { prisma } from "@/lib/db";
 
-const TIPOS: TipoImportacao[] = ["VENDAS_PRODUTO", "FATURAMENTO", "PROGRAMACAO", "CLIENTES"];
+const TIPOS: TipoImportacao[] = ["VENDAS_PRODUTO", "PEDIDOS_ABERTOS"];
 
 export async function enviarPdf(_: unknown, form: FormData): Promise<{ erro: string; diagnostico?: string } | null> {
   const { usuario } = await exigir("importacao.executar");
   const arquivo = form.get("arquivo");
   const tipo = String(form.get("tipo")) as TipoImportacao;
-  const anoPadrao = Number(form.get("ano")) || new Date().getFullYear();
+  const anoPadrao = new Date().getFullYear();
   if (!(arquivo instanceof File) || arquivo.size === 0) return { erro: "Escolha um arquivo PDF." };
   if (!TIPOS.includes(tipo)) return { erro: "Tipo de relatório inválido." };
   if (arquivo.type && arquivo.type !== "application/pdf") return { erro: "O arquivo precisa ser PDF." };

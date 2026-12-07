@@ -37,6 +37,8 @@ enum TipoImportacao {
   VENDAS_PRODUTO
   AMOSTRAS
   ANIVERSARIOS
+  /// Relatório de pedidos em aberto por período (fonte do programado)
+  PEDIDOS_ABERTOS
 }
 
 enum StatusImportacao {
@@ -198,6 +200,12 @@ model Programacao {
   importacao      Importacao?       @relation(fields: [importacaoId], references: [id])
   /// Já avisado pelo Telegram (programado novo). Os antigos entram como avisados.
   avisadoTelegram Boolean           @default(false) @map("avisado_telegram")
+  /// Número do pedido no sistema de origem (relatório de pedidos em aberto). Nulo = lançado à mão.
+  pedido          String?           @unique
+  /// Status do pedido como vem no relatório (ex.: "4 - IMPRESSO EM 07/12/2026 - 15:20")
+  situacao        String?
+  /// Valor com IPI (o programado usa o valor sem IPI)
+  valorComIpi     Decimal?          @map("valor_com_ipi") @db.Decimal(14, 2)
 
   @@index([dataPrevista])
   @@index([vendedorId])

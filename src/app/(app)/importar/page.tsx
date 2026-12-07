@@ -5,7 +5,7 @@ import { FormularioImportacao } from "./formulario";
 import { HistoricoDados } from "./historico-dados";
 import { historicoDados } from "@/lib/historico-dados";
 
-const TIPO = { VENDAS_PRODUTO: "Vendas por produto", FATURAMENTO: "Faturamento", PROGRAMACAO: "Programado", CLIENTES: "Clientes", AMOSTRAS: "Amostras", ANIVERSARIOS: "Aniversários" };
+const TIPO = { VENDAS_PRODUTO: "Relatório 12 (faturado)", PEDIDOS_ABERTOS: "Pedidos em aberto (programado)", FATURAMENTO: "Faturamento", PROGRAMACAO: "Programado", CLIENTES: "Clientes", AMOSTRAS: "Amostras", ANIVERSARIOS: "Aniversários" };
 const STATUS = { PREVIA: "Aguardando conferência", CONFIRMADA: "Gravada", DESCARTADA: "Descartada" };
 
 export default async function Importar() {
@@ -31,14 +31,14 @@ export default async function Importar() {
   });
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-extrabold sm:text-[28px]">Importar PDF do sistema</h1>
+      <h1 className="text-xl font-extrabold sm:text-[28px]">Importar relatórios</h1>
       <p className="text-sm text-slate-600">
-        Envie o relatório exportado em PDF. Primeiro mostramos o que foi lido; nada é gravado até você confirmar.
+        Envie o PDF exportado do sistema no campo certo. Primeiro mostramos o que foi lido; nada é gravado até você confirmar.
       </p>
       <FormularioImportacao />
       {listaDatas.length > 0 && (
         <details className="card" open={listaDatas.length <= 12}>
-          <summary className="cursor-pointer font-medium">Datas já importadas do relatório de vendas ({listaDatas.length})</summary>
+          <summary className="cursor-pointer font-medium">Datas já importadas do Relatório 12 ({listaDatas.length})</summary>
           <p className="mt-1 text-xs text-slate-500">Se subir de novo uma destas datas, a prévia avisa e compara: igual é descartado; diferente fica o de maior valor no mês.</p>
           <div className="mt-2 flex flex-wrap gap-2">
             {listaDatas.map(([base, d]) => (
