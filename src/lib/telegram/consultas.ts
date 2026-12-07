@@ -11,6 +11,7 @@ import { dadosPainel } from "../painel";
 import { chave } from "../dias-uteis";
 import { segundaDaSemana, somarDias } from "../datas";
 import { COMANDOS, MESES, brl, dataBR, esc, listar, normalizar, pct, type Comando } from "./formato";
+import { nomeCliente } from "../nome-curto";
 
 export interface Contexto {
   usuario: {
@@ -143,13 +144,13 @@ export async function textoProgramado(ctx: Contexto, hoje: Date) {
     where: { status: "PREVISTO", dataPrevista: { gte: inicioMes(hoje) } },
     orderBy: { dataPrevista: "asc" },
     take: 200,
-    select: { dataPrevista: true, valor: true, cliente: { select: { razaoSocial: true } }, vendedor: { select: { nome: true } } },
+    select: { dataPrevista: true, valor: true, cliente: { select: { razaoSocial: true, nomeCurto: true } }, vendedor: { select: { nome: true } } },
   }));
   if (!itens.length) return "📦 Nenhum programado em aberto.";
   const total = itens.reduce((s, i) => s + Number(i.valor), 0);
   const atrasados = itens.filter((i) => i.dataPrevista < hoje);
   const linha = (i: (typeof itens)[number]) =>
-    `${i.dataPrevista < hoje ? "⚠️ " : ""}${dataBR(i.dataPrevista)} ${esc(i.cliente.razaoSocial)} — ${brl(Number(i.valor))}${ctx.escopo.tudo && i.vendedor ? ` · ${esc(i.vendedor.nome)}` : ""}`;
+    `${i.dataPrevista < hoje ? "⚠️ " : ""}${dataBR(i.dataPrevista)} ${esc(nomeCliente(i.cliente))} — ${brl(Number(i.valor))}${ctx.escopo.tudo && i.vendedor ? ` · ${esc(i.vendedor.nome)}` : ""}`;
   return [
     `<b>📦 Programado a faturar</b>`,
     `Total: <b>${brl(total)}</b> em ${itens.length} ${itens.length === 1 ? "pedido" : "pedidos"}${atrasados.length ? ` · ⚠️ ${atrasados.length} atrasado(s)` : ""}`,
@@ -171,8 +172,8 @@ export async function textoAgenda(ctx: Contexto, hoje: Date, arg = "") {
       ? { pessoaId: ctx.usuario.vendedorId!, data: { gte: segunda, lt: sabado } }
       : { data: hoje },
     orderBy: [{ data: "asc" }, { criadoEm: "asc" }],
-    select: { data: true, descricao: true, assunto: true, pessoa: { select: { nome: true } } },
-  }));
+    select: { data: true, descricao: true, assunto: true, pessoa: { select: { nome: true } }, cliente: { select: { razaoSocial: true, nomeCurto: true } } },
+  })).then((l) => l.map((i) => ({ ...i, descricao: i.cliente ? nomeCliente(i.cliente) : i.descricao })));
   if (propria) {
     if (!itens.length) return `🗓️ Sua agenda da semana de ${dataBR(segunda)} está vazia.${ctx.escopo.tudo ? "\nPara ver a de todos hoje: <code>/agenda todos</code>" : ""}`;
     const porDia = new Map<string, typeof itens>();
@@ -192,13 +193,13 @@ export async function textoAgenda(ctx: Contexto, hoje: Date, arg = "") {
 export async function aniversariantes(escopo: Escopo, hoje: Date, dias: number) {
   const contatos = await comEscopo(escopo, (tx) => tx.contato.findMany({
     where: { aniversario: { not: null }, cliente: { id: { not: "" } } }, // join força o RLS do cliente
-    select: { nome: true, cargo: true, telefone: true, aniversario: true, cliente: { select: { razaoSocial: true } } },
+    select: { nome: true, cargo: true, telefone: true, aniversario: true, cliente: { select: { razaoSocial: true, nomeCurto: true } } },
   }));
   const porMmdd = new Map<string, Date>();
   for (let i = 0; i <= dias; i++) { const d = somarDias(hoje, i); porMmdd.set(chave(d).slice(5), d); }
   return contatos
     .filter((c) => c.aniversario && porMmdd.has(chave(c.aniversario).slice(5)))
-    .map((c) => ({ nome: c.nome, cargo: c.cargo, telefone: c.telefone, empresa: c.cliente.razaoSocial, dia: porMmdd.get(chave(c.aniversario!).slice(5))! }))
+    .map((c) => ({ nome: c.nome, cargo: c.cargo, telefone: c.telefone, empresa: nomeCliente(c.cliente), dia: porMmdd.get(chave(c.aniversario!).slice(5))! }))
     .sort((a, b) => a.dia.getTime() - b.dia.getTime() || a.nome.localeCompare(b.nome));
 }
 
@@ -232,14 +233,14 @@ export async function tarefasPendentes(ctx: Contexto, ate: Date) {
     },
     orderBy: [{ prazo: "asc" }, { prioridade: "desc" }],
     take: 100,
-    select: { titulo: true, prazo: true, prioridade: true, produto: true, cliente: { select: { razaoSocial: true } } },
+    select: { titulo: true, prazo: true, prioridade: true, produto: true, cliente: { select: { razaoSocial: true, nomeCurto: true } } },
   }));
 }
 
 export const linhaTarefa = (hoje: Date) => (t: Awaited<ReturnType<typeof tarefasPendentes>>[number]) => {
   const k = chave(t.prazo!), h = chave(hoje);
   const marca = k < h ? "⚠️ venceu" : k === h ? "⏰ hoje" : "📌";
-  return `${marca} ${dataBR(t.prazo!)} · <b>${esc(t.cliente.razaoSocial)}</b>: ${esc(t.titulo)}${t.produto ? ` (${esc(t.produto)})` : ""}${t.prioridade === "ALTA" || t.prioridade === "URGENTE" ? ` · prioridade ${PRIORIDADE[t.prioridade]}` : ""}`;
+  return `${marca} ${dataBR(t.prazo!)} · <b>${esc(nomeCliente(t.cliente))}</b>: ${esc(t.titulo)}${t.produto ? ` (${esc(t.produto)})` : ""}${t.prioridade === "ALTA" || t.prioridade === "URGENTE" ? ` · prioridade ${PRIORIDADE[t.prioridade]}` : ""}`;
 };
 
 export async function textoTarefas(ctx: Contexto, hoje: Date) {
@@ -255,12 +256,12 @@ export async function amostrasACobrar(escopo: Escopo, ate: Date) {
     where: { status: { in: ["ENVIADA", "EM_TESTE"] }, cobrarEm: { not: null, lte: ate } },
     orderBy: { cobrarEm: "asc" },
     take: 100,
-    select: { produto: true, contato: true, cobrarEm: true, dataEnvio: true, cliente: { select: { razaoSocial: true } } },
+    select: { produto: true, contato: true, cobrarEm: true, dataEnvio: true, cliente: { select: { razaoSocial: true, nomeCurto: true } } },
   }));
 }
 
 export const linhaAmostra = (hoje: Date) => (a: Awaited<ReturnType<typeof amostrasACobrar>>[number]) =>
-  `${chave(a.cobrarEm!) <= chave(hoje) ? "⚠️" : "🧪"} ${dataBR(a.cobrarEm!)} · <b>${esc(a.cliente.razaoSocial)}</b>: ${esc(a.produto)}${a.contato ? ` · falar com ${esc(a.contato)}` : ""} <i>(enviada ${dataBR(a.dataEnvio)})</i>`;
+  `${chave(a.cobrarEm!) <= chave(hoje) ? "⚠️" : "🧪"} ${dataBR(a.cobrarEm!)} · <b>${esc(nomeCliente(a.cliente))}</b>: ${esc(a.produto)}${a.contato ? ` · falar com ${esc(a.contato)}` : ""} <i>(enviada ${dataBR(a.dataEnvio)})</i>`;
 
 export async function textoAmostras(ctx: Contexto, hoje: Date) {
   const lista = await amostrasACobrar(ctx.escopo, somarDias(hoje, 3));
@@ -278,21 +279,23 @@ export async function textoCliente(ctx: Contexto, hoje: Date, busca: string) {
       where: { OR: [
         { razaoSocial: { contains: q, mode: "insensitive" } },
         { nomeFantasia: { contains: q, mode: "insensitive" } },
+        { nomeCurto: { contains: q, mode: "insensitive" } },
         { codigo: q },
       ] },
       orderBy: { razaoSocial: "asc" },
       take: 10,
-      select: { id: true, razaoSocial: true, codigo: true, cidade: true, uf: true, prazo: true, vendedor: { select: { nome: true } } },
+      select: { id: true, razaoSocial: true, nomeCurto: true, codigo: true, cidade: true, uf: true, prazo: true, vendedor: { select: { nome: true } } },
     });
     if (!achados.length) return `Não achei cliente com "${esc(q)}"${ctx.escopo.tudo ? "" : " na sua carteira"}.`;
-    const exato = achados.find((c) => c.razaoSocial.toLowerCase() === q.toLowerCase() || c.codigo === q);
+    const exato = achados.find((c) => c.razaoSocial.toLowerCase() === q.toLowerCase() || c.nomeCurto?.toLowerCase() === q.toLowerCase() || c.codigo === q);
     if (achados.length > 1 && !exato) {
       return [`Achei ${achados.length}${achados.length === 10 ? "+" : ""} clientes. Qual deles?`, "",
-        ...achados.map((c) => `• <code>/cliente ${esc(c.codigo ?? c.razaoSocial)}</code> ${c.codigo ? esc(c.razaoSocial) : ""}`)].join("\n");
+        ...achados.map((c) => `• <code>/cliente ${esc(c.codigo ?? nomeCliente(c))}</code> ${c.codigo ? esc(nomeCliente(c)) : ""}`)].join("\n");
     }
     const c = exato ?? achados[0];
     const cabecalho = [
-      `<b>🏢 ${esc(c.razaoSocial)}</b>${c.codigo ? ` (${esc(c.codigo)})` : ""}`,
+      `<b>🏢 ${esc(nomeCliente(c))}</b>${c.codigo ? ` (${esc(c.codigo)})` : ""}`,
+      nomeCliente(c) !== c.razaoSocial ? esc(c.razaoSocial) : null,
       [c.cidade, c.uf].filter(Boolean).map((x) => esc(x!)).join("/") || null,
       `Vendedor: ${c.vendedor ? esc(c.vendedor.nome) : "sem vendedor"}${c.prazo && ctx.permissoes.has("faturamento.ver") ? ` · prazo ${esc(c.prazo)}` : ""}`,
     ].filter((x) => x !== null);

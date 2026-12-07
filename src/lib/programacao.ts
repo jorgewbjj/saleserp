@@ -2,6 +2,7 @@ import { faturadoPorDiaRelatorio } from "./relatorio-faturado";
 import { comEscopo, prisma, type Escopo } from "./db";
 import { chave, ehDiaUtil, feriadosNacionais } from "./dias-uteis";
 import { iso, somarDias } from "./datas";
+import { nomeCliente } from "@/lib/nome-curto";
 
 /**
  * Dados da página inicial "Programação" (equivale à foto diária):
@@ -38,7 +39,7 @@ export async function dadosProgramacao(escopo: Escopo, segunda: Date, hoje: Date
       tx.agendaVisita.findMany({
         where: { data: { gte: segunda, lt: sabado } },
         orderBy: { criadoEm: "asc" },
-        select: { id: true, data: true, pessoaId: true, descricao: true, assunto: true, clienteId: true },
+        select: { id: true, data: true, pessoaId: true, descricao: true, assunto: true, clienteId: true, cliente: { select: { razaoSocial: true, nomeCurto: true } } },
       }),
       tx.notaFiscal.groupBy({ by: ["dataEmissao"], _sum: { valorTotal: true }, where: { dataEmissao: { gte: segunda, lt: sabado } } }),
       tx.programacao.findMany({
@@ -46,20 +47,20 @@ export async function dadosProgramacao(escopo: Escopo, segunda: Date, hoje: Date
         where: { status: "PREVISTO", dataPrevista: { gte: new Date(Date.UTC(hoje.getUTCFullYear(), hoje.getUTCMonth(), 1)) } },
         orderBy: { dataPrevista: "asc" },
         take: 60,
-        include: { cliente: { select: { razaoSocial: true } }, vendedor: { select: { nome: true } } },
+        include: { cliente: { select: { razaoSocial: true, nomeCurto: true } }, vendedor: { select: { nome: true } } },
       }),
       tx.contato.findMany({
         where: { aniversario: { not: null }, cliente: { id: { not: "" } } }, // join força o RLS do cliente
-        select: { nome: true, cargo: true, aniversario: true, cliente: { select: { razaoSocial: true } } },
+        select: { nome: true, cargo: true, aniversario: true, cliente: { select: { razaoSocial: true, nomeCurto: true } } },
       }),
-      tx.cliente.findMany({ select: { id: true, razaoSocial: true }, orderBy: { razaoSocial: "asc" }, take: 2000 }),
+      tx.cliente.findMany({ select: { id: true, razaoSocial: true, nomeCurto: true }, orderBy: { razaoSocial: "asc" }, take: 2000 }),
     ]);
 
     // Agenda indexada por pessoa + dia
     const celulas: Record<string, ItemAgenda[]> = {};
     for (const a of agenda) {
       const k = `${a.pessoaId}|${chave(a.data)}`;
-      (celulas[k] ??= []).push({ id: a.id, descricao: a.descricao, assunto: a.assunto, clienteId: a.clienteId });
+      (celulas[k] ??= []).push({ id: a.id, descricao: a.cliente ? nomeCliente(a.cliente) : a.descricao, assunto: a.assunto, clienteId: a.clienteId });
     }
 
     const faturadoDia = new Map(fatDias.map((f) => [chave(f.dataEmissao), Number(f._sum.valorTotal ?? 0)]));
@@ -77,12 +78,12 @@ export async function dadosProgramacao(escopo: Escopo, segunda: Date, hoje: Date
     const mmddSemana = new Map([0, 1, 2, 3, 4, 5, 6].map((i) => somarDias(segunda, i)).map((d) => [chave(d).slice(5), d]));
     const aniversariantes = contatos
       .filter((c) => c.aniversario && mmddSemana.has(chave(c.aniversario).slice(5)))
-      .map((c) => ({ nome: c.nome, cargo: c.cargo, empresa: c.cliente.razaoSocial, dia: mmddSemana.get(chave(c.aniversario!).slice(5))! }))
+      .map((c) => ({ nome: c.nome, cargo: c.cargo, empresa: nomeCliente(c.cliente), dia: mmddSemana.get(chave(c.aniversario!).slice(5))! }))
       .sort((a, b) => a.dia.getTime() - b.dia.getTime() || a.nome.localeCompare(b.nome));
     const mmddHoje = chave(hoje).slice(5);
     const aniversariantesHoje = contatos
       .filter((c) => c.aniversario && chave(c.aniversario).slice(5) === mmddHoje)
-      .map((c) => ({ nome: c.nome, cargo: c.cargo, empresa: c.cliente.razaoSocial }))
+      .map((c) => ({ nome: c.nome, cargo: c.cargo, empresa: nomeCliente(c.cliente) }))
       .sort((a, b) => a.nome.localeCompare(b.nome));
 
     return {
@@ -92,13 +93,13 @@ export async function dadosProgramacao(escopo: Escopo, segunda: Date, hoje: Date
       faturadoDia,
       faturadoSemana: [...faturadoDia.values()].reduce((s, v) => s + v, 0),
       programado: programado.map((p) => ({
-        id: p.id, cliente: p.cliente.razaoSocial, vendedor: p.vendedor?.nome ?? null, data: p.dataPrevista, valor: Number(p.valor),
+        id: p.id, cliente: nomeCliente(p.cliente), vendedor: p.vendedor?.nome ?? null, data: p.dataPrevista, valor: Number(p.valor),
       })),
       dolar: cotacao ? { data: cotacao.data, valor: Number(cotacao.valor), fonte: cotacao.fonte, atualizadoEm: cotacao.atualizadoEm } : null,
       aniversariantes,
       aniversariantesHoje,
-      nomesClientes: clientes.map((c) => c.razaoSocial),
-      clientes: clientes.map((c) => ({ id: c.id, nome: c.razaoSocial })),
+      nomesClientes: clientes.map(nomeCliente).sort((a, b) => a.localeCompare(b)),
+      clientes: clientes.map((c) => ({ id: c.id, nome: nomeCliente(c), completo: c.razaoSocial })).sort((a, b) => a.nome.localeCompare(b.nome)),
     };
   });
 }

@@ -1,6 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { comEscopo, type Escopo } from "./db";
 import { rotuloMes } from "./vendas";
+import { nomeCliente } from "@/lib/nome-curto";
 
 type Tx = Prisma.TransactionClient;
 
@@ -72,9 +73,9 @@ export async function listaProdutos(escopo: Escopo, f: FiltroProdutos, verMargem
     const [linhas, ant, cliente, vendedores, clientes] = await Promise.all([
       tx.vendaMensal.findMany({ where: { ...base, ...whereMeses(per.meses) }, select: { ano: true, mes: true, produtoId: true, clienteId: true, valor: true, quantidade: true } }),
       tx.vendaMensal.groupBy({ by: ["produtoId"], where: { ...base, ...whereMeses(per.anteriores) }, _sum: { valor: true } }),
-      f.clienteId ? tx.cliente.findUnique({ where: { id: f.clienteId }, select: { id: true, razaoSocial: true, codigo: true } }) : null,
+      f.clienteId ? tx.cliente.findUnique({ where: { id: f.clienteId }, select: { id: true, razaoSocial: true, nomeCurto: true, codigo: true } }) : null,
       escopo.tudo ? tx.vendedor.findMany({ where: { tipo: "VENDEDOR" }, orderBy: [{ ordem: "asc" }, { nome: "asc" }], select: { id: true, nome: true } }) : [],
-      tx.cliente.findMany({ where: { vendas: { some: {} } }, orderBy: { razaoSocial: "asc" }, select: { id: true, razaoSocial: true, codigo: true } }),
+      tx.cliente.findMany({ where: { vendas: { some: {} } }, orderBy: { razaoSocial: "asc" }, select: { id: true, razaoSocial: true, nomeCurto: true, codigo: true } }),
     ]);
     const prods = await tx.produto.findMany({ where: { id: { in: [...new Set(linhas.map((l) => l.produtoId))] } }, select: { id: true, codigo: true, descricao: true, ativo: true } });
     const precos = verMargem ? await ultimosPrecos(tx, f.clienteId ? { clienteId: f.clienteId } : {}) : null;
@@ -126,7 +127,7 @@ export async function detalheProduto(escopo: Escopo, produtoId: string, f: Filtr
     const ultimaCompra = new Map<string, number>();
     for (const u of ultimas) if (!ultimaCompra.has(u.clienteId)) ultimaCompra.set(u.clienteId, idxMes(u.ano, u.mes));
     const ids = [...new Set([...noPeriodo.map((l) => l.clienteId), ...anterior.map((a) => a.clienteId)])];
-    const clientes = await tx.cliente.findMany({ where: { id: { in: ids } }, select: { id: true, codigo: true, razaoSocial: true, vendedor: { select: { nome: true } } } });
+    const clientes = await tx.cliente.findMany({ where: { id: { in: ids } }, select: { id: true, codigo: true, razaoSocial: true, nomeCurto: true, vendedor: { select: { nome: true } } } });
     const nome = new Map(clientes.map((c) => [c.id, c]));
     const precos = verMargem ? await ultimosPrecos(tx, { produtoId }) : null;
     // Histórico de preço médio (todas as datas base), para o gráfico de preço
@@ -147,7 +148,7 @@ export async function detalheProduto(escopo: Escopo, produtoId: string, f: Filtr
       const a = acc.get(id) ?? { valor: 0, quantidade: 0, porMes: per.meses.map(() => 0), qtdMes: per.meses.map(() => 0) };
       const c = nome.get(id);
       return {
-        id, codigo: c?.codigo ?? null, nome: c?.razaoSocial ?? "?", vendedor: c?.vendedor?.nome ?? null,
+        id, codigo: c?.codigo ?? null, nome: c ? nomeCliente(c) : "?", vendedor: c?.vendedor?.nome ?? null,
         ...a, anterior: antMap.get(id) ?? 0, ultima: ultimaCompra.get(id) ?? null,
         preco: precos?.mapa.get(`${id}|${produtoId}`) ?? null,
       };

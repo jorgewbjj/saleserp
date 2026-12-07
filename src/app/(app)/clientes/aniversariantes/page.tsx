@@ -11,6 +11,7 @@ import { sugerirCliente, type PlanilhaAniversarios } from "@/lib/importacao/aniv
 import { ImportarAniversarios } from "./form-importar";
 import { confirmarAniversarios, descartarAniversarios } from "./importar";
 import { LinhaGrupo, type GrupoPrevia } from "./previa";
+import { nomeCliente } from "@/lib/nome-curto";
 
 const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 const dd = (n: number) => String(n).padStart(2, "0");
@@ -26,14 +27,14 @@ export default async function Aniversariantes({ searchParams }: { searchParams: 
   const { contatos, clientes } = await comEscopo(escopo, async (tx) => ({
     contatos: await tx.contato.findMany({
       where: { aniversario: { not: null }, cliente: { id: { not: "" } } }, // join aplica o RLS do cliente
-      select: { id: true, nome: true, cargo: true, aniversario: true, clienteId: true, cliente: { select: { razaoSocial: true } } },
+      select: { id: true, nome: true, cargo: true, aniversario: true, clienteId: true, cliente: { select: { razaoSocial: true, nomeCurto: true } } },
     }),
-    clientes: await tx.cliente.findMany({ select: { id: true, razaoSocial: true }, orderBy: { razaoSocial: "asc" }, take: 3000 }),
+    clientes: await tx.cliente.findMany({ select: { id: true, razaoSocial: true, nomeCurto: true }, orderBy: { razaoSocial: "asc" }, take: 3000 }),
   }));
 
   const lista = contatos
-    .map((c) => ({ ...c, mes: c.aniversario!.getUTCMonth() + 1, dia: c.aniversario!.getUTCDate(), empresa: c.cliente.razaoSocial }))
-    .filter((c) => !q || c.nome.toLowerCase().includes(q) || c.empresa.toLowerCase().includes(q));
+    .map((c) => ({ ...c, mes: c.aniversario!.getUTCMonth() + 1, dia: c.aniversario!.getUTCDate(), empresa: nomeCliente(c.cliente) }))
+    .filter((c) => !q || c.nome.toLowerCase().includes(q) || c.empresa.toLowerCase().includes(q) || c.cliente.razaoSocial.toLowerCase().includes(q));
   // Ordena a partir de hoje: os próximos aniversários primeiro
   const distancia = (m: number, d: number) => ((m - mmHoje) * 31 + (d - ddHoje) + 12 * 31) % (12 * 31);
   lista.sort((a, b) => distancia(a.mes, a.dia) - distancia(b.mes, b.dia) || a.nome.localeCompare(b.nome));
@@ -86,8 +87,8 @@ export default async function Aniversariantes({ searchParams }: { searchParams: 
             </div>
           </fieldset>
           <div className="text-xs font-medium text-slate-600">Empresa
-            <BuscaEmpresa className="mt-1" name="empresa" modo="nome" obrigatorio valor={editando?.cliente.razaoSocial ?? ""}
-              opcoes={[...new Set(clientes.map((c) => c.razaoSocial))].map((n) => ({ id: n, nome: n }))} placeholder="Busque ou digite uma empresa nova" />
+            <BuscaEmpresa className="mt-1" name="empresa" modo="nome" obrigatorio valor={editando ? nomeCliente(editando.cliente) : ""}
+              opcoes={[...new Map(clientes.map((c) => [nomeCliente(c), { id: nomeCliente(c), nome: nomeCliente(c), completo: c.razaoSocial }])).values()]} placeholder="Busque ou digite uma empresa nova" />
           </div>
           <div className="flex gap-2">
             <button className="btn flex-1 sm:flex-none">{editando ? "Salvar" : "Cadastrar"}</button>
@@ -143,7 +144,7 @@ async function montarPrevia(id: string) {
   const imp = await prisma.importacao.findUnique({ where: { id } });
   if (!imp || imp.tipo !== "ANIVERSARIOS" || imp.status !== "PREVIA") return null;
   const p = imp.conteudo as unknown as PlanilhaAniversarios;
-  const clientes = await comEscopo(ESCOPO_SISTEMA, (tx) => tx.cliente.findMany({ select: { id: true, razaoSocial: true, nomeFantasia: true }, orderBy: { razaoSocial: "asc" } }));
+  const clientes = await comEscopo(ESCOPO_SISTEMA, (tx) => tx.cliente.findMany({ select: { id: true, razaoSocial: true, nomeFantasia: true, nomeCurto: true }, orderBy: { razaoSocial: "asc" } }));
   const grupos: GrupoPrevia[] = p.grupos.map((g, i) => {
     // Sem empresa e ex-funcionários vão para "Avulsos"
     const avulso = g.tipo === "sem" || g.tipo === "ex";

@@ -13,6 +13,7 @@ import { confirmarAmostras, descartarAmostras } from "./importar";
 import { compararPrevia } from "@/lib/amostras-previa";
 import { prisma } from "@/lib/db";
 import type { RelatorioAmostras } from "@/lib/importacao/amostras";
+import { nomeCliente } from "@/lib/nome-curto";
 
 const ROTULO: Record<StatusAmostra, string> = {
   ENVIADA: "Enviada", EM_TESTE: "Em teste", APROVADA: "Aprovada", REPROVADA: "Reprovada", SEM_RETORNO: "Sem retorno",
@@ -53,6 +54,7 @@ export default async function Amostras({ searchParams }: {
       { produto: { contains: q, mode: "insensitive" } },
       { contato: { contains: q, mode: "insensitive" } },
       { cliente: { razaoSocial: { contains: q, mode: "insensitive" } } },
+      { cliente: { nomeCurto: { contains: q, mode: "insensitive" } } },
     ] } : {}),
   };
 
@@ -60,11 +62,11 @@ export default async function Amostras({ searchParams }: {
     lista: await tx.amostra.findMany({
       where, take: 300,
       orderBy: f === "abertas" || f === "cobrar" ? [{ cobrarEm: { sort: "asc", nulls: "last" } }, { dataEnvio: "asc" }] : [{ dataEnvio: "desc" }],
-      include: { cliente: { select: { razaoSocial: true } }, vendedor: { select: { nome: true } } },
+      include: { cliente: { select: { razaoSocial: true, nomeCurto: true } }, vendedor: { select: { nome: true } } },
     }),
     contagem: await tx.amostra.groupBy({ by: ["status"], _count: true }),
     nCobrar: await tx.amostra.count({ where: aCobrar }),
-    clientes: pode ? await tx.cliente.findMany({ select: { id: true, razaoSocial: true, codigo: true }, orderBy: { razaoSocial: "asc" }, take: 3000 }) : [],
+    clientes: pode ? await tx.cliente.findMany({ select: { id: true, razaoSocial: true, nomeCurto: true, codigo: true }, orderBy: { razaoSocial: "asc" }, take: 3000 }) : [],
     produtos: pode ? await tx.produto.findMany({ where: { ativo: true }, select: { descricao: true }, orderBy: { descricao: "asc" }, take: 3000 }) : [],
     editando: sp.editar ? await tx.amostra.findUnique({ where: { id: sp.editar } }) : null,
   }));
@@ -143,7 +145,7 @@ export default async function Amostras({ searchParams }: {
             <input type="hidden" name="qs" value={qsBase} />
             <div className="text-xs font-medium text-slate-600 sm:col-span-2">Cliente
               <BuscaEmpresa className="mt-1" name="clienteId" obrigatorio valor={editando?.clienteId ?? ""}
-                opcoes={clientes.map((c) => ({ id: c.id, nome: c.razaoSocial, codigo: c.codigo }))} />
+                opcoes={clientes.map((c) => ({ id: c.id, nome: nomeCliente(c), codigo: c.codigo, completo: c.razaoSocial }))} />
             </div>
             <div className="text-xs font-medium text-slate-600 sm:col-span-2">Produto
               <BuscaEmpresa className="mt-1" name="produto" modo="nome" obrigatorio valor={editando?.produto ?? ""}
@@ -210,7 +212,7 @@ export default async function Amostras({ searchParams }: {
               <li key={a.id} className={`px-3 py-3 sm:px-4 ${atrasada ? "bg-amber-50/60" : ""}`}>
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <div className="truncate text-xs font-bold uppercase text-slate-500">{a.cliente.razaoSocial}</div>
+                    <div className="truncate text-xs font-bold uppercase text-slate-500">{nomeCliente(a.cliente)}</div>
                     <div className="font-semibold">{a.produto}{a.quantidade && <span className="font-normal text-slate-500"> · {a.quantidade}</span>}</div>
                   </div>
                   <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${COR[a.status]}`}>{ROTULO[a.status]}</span>
@@ -237,7 +239,7 @@ export default async function Amostras({ searchParams }: {
                     <Link href={`/clientes/amostras?${qsBase ? `${qsBase}&` : ""}editar=${a.id}`} className="rounded-lg px-2 py-1 text-xs font-medium text-blue-600">
                       {aberta ? "editar / resultado" : "editar"}
                     </Link>
-                    <span className="ml-auto"><BotaoExcluir id={a.id} nome={`${a.produto} (${a.cliente.razaoSocial})`} acao={excluirAmostra} extra={{ qs: qsBase }} pergunta={`Excluir a amostra de ${a.produto}?`} /></span>
+                    <span className="ml-auto"><BotaoExcluir id={a.id} nome={`${a.produto} (${nomeCliente(a.cliente)})`} acao={excluirAmostra} extra={{ qs: qsBase }} pergunta={`Excluir a amostra de ${a.produto}?`} /></span>
                   </div>
                 )}
               </li>

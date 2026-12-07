@@ -10,6 +10,7 @@ import { ESCOPO_SISTEMA, comEscopo, prisma } from "../db";
 import { chave } from "../dias-uteis";
 import { enviarTexto } from "./api";
 import { brl, dataBR, esc, listar } from "./formato";
+import { nomeCliente } from "../nome-curto";
 import {
   amostrasACobrar, aniversariantes, contextoPorUsuario, linhaAmostra, linhaAniversario, linhaTarefa,
   tarefasPendentes, textoFaturado, type Contexto,
@@ -137,7 +138,7 @@ export async function avisarProgramadosNovos(hoje: Date) {
       take: 500,
       select: {
         id: true, status: true, dataPrevista: true, valor: true, vendedorId: true,
-        cliente: { select: { razaoSocial: true } }, vendedor: { select: { nome: true } },
+        cliente: { select: { razaoSocial: true, nomeCurto: true } }, vendedor: { select: { nome: true } },
       },
     });
     if (lista.length) await tx.programacao.updateMany({ where: { id: { in: lista.map((p) => p.id) } }, data: { avisadoTelegram: true } });
@@ -154,7 +155,7 @@ export async function avisarProgramadosNovos(hoje: Date) {
       const total = meus.reduce((s, p) => s + Number(p.valor), 0);
       const texto = [
         `<b>📦 ${meus.length === 1 ? "Programado novo" : `${meus.length} programados novos`}</b>${meus.length > 1 ? ` · ${brl(total)}` : ""}`,
-        listar(meus, (p) => `${p.dataPrevista < hoje ? "⚠️ " : ""}${dataBR(p.dataPrevista)} ${esc(p.cliente.razaoSocial)} — <b>${brl(Number(p.valor))}</b>${ctx.escopo.tudo && p.vendedor ? ` · ${esc(p.vendedor.nome)}` : ""}`, 25),
+        listar(meus, (p) => `${p.dataPrevista < hoje ? "⚠️ " : ""}${dataBR(p.dataPrevista)} ${esc(nomeCliente(p.cliente))} — <b>${brl(Number(p.valor))}</b>${ctx.escopo.tudo && p.vendedor ? ` · ${esc(p.vendedor.nome)}` : ""}`, 25),
       ].join("\n");
       if (!(await enviarRegistrado({ usuarioId: u.id, chatId: u.telegramChatId! }, "programado", texto))) n++;
     } catch (e) {

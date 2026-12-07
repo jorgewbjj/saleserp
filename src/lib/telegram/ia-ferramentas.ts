@@ -17,6 +17,9 @@ import type { Permissao } from "../rbac";
 import { aniversariantes, amostrasACobrar, type Contexto } from "./consultas";
 import { esquemaLivre, rodarSql } from "./ia-sql";
 import { melhores, notaBusca } from "./busca";
+import { nomeCliente } from "../nome-curto";
+
+const nomeDe = (c: { razaoSocial: string; nomeCurto: string | null } | undefined) => (c ? nomeCliente(c) : "?");
 
 type Tx = Prisma.TransactionClient;
 type Args = Record<string, unknown>;
@@ -54,9 +57,9 @@ const whereMeses = (meses: number[]): Prisma.VendaMensalWhereInput => ({ OR: mes
 /** Clientes (da carteira visível) parecidos com o texto: acentos, espaços e pontuação não importam. */
 async function acharClientes(tx: Tx, q: string, max = 10) {
   const todos = await tx.cliente.findMany({
-    select: { id: true, razaoSocial: true, nomeFantasia: true, codigo: true, cidade: true, uf: true, vendedor: { select: { nome: true } } },
+    select: { id: true, razaoSocial: true, nomeFantasia: true, nomeCurto: true, codigo: true, cidade: true, uf: true, vendedor: { select: { nome: true } } },
   });
-  return melhores(todos, (c) => notaBusca(q, c.razaoSocial, c.nomeFantasia, c.codigo), max).map((x) => x.item);
+  return melhores(todos, (c) => notaBusca(q, c.razaoSocial, c.nomeFantasia, c.nomeCurto, c.codigo), max).map((x) => x.item);
 }
 
 /** Produtos parecidos com o texto (código ou descrição). */
@@ -178,7 +181,7 @@ const FERRAMENTAS: Ferramenta[] = [
         lista = lista.slice(0, limite);
         const ids = lista.map((x) => x.id);
         const [clientes, ultMes] = await Promise.all([
-          tx.cliente.findMany({ where: { id: { in: ids } }, select: { id: true, razaoSocial: true, codigo: true, vendedor: { select: { nome: true } } } }),
+          tx.cliente.findMany({ where: { id: { in: ids } }, select: { id: true, razaoSocial: true, nomeCurto: true, codigo: true, vendedor: { select: { nome: true } } } }),
           ultimaCompra(tx, ids),
         ]);
         const cli = new Map(clientes.map((c) => [c.id, c]));
@@ -187,7 +190,7 @@ const FERRAMENTAS: Ferramenta[] = [
           periodo: p.rotulo, comparado_com: `${fmtMes(p.de - 12)} a ${fmtMes(p.ate - 12)}`, ordem,
           total_periodo: r2(total), clientes_com_compra: atual.filter((l) => num(l._sum.valor) > 0).length,
           clientes: lista.map((x) => ({
-            cliente_id: x.id, cliente: cli.get(x.id)?.razaoSocial ?? "?", codigo: cli.get(x.id)?.codigo ?? null,
+            cliente_id: x.id, cliente: nomeDe(cli.get(x.id)), codigo: cli.get(x.id)?.codigo ?? null,
             vendedor: cli.get(x.id)?.vendedor?.nome ?? null,
             faturado: r2(x.atual), ano_anterior: r2(x.anterior), variacao: r2(x.dif),
             variacao_pct: x.anterior > 0 ? r2((x.atual / x.anterior - 1) * 100) : null,
@@ -232,12 +235,12 @@ const FERRAMENTAS: Ferramenta[] = [
           for (let i = c.ultimo - 11; i <= c.ultimo; i++) antes += c.valores.get(i) ?? 0;
           return { id, ultimo: c.ultimo, antes };
         }).sort((x, y) => y.antes - x.antes).slice(0, limite);
-        const clientes = await tx.cliente.findMany({ where: { id: { in: parados.map((p) => p.id) } }, select: { id: true, razaoSocial: true, vendedor: { select: { nome: true } } } });
+        const clientes = await tx.cliente.findMany({ where: { id: { in: parados.map((p) => p.id) } }, select: { id: true, razaoSocial: true, nomeCurto: true, vendedor: { select: { nome: true } } } });
         const cli = new Map(clientes.map((c) => [c.id, c]));
         return {
           ultimo_mes_com_dados: fmtMes(ultimoMes), sem_compra_desde: fmtMes(corte),
           clientes: parados.map((p) => ({
-            cliente_id: p.id, cliente: cli.get(p.id)?.razaoSocial ?? "?", vendedor: cli.get(p.id)?.vendedor?.nome ?? null,
+            cliente_id: p.id, cliente: nomeDe(cli.get(p.id)), vendedor: cli.get(p.id)?.vendedor?.nome ?? null,
             ultima_compra: fmtMes(p.ultimo), comprava_12m_antes_de_parar: r2(p.antes),
           })),
         };
@@ -333,7 +336,7 @@ const FERRAMENTAS: Ferramenta[] = [
         const nome = new Map(prods.map((x) => [x.id, x]));
         const lista = [...porProd.entries()].filter(([, x]) => x.valor !== 0 || x.qtd !== 0).sort((x, y) => y[1].valor - x[1].valor).slice(0, 40);
         return {
-          clientes: clientes.map((c) => c.razaoSocial), periodo: p.rotulo,
+          clientes: clientes.map(nomeCliente), periodo: p.rotulo,
           ultimo_mes_com_compra: ultima ? fmtMes(idx(ultima.ano, ultima.mes)) : null,
           total_periodo: r2(lista.reduce((t, [, x]) => t + x.valor, 0)),
           produtos: lista.map(([id, x]) => ({ produto: nome.get(id)?.descricao ?? "?", codigo: nome.get(id)?.codigo ?? null, faturado: r2(x.valor), quantidade: r2(x.qtd), por_mes: x.meses })),
@@ -367,13 +370,13 @@ const FERRAMENTAS: Ferramenta[] = [
           if (num(l._sum.valor) > 0) x.ultimo = Math.max(x.ultimo, idx(l.ano, l.mes));
           porCli.set(l.clienteId, x);
         }
-        const clientes = await tx.cliente.findMany({ where: { id: { in: [...porCli.keys()] } }, select: { id: true, razaoSocial: true, vendedor: { select: { nome: true } } } });
+        const clientes = await tx.cliente.findMany({ where: { id: { in: [...porCli.keys()] } }, select: { id: true, razaoSocial: true, nomeCurto: true, vendedor: { select: { nome: true } } } });
         const cli = new Map(clientes.map((c) => [c.id, c]));
         const lista = [...porCli.entries()].filter(([, x]) => x.valor > 0).sort((x, y) => y[1].valor - x[1].valor).slice(0, 40);
         return {
           produtos_encontrados: produtos.map((x) => `${x.descricao} (${x.codigo})`), periodo: p.rotulo,
           total_periodo: r2(lista.reduce((t, [, x]) => t + x.valor, 0)), numero_de_clientes: lista.length,
-          clientes: lista.map(([id, x]) => ({ cliente: cli.get(id)?.razaoSocial ?? "?", vendedor: cli.get(id)?.vendedor?.nome ?? null, faturado: r2(x.valor), quantidade: r2(x.qtd), ultimo_mes: x.ultimo >= 0 ? fmtMes(x.ultimo) : null })),
+          clientes: lista.map(([id, x]) => ({ cliente: nomeDe(cli.get(id)), vendedor: cli.get(id)?.vendedor?.nome ?? null, faturado: r2(x.valor), quantidade: r2(x.qtd), ultimo_mes: x.ultimo >= 0 ? fmtMes(x.ultimo) : null })),
           ...(lista.length ? {} : { aviso: "Nenhuma compra desse produto no período (na carteira do usuário)." }),
         };
       });
@@ -392,7 +395,7 @@ const FERRAMENTAS: Ferramenta[] = [
       return comEscopo(ctx.escopo, async (tx) => {
         const achados = await acharClientes(tx, q, 15);
         return achados.length
-          ? { clientes: achados.map((c) => ({ cliente_id: c.id, cliente: c.razaoSocial, fantasia: c.nomeFantasia, codigo: c.codigo, cidade: c.cidade, uf: c.uf, vendedor: c.vendedor?.nome ?? null })) }
+          ? { clientes: achados.map((c) => ({ cliente_id: c.id, cliente: nomeCliente(c), razao_social: c.razaoSocial, fantasia: c.nomeFantasia, codigo: c.codigo, cidade: c.cidade, uf: c.uf, vendedor: c.vendedor?.nome ?? null })) }
           : { clientes: [], aviso: "Nenhum cliente parecido na carteira do usuário." };
       });
     },
@@ -411,7 +414,7 @@ const FERRAMENTAS: Ferramenta[] = [
       return comEscopo(ctx.escopo, async (tx) => {
         const c = await tx.cliente.findUnique({
           where: { id },
-          select: { razaoSocial: true, nomeFantasia: true, codigo: true, cidade: true, uf: true, prazo: true, prazoMedio: true, vendedor: { select: { nome: true } },
+          select: { razaoSocial: true, nomeFantasia: true, nomeCurto: true, codigo: true, cidade: true, uf: true, prazo: true, prazoMedio: true, vendedor: { select: { nome: true } },
             contatos: { select: { nome: true, cargo: true, aniversario: true, telefone: true }, take: 20 } },
         });
         if (!c) return { erro: "Cliente não encontrado na carteira do usuário." };
@@ -428,7 +431,7 @@ const FERRAMENTAS: Ferramenta[] = [
         const nomeProd = new Map(produtos.map((p) => [p.id, p]));
         const fat = new Map(porMes.map((m) => [idx(m.ano, m.mes), num(m._sum.valor)]));
         return {
-          cliente: c.razaoSocial, fantasia: c.nomeFantasia, codigo: c.codigo, cidade: c.cidade, uf: c.uf, vendedor: c.vendedor?.nome ?? null,
+          cliente: nomeCliente(c), razao_social: c.razaoSocial, fantasia: c.nomeFantasia, codigo: c.codigo, cidade: c.cidade, uf: c.uf, vendedor: c.vendedor?.nome ?? null,
           prazo_pagamento: verFat ? c.prazo : undefined, prazo_medio_dias: verFat ? c.prazoMedio : undefined,
           faturado_por_mes: verFat ? meses24.map((i) => ({ mes: fmtMes(i), faturado: r2(fat.get(i) ?? 0) })) : "sem permissão",
           produtos_12_meses: verFat ? porProduto.map((p) => ({ produto: nomeProd.get(p.produtoId)?.descricao ?? "?", codigo: nomeProd.get(p.produtoId)?.codigo ?? null, faturado: r2(num(p._sum.valor)), quantidade: r2(num(p._sum.quantidade)) })) : "sem permissão",
@@ -460,11 +463,11 @@ const FERRAMENTAS: Ferramenta[] = [
         const itens = await tx.programacao.findMany({
           where: { status: "PREVISTO", dataPrevista: { gte: de, ...(ate ? { lte: ate } : {}) }, ...(vid ? { vendedorId: vid } : {}) },
           orderBy: { dataPrevista: "asc" }, take: 150,
-          select: { dataPrevista: true, valor: true, pedido: true, cliente: { select: { razaoSocial: true } }, vendedor: { select: { nome: true } } },
+          select: { dataPrevista: true, valor: true, pedido: true, cliente: { select: { razaoSocial: true, nomeCurto: true } }, vendedor: { select: { nome: true } } },
         });
         return {
           total: r2(itens.reduce((s, i) => s + num(i.valor), 0)), quantidade: itens.length,
-          itens: itens.map((i) => ({ data: iso(i.dataPrevista), cliente: i.cliente.razaoSocial, vendedor: i.vendedor?.nome ?? null, valor: r2(num(i.valor)), pedido: i.pedido, atrasado: i.dataPrevista < hoje })),
+          itens: itens.map((i) => ({ data: iso(i.dataPrevista), cliente: nomeCliente(i.cliente), vendedor: i.vendedor?.nome ?? null, valor: r2(num(i.valor)), pedido: i.pedido, atrasado: i.dataPrevista < hoje })),
         };
       });
     },
@@ -484,8 +487,8 @@ const FERRAMENTAS: Ferramenta[] = [
       return comEscopo(ctx.escopo, async (tx) => ({
         visitas: (await tx.agendaVisita.findMany({
           where: { data: { gte: de, lte: ate } }, orderBy: [{ data: "asc" }], take: 200,
-          select: { data: true, descricao: true, assunto: true, pessoa: { select: { nome: true } } },
-        })).map((v) => ({ data: iso(v.data), pessoa: v.pessoa.nome, cliente_ou_local: v.descricao, assunto: v.assunto })),
+          select: { data: true, descricao: true, assunto: true, pessoa: { select: { nome: true } }, cliente: { select: { razaoSocial: true, nomeCurto: true } } },
+        })).map((v) => ({ data: iso(v.data), pessoa: v.pessoa.nome, cliente_ou_local: v.cliente ? nomeCliente(v.cliente) : v.descricao, assunto: v.assunto })),
       }));
     },
   },
@@ -520,14 +523,14 @@ const FERRAMENTAS: Ferramenta[] = [
               ...(sit === "vencidas" ? { prazo: { lt: hoje } } : {}),
             },
             orderBy: [{ prazo: "asc" }], take: 120,
-            select: { titulo: true, produto: true, status: true, prioridade: true, prazo: true, potencial: true, responsaveis: true, cliente: { select: { razaoSocial: true } } },
+            select: { titulo: true, produto: true, status: true, prioridade: true, prazo: true, potencial: true, responsaveis: true, cliente: { select: { razaoSocial: true, nomeCurto: true } } },
           }),
           prisma.vendedor.findMany({ select: { id: true, nome: true } }),
         ]);
         const nome = new Map(pessoas.map((p) => [p.id, p.nome]));
         return {
           ano, situacao: sit, quantidade: lista.length,
-          estrategias: lista.map((e) => ({ cliente: e.cliente.razaoSocial, titulo: e.titulo, produto: e.produto, status: e.status, prioridade: e.prioridade, prazo: iso(e.prazo), potencial: ctx.permissoes.has("faturamento.ver") && e.potencial !== null ? r2(num(e.potencial)) : undefined, responsaveis: e.responsaveis.map((r) => nome.get(r) ?? "?") })),
+          estrategias: lista.map((e) => ({ cliente: nomeCliente(e.cliente), titulo: e.titulo, produto: e.produto, status: e.status, prioridade: e.prioridade, prazo: iso(e.prazo), potencial: ctx.permissoes.has("faturamento.ver") && e.potencial !== null ? r2(num(e.potencial)) : undefined, responsaveis: e.responsaveis.map((r) => nome.get(r) ?? "?") })),
         };
       });
     },
@@ -541,7 +544,7 @@ const FERRAMENTAS: Ferramenta[] = [
     },
     async executar(ctx, a, hoje) {
       const lista = await amostrasACobrar(ctx.escopo, somarDias(hoje, inteiro(a.ate_dias, 0, 365, 30)));
-      return { amostras: lista.map((x) => ({ cliente: x.cliente.razaoSocial, produto: x.produto, contato: x.contato, enviada: iso(x.dataEnvio), cobrar_em: iso(x.cobrarEm), atrasada: !!x.cobrarEm && x.cobrarEm < hoje })) };
+      return { amostras: lista.map((x) => ({ cliente: nomeCliente(x.cliente), produto: x.produto, contato: x.contato, enviada: iso(x.dataEnvio), cobrar_em: iso(x.cobrarEm), atrasada: !!x.cobrarEm && x.cobrarEm < hoje })) };
     },
   },
 ];
