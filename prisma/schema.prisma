@@ -115,6 +115,8 @@ model Cliente {
   codigo          String?        @unique
   razaoSocial     String         @map("razao_social")
   nomeFantasia    String?        @map("nome_fantasia")
+  /// Nome chave mostrado nas telas ("JH"); a razão social continua sendo a chave dos relatórios
+  nomeCurto       String?        @map("nome_curto")
   cnpj            String?        @unique
   cidade          String?
   uf              String?        @db.Char(2)

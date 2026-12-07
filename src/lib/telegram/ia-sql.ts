@@ -84,6 +84,7 @@ export async function esquemaLivre() {
       "venda_mensal = faturado (Relatório 12) por cliente x produto x ano/mes, valor sem IPI; é a fonte do faturado.",
       "programacao = programado (pedidos em aberto); só status PREVISTO está a faturar. Nunca conta como atingido.",
       "meta por vendedor e ano/mes. Atingido = faturado ÷ meta.",
+      "cliente.nome_curto = nome usado pela equipe (ex.: \"JH\"); mostre COALESCE(nome_curto, razao_social) e busque nos dois.",
       "Ligações: cliente.vendedor_id -> vendedor.id; venda_mensal.cliente_id -> cliente.id; venda_mensal.produto_id -> produto.id.",
     ],
   };

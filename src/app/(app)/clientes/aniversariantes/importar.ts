@@ -44,9 +44,11 @@ export async function confirmarAniversarios(form: FormData) {
   const p = imp!.conteudo as unknown as PlanilhaAniversarios;
 
   const r = await comEscopo(ESCOPO_SISTEMA, async (tx) => {
-    const clientes = await tx.cliente.findMany({ select: { id: true, razaoSocial: true, nomeFantasia: true } });
+    const clientes = await tx.cliente.findMany({ select: { id: true, razaoSocial: true, nomeFantasia: true, nomeCurto: true } });
     const porNome = new Map<string, string>();
-    for (const c of clientes) for (const n of [c.nomeFantasia, c.razaoSocial]) if (n) porNome.set(normalizarNome(n), c.id);
+    // Nome curto e fantasia primeiro; a razão social vem por último e vence se coincidir
+    for (const c of clientes) for (const n of [c.nomeCurto, c.nomeFantasia]) if (n) porNome.set(normalizarNome(n), c.id);
+    for (const c of clientes) porNome.set(normalizarNome(c.razaoSocial), c.id);
     let novos = 0, atualizados = 0, iguais = 0, empresasNovas = 0;
     for (let i = 0; i < p.grupos.length; i++) {
       if (form.get(`g${i}`) !== "1") continue;

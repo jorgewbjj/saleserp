@@ -5,6 +5,7 @@ import { deIdx, listaProdutos } from "@/lib/produtos";
 import { rotuloMes } from "@/lib/vendas";
 import { Filtros, qs } from "../filtros";
 import { AbasProdutos } from "../abas";
+import { nomeCliente } from "@/lib/nome-curto";
 
 type SP = { de?: string; ate?: string; cliente?: string; vendedor?: string; classe?: string };
 type Classe = "A" | "B" | "C";
@@ -51,7 +52,7 @@ export default async function CurvaABC({ searchParams }: { searchParams: Promise
       <AbasProdutos atual="abc" sp={sp} />
       <div>
         <h1 className="text-xl font-extrabold sm:text-[28px]">Curva ABC</h1>
-        <p className="text-sm text-slate-600">{periodoTxt}{d.cliente && <> · cliente <b>{d.cliente.razaoSocial}</b></>} · {brl(total)} vendidos em {linhas.length} produtos</p>
+        <p className="text-sm text-slate-600">{periodoTxt}{d.cliente && <> · cliente <b>{nomeCliente(d.cliente)}</b></>} · {brl(total)} vendidos em {linhas.length} produtos</p>
       </div>
 
       <Filtros per={per} sp={sp} clientes={d.clientes} vendedores={d.vendedores} acao="/produtos/curva-abc" busca={false} />

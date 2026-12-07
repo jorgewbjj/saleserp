@@ -89,7 +89,7 @@ const GENERICAS = new Set(["LTDA", "S", "A", "SA", "ME", "EPP", "EIRELI", "CIA",
   "MALHAS", "MALHARIA", "CONFECCOES", "BENEFICIAMENTO", "DE", "DO", "DA", "DOS", "DAS", "E", "IMPORT", "EXP", "IMPORTACAO", "EXPORTACAO"]);
 const nucleo = (s: string) => normalizarNome(s).split(" ").filter((w) => w && !GENERICAS.has(w)).join(" ");
 
-export interface ClienteBusca { id: string; razaoSocial: string; nomeFantasia: string | null }
+export interface ClienteBusca { id: string; razaoSocial: string; nomeFantasia: string | null; nomeCurto?: string | null }
 export type Sugestao =
   | { tipo: "exato" | "provavel"; cliente: ClienteBusca }
   | { tipo: "duvida"; opcoes: ClienteBusca[] }
@@ -99,7 +99,7 @@ export type Sugestao =
 export function sugerirCliente(empresa: string, clientes: ClienteBusca[]): Sugestao {
   const alvo = normalizarNome(empresa);
   if (!alvo) return { tipo: "nenhum" };
-  const nomes = (c: ClienteBusca) => [c.razaoSocial, c.nomeFantasia].filter((x): x is string => !!x);
+  const nomes = (c: ClienteBusca) => [c.razaoSocial, c.nomeFantasia, c.nomeCurto].filter((x): x is string => !!x);
   const exatos = clientes.filter((c) => nomes(c).some((n) => normalizarNome(n) === alvo));
   if (exatos.length) return { tipo: "exato", cliente: exatos[0] };
   const nAlvo = nucleo(empresa) || alvo;

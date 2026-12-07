@@ -1,5 +1,6 @@
 import { comEscopo, type Escopo } from "./db";
 import { idxMes, periodo, type FiltroProdutos, type Periodo } from "./produtos";
+import { nomeCliente } from "@/lib/nome-curto";
 
 /**
  * Acompanhamento de compras recorrentes: cliente que comprava um produto mês a mês
@@ -81,7 +82,7 @@ export async function acompanhamento(escopo: Escopo, f: FiltroProdutos, minSeq: 
     const [linhas, vendedores, clientes] = await Promise.all([
       tx.vendaMensal.groupBy({ by: ["clienteId", "produtoId", "ano", "mes"], where, _sum: { valor: true, quantidade: true } }),
       escopo.tudo ? tx.vendedor.findMany({ where: { tipo: "VENDEDOR" }, orderBy: [{ ordem: "asc" }, { nome: "asc" }], select: { id: true, nome: true } }) : [],
-      tx.cliente.findMany({ where: { vendas: { some: {} } }, orderBy: { razaoSocial: "asc" }, select: { id: true, razaoSocial: true, codigo: true } }),
+      tx.cliente.findMany({ where: { vendas: { some: {} } }, orderBy: { razaoSocial: "asc" }, select: { id: true, razaoSocial: true, nomeCurto: true, codigo: true } }),
     ]);
     const disponiveis = new Set(per.disponiveis);
     const pares = new Map<string, Map<number, { valor: number; qtd: number }>>();
@@ -103,7 +104,7 @@ export async function acompanhamento(escopo: Escopo, f: FiltroProdutos, minSeq: 
       if (q) { const [cli, prod] = k.split("|"); achados.push({ cli, prod, q, compras }); }
     }
     const [cads, prods] = await Promise.all([
-      tx.cliente.findMany({ where: { id: { in: [...new Set(achados.map((a) => a.cli))] } }, select: { id: true, codigo: true, razaoSocial: true, vendedor: { select: { nome: true } } } }),
+      tx.cliente.findMany({ where: { id: { in: [...new Set(achados.map((a) => a.cli))] } }, select: { id: true, codigo: true, razaoSocial: true, nomeCurto: true, vendedor: { select: { nome: true } } } }),
       tx.produto.findMany({ where: { id: { in: [...new Set(achados.map((a) => a.prod))] } }, select: { id: true, codigo: true, descricao: true } }),
     ]);
     const cMap = new Map(cads.map((c) => [c.id, c])), pMap = new Map(prods.map((p) => [p.id, p]));
@@ -112,7 +113,7 @@ export async function acompanhamento(escopo: Escopo, f: FiltroProdutos, minSeq: 
     const lista: LinhaAcompanhamento[] = achados.map(({ cli, prod, q, compras }) => {
       const c = cMap.get(cli), p = pMap.get(prod);
       return {
-        ...q, clienteId: cli, cliente: c?.razaoSocial ?? "?", codigoCliente: c?.codigo ?? null, vendedor: c?.vendedor?.nome ?? null,
+        ...q, clienteId: cli, cliente: c ? nomeCliente(c) : "?", codigoCliente: c?.codigo ?? null, vendedor: c?.vendedor?.nome ?? null,
         produtoId: prod, produto: p?.descricao ?? "?", codigoProduto: p?.codigo ?? "",
         faixa: mesesFaixa.map((m) => ({ mes: m, valor: compras.get(m)?.valor ?? null, disponivel: true })),
         compraOutros: clienteMes.has(`${cli}|${q.mes}`),

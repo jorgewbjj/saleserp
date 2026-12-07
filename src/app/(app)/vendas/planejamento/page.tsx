@@ -7,6 +7,7 @@ import { listarEstrategias } from "@/lib/planejamento";
 import { lerFiltro } from "@/lib/planejamento-filtro";
 import { AbasVendas } from "../abas";
 import { Planejamento } from "./planejamento";
+import { nomeCliente } from "@/lib/nome-curto";
 
 export const dynamic = "force-dynamic";
 
@@ -18,7 +19,7 @@ export default async function PaginaPlanejamento({ searchParams }: { searchParam
   const ano = Number.isInteger(n) && n >= 2020 && n <= 2100 ? n : atual + (hojeBR().getUTCMonth() === 11 ? 1 : 0);
   const [linhas, clientes, equipe, produtos] = await Promise.all([
     listarEstrategias(escopo, ano),
-    comEscopo(escopo, (tx) => tx.cliente.findMany({ orderBy: { razaoSocial: "asc" }, select: { id: true, razaoSocial: true, codigo: true } })),
+    comEscopo(escopo, (tx) => tx.cliente.findMany({ orderBy: { razaoSocial: "asc" }, select: { id: true, razaoSocial: true, nomeCurto: true, codigo: true } })),
     comEscopo(escopo, (tx) => tx.vendedor.findMany({ where: { ativo: true }, orderBy: [{ ordem: "asc" }, { nome: "asc" }], select: { id: true, nome: true } })),
     comEscopo(escopo, (tx) => tx.produto.findMany({ where: { ativo: true }, orderBy: { descricao: "asc" }, select: { id: true, descricao: true }, take: 5000 })),
   ]);
@@ -37,7 +38,7 @@ export default async function PaginaPlanejamento({ searchParams }: { searchParam
         </div>
       </div>
       <Planejamento key={ano} ano={ano} inicial={linhas} eu={usuario.id}
-        clientes={clientes.map((c) => ({ id: c.id, nome: c.razaoSocial, codigo: c.codigo }))}
+        clientes={clientes.map((c) => ({ id: c.id, nome: nomeCliente(c), codigo: c.codigo, completo: c.razaoSocial }))}
         equipe={equipe} produtos={produtos.map((p) => ({ id: p.id, nome: p.descricao }))} podeEditar={pode(usuario, "cliente.editar")} filtroInicial={lerFiltro(sp)} />
     </div>
   );

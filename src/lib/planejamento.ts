@@ -1,5 +1,6 @@
 import type { PrioridadeEstrategia, Prisma, StatusEstrategia } from "@prisma/client";
 import { comEscopo, type Escopo } from "./db";
+import { nomeCliente } from "@/lib/nome-curto";
 
 export const STATUS_ESTRATEGIA: StatusEstrategia[] = ["A_FAZER", "EM_ANDAMENTO", "CONCLUIDA", "PAUSADA", "CANCELADA"];
 export const PRIORIDADES: PrioridadeEstrategia[] = ["BAIXA", "MEDIA", "ALTA", "URGENTE"];
@@ -14,12 +15,12 @@ export interface LinhaEstrategia {
 const selecao = {
   id: true, ano: true, clienteId: true, titulo: true, produto: true, descricao: true, status: true, prioridade: true,
   responsaveis: true, prazo: true, potencial: true, atualizadoEm: true, atualizadoPor: true, criadoEm: true,
-  cliente: { select: { razaoSocial: true, codigo: true, vendedorId: true, vendedor: { select: { nome: true } } } },
+  cliente: { select: { razaoSocial: true, nomeCurto: true, codigo: true, vendedorId: true, vendedor: { select: { nome: true } } } },
 } satisfies Prisma.EstrategiaSelect;
 
 type Bruta = Prisma.EstrategiaGetPayload<{ select: typeof selecao }>;
 const paraLinha = (e: Bruta): LinhaEstrategia => ({
-  id: e.id, ano: e.ano, clienteId: e.clienteId, cliente: e.cliente.razaoSocial, codigoCliente: e.cliente.codigo,
+  id: e.id, ano: e.ano, clienteId: e.clienteId, cliente: nomeCliente(e.cliente), codigoCliente: e.cliente.codigo,
   vendedorId: e.cliente.vendedorId, vendedor: e.cliente.vendedor?.nome ?? null, titulo: e.titulo, produto: e.produto, descricao: e.descricao,
   status: e.status, prioridade: e.prioridade, responsaveis: e.responsaveis,
   prazo: e.prazo ? e.prazo.toISOString().slice(0, 10) : null, potencial: e.potencial === null ? null : Number(e.potencial),

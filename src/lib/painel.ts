@@ -3,6 +3,7 @@ import { diasUteisDoMes, chave } from "@/lib/dias-uteis";
 import { calcularPainel } from "@/lib/indicadores";
 import { faturadoMesRelatorio } from "@/lib/relatorio-faturado";
 import { historicoForecast, projetar } from "@/lib/forecast";
+import { nomeCliente } from "@/lib/nome-curto";
 
 /** Dados do painel do mês, sempre filtrados pelo escopo do usuário (RLS). */
 export async function dadosPainel(escopo: Escopo, ano: number, mes: number, hoje: Date) {
@@ -23,7 +24,7 @@ export async function dadosPainel(escopo: Escopo, ano: number, mes: number, hoje
       tx.notaFiscal.groupBy({ by: ["vendedorId"], _sum: { valorTotal: true }, where: { dataEmissao: { gte: inicio, lt: fim } } }),
       tx.programacao.findMany({
         where: { status: "PREVISTO", dataPrevista: { gte: inicio, lt: fim } },
-        include: { cliente: { select: { razaoSocial: true } } },
+        include: { cliente: { select: { razaoSocial: true, nomeCurto: true } } },
         orderBy: { dataPrevista: "asc" },
       }),
     ]);
@@ -111,7 +112,7 @@ export async function dadosPainel(escopo: Escopo, ano: number, mes: number, hoje
     return {
       painel,
       ranking,
-      programado: progPorCliente.map((p) => ({ cliente: p.cliente.razaoSocial, data: p.dataPrevista, valor: Number(p.valor) })),
+      programado: progPorCliente.map((p) => ({ cliente: nomeCliente(p.cliente), data: p.dataPrevista, valor: Number(p.valor) })),
     };
   });
 }

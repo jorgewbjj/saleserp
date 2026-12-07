@@ -7,6 +7,7 @@ import { hojeBR } from "@/lib/datas";
 import { NOME_MES, rotuloMes } from "@/lib/vendas";
 import { Filtros, qs } from "../filtros";
 import { AbasProdutos } from "../abas";
+import { nomeCliente } from "@/lib/nome-curto";
 
 type SP = { de?: string; ate?: string; cliente?: string; vendedor?: string; seq?: string; ver?: string };
 const SEQS = [2, 3, 4, 6];
@@ -50,7 +51,7 @@ export default async function Acompanhamento({ searchParams }: { searchParams: P
       <AbasProdutos atual="acompanhamento" sp={sp} />
       <div>
         <h1 className="text-xl font-extrabold sm:text-[28px]">Acompanhamento</h1>
-        <p className="text-sm text-slate-600">Clientes que compravam um produto todo mês e deixaram de comprar em algum mês de <b>{periodoTxt}</b>{d.cliente && <> · cliente <b>{d.cliente.razaoSocial}</b></>}.</p>
+        <p className="text-sm text-slate-600">Clientes que compravam um produto todo mês e deixaram de comprar em algum mês de <b>{periodoTxt}</b>{d.cliente && <> · cliente <b>{nomeCliente(d.cliente)}</b></>}.</p>
       </div>
 
       <Filtros per={per} sp={sp} clientes={d.clientes} vendedores={d.vendedores} acao="/produtos/acompanhamento" busca={false}

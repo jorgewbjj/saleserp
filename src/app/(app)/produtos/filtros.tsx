@@ -1,11 +1,12 @@
 import { chaveMes, deIdx, type Periodo } from "@/lib/produtos";
 import { rotuloMes } from "@/lib/vendas";
 import { BuscaEmpresa } from "@/components/busca-empresa";
+import { nomeCliente } from "@/lib/nome-curto";
 
 /** Formulário de filtros (GET): período, cliente, vendedor e busca. */
 export function Filtros({ per, sp, clientes, vendedores, acao, busca = true, mostrarCliente = true, manter = {} }: {
   per: Periodo; sp: Record<string, string | undefined>;
-  clientes: { id: string; razaoSocial: string; codigo: string | null }[];
+  clientes: { id: string; razaoSocial: string; nomeCurto: string | null; codigo: string | null }[];
   vendedores: { id: string; nome: string }[]; acao: string; busca?: boolean; mostrarCliente?: boolean;
   /** Parâmetros da página que o formulário deve manter (campos escondidos). */
   manter?: Record<string, string | undefined>;
@@ -23,7 +24,7 @@ export function Filtros({ per, sp, clientes, vendedores, acao, busca = true, mos
       {mostrarCliente && (
         <div className="col-span-2 text-xs text-slate-500 sm:col-span-1 lg:w-72">Cliente
           <BuscaEmpresa className="mt-1" name="cliente" valor={sp.cliente ?? ""} vazio="Todos os clientes" placeholder="Todos os clientes"
-            opcoes={clientes.map((c) => ({ id: c.id, nome: c.razaoSocial, codigo: c.codigo }))} />
+            opcoes={clientes.map((c) => ({ id: c.id, nome: nomeCliente(c), codigo: c.codigo, completo: c.razaoSocial }))} />
         </div>
       )}
       {vendedores.length > 0 && (

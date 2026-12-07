@@ -6,6 +6,9 @@ import { salvarVendedores } from "./actions";
 import { AbasClientes } from "./abas";
 import { BuscaAoVivo } from "@/components/busca-ao-vivo";
 import { FiltroSemVendedor } from "./filtro-sem-vendedor";
+import Link from "next/link";
+import { nomeCliente } from "@/lib/nome-curto";
+import { normalizarNome } from "@/lib/importacao/texto";
 
 export default async function Clientes({ searchParams }: { searchParams: Promise<{ q?: string; sem?: string; ok?: string }> }) {
   const { escopo, permissoes } = await exigir("cliente.ver");
@@ -16,9 +19,9 @@ export default async function Clientes({ searchParams }: { searchParams: Promise
   const hoje = new Date();
   const doze = { ano: hoje.getUTCFullYear() - 1, mes: hoje.getUTCMonth() + 1 };
 
-  const { clientes, totalSem } = await comEscopo(escopo, async (tx) => {
+  const { clientes, totalSem, semNomeCurto } = await comEscopo(escopo, async (tx) => {
     const filtro = q
-      ? { OR: [{ razaoSocial: { contains: q, mode: "insensitive" as const } }, { codigo: { contains: q } }, { cnpj: { contains: q.replace(/\D/g, "") || q } }] }
+      ? { OR: [{ razaoSocial: { contains: q, mode: "insensitive" as const } }, { nomeCurto: { contains: q, mode: "insensitive" as const } }, { codigo: { contains: q } }, { cnpj: { contains: q.replace(/\D/g, "") || q } }] }
       : {};
     const lista = await tx.cliente.findMany({
       where: { ...filtro, ...(semVendedor ? { vendedorId: null } : {}) },
@@ -39,10 +42,11 @@ export default async function Clientes({ searchParams }: { searchParams: Promise
       soma.set(v.clienteId, s);
     }
     const totalSem = await tx.cliente.count({ where: { vendedorId: null } });
+    const semNomeCurto = podeAlocar ? await tx.cliente.count({ where: { nomeCurto: null } }) : 0;
     return {
       clientes: lista.map((c) => ({ ...c, vendas12m: soma.get(c.id)?.total ?? 0, ultimoMes: soma.get(c.id)?.ultimo ?? null }))
-        .sort((a, b) => b.vendas12m - a.vendas12m || a.razaoSocial.localeCompare(b.razaoSocial)),
-      totalSem,
+        .sort((a, b) => b.vendas12m - a.vendas12m || nomeCliente(a).localeCompare(nomeCliente(b))),
+      totalSem, semNomeCurto,
     };
   });
   const vendedores = podeAlocar
@@ -64,6 +68,7 @@ export default async function Clientes({ searchParams }: { searchParams: Promise
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
           <BuscaAoVivo placeholder="Nome, código ou CNPJ" className="basis-full sm:basis-auto sm:w-72" />
           <FiltroSemVendedor marcado={semVendedor} />
+          {podeAlocar && <Link href="/clientes/nomes" className="btn-sec whitespace-nowrap">Nomes curtos{semNomeCurto > 0 ? ` (${semNomeCurto} sem)` : ""}</Link>}
         </div>
       </div>
       {sp.ok !== undefined && <p className="text-sm text-emerald-700">Vendedor salvo em {sp.ok} cliente(s).</p>}
@@ -77,13 +82,14 @@ export default async function Clientes({ searchParams }: { searchParams: Promise
               {clientes.map((c) => (
                 <tr key={c.id}>
                   <td className="hidden tabular-nums text-slate-500 sm:table-cell">{c.codigo ?? "—"}</td>
-                  <td className="principal"><span className="text-slate-400 sm:hidden">{c.codigo} </span>{c.razaoSocial}</td>
+                  <td className="principal"><span className="text-slate-400 sm:hidden">{c.codigo} </span>{nomeCliente(c)}
+                    {normalizarNome(nomeCliente(c)) !== normalizarNome(c.razaoSocial) && <span className="block text-xs font-normal text-slate-400">{c.razaoSocial}</span>}</td>
                   <td data-label="Prazo" className="whitespace-nowrap">{c.prazo ? `${c.prazo}${c.prazoMedio ? ` (${c.prazoMedio}d)` : ""}` : c.prazoMedio === 0 ? "à vista" : "—"}</td>
                   <td data-label="12 meses" className="text-right tabular-nums whitespace-nowrap">{brl(c.vendas12m)}</td>
                   <td data-label="Última">{c.ultimoMes ? rotuloMes(c.ultimoMes.ano, c.ultimoMes.mes) : "—"}</td>
                   <td className="cheia">
                     {podeAlocar ? (
-                      <select name={`v_${c.id}`} defaultValue={c.vendedorId ?? ""} aria-label={`Vendedor de ${c.razaoSocial}`} className={`input py-1 ${c.vendedorId ? "" : "border-amber-400"}`}>
+                      <select name={`v_${c.id}`} defaultValue={c.vendedorId ?? ""} aria-label={`Vendedor de ${nomeCliente(c)}`} className={`input py-1 ${c.vendedorId ? "" : "border-amber-400"}`}>
                         <option value="">— sem vendedor —</option>
                         {vendedores.map((v) => <option key={v.id} value={v.id}>{v.nome}</option>)}
                       </select>

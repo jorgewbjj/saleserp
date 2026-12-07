@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 
-export interface OpcaoEmpresa { id: string; nome: string; codigo?: string | null }
+export interface OpcaoEmpresa { id: string; nome: string; codigo?: string | null; /** Também entra na busca (ex.: razão social completa). */ completo?: string | null }
 
 /** Minúsculas e sem acento, para "cotemin" achar "COTEMINAS" e "fabrica" achar "FÁBRICA". */
 export const normalizar = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -14,7 +14,7 @@ export function filtrarEmpresas<T extends OpcaoEmpresa>(lista: T[], termo: strin
   const partes = t.split(/\s+/);
   const achados: { o: T; peso: number }[] = [];
   for (const o of lista) {
-    const alvo = normalizar(`${o.nome} ${o.codigo ?? ""}`);
+    const alvo = normalizar(`${o.nome} ${o.codigo ?? ""} ${o.completo ?? ""}`);
     if (!partes.every((p) => alvo.includes(p))) continue;
     const nome = normalizar(o.nome);
     achados.push({ o, peso: nome.startsWith(t) ? 0 : nome.split(/\s+/).some((w) => w.startsWith(partes[0])) ? 1 : 2 });

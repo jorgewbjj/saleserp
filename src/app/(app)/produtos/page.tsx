@@ -7,6 +7,7 @@ import { GraficoSerieMensal } from "@/components/graficos";
 import { Mini } from "@/components/mini";
 import { Filtros, qs, Variacao } from "./filtros";
 import { AbasProdutos } from "./abas";
+import { nomeCliente } from "@/lib/nome-curto";
 
 const num = (v: number, d = 0) => v.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });
 
@@ -42,7 +43,7 @@ export default async function Produtos({ searchParams }: { searchParams: Promise
         <div>
           <h1 className="text-xl font-extrabold sm:text-[28px]">Produtos</h1>
           <p className="text-sm text-slate-600">
-            {periodoTxt}{d.cliente && <> · cliente <b>{d.cliente.razaoSocial}</b></>} · comparação com os {per.meses.length} meses anteriores
+            {periodoTxt}{d.cliente && <> · cliente <b>{nomeCliente(d.cliente)}</b></>} · comparação com os {per.meses.length} meses anteriores
           </p>
         </div>
         <a className="btn-sec" href={`/produtos/exportar${qs(sp)}`}>Exportar Excel</a>
