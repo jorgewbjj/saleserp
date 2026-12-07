@@ -84,3 +84,14 @@ export async function desligarTelegramDe(form: FormData) {
   revalidatePath("/telegram");
   voltar("ok", "Telegram desligado desse usuário.");
 }
+
+export async function definirAcessoTotal(form: FormData) {
+  const { usuario } = await exigir("usuario.gerenciar");
+  const id = String(form.get("id") ?? "");
+  const ligar = form.get("ligar") === "1";
+  if (!id) voltar("erro", "Usuário não informado.");
+  const u = await prisma.usuario.update({ where: { id }, data: { telegramAcessoTotal: ligar }, select: { nome: true } });
+  await prisma.auditoria.create({ data: { usuarioId: usuario.id, acao: ligar ? "telegram.acesso_total.ligar" : "telegram.acesso_total.desligar", entidade: "usuario", entidadeId: id } });
+  revalidatePath("/telegram");
+  voltar("ok", ligar ? `Acesso total no bot ligado para ${u.nome}.` : `Acesso total no bot desligado para ${u.nome}.`);
+}

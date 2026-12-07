@@ -95,6 +95,11 @@ O bot roda dentro do próprio app (long polling: não precisa abrir porta nem me
 - Áudio: mensagem de voz (até 2 minutos) é transcrita pelo Whisper do Groq (`whisper-large-v3-turbo`, mesma `GROQ_API_KEY`;
   `VOZ_MODELO` troca) e respondida como pergunta escrita, com a mesma carteira e as mesmas travas. O bot mostra o que entendeu.
   Sem `GROQ_API_KEY` o bot pede a pergunta escrita. Plano grátis do Whisper: ~20 áudios/min e 2.000/dia por conta.
+- Perguntas de produto: `produtos_do_cliente` (o que o cliente comprou) e `clientes_do_produto` (quem compra o produto), com busca
+  aproximada do nome (acentos, espaços, pontuação e S/A não importam).
+- **Acesso total no bot** (opção por usuário, o admin liga na tela Telegram): empresa toda, todos os assuntos, sem limite diário,
+  inclusive para vendedor ou técnico, e consulta livre só de leitura (`esquema_banco` + `consulta_sql`: transação READ ONLY, 8 s,
+  200 linhas, só tabelas comerciais; usuário, auditoria, configuração e registros do bot ficam de fora). Não muda as telas do sistema.
 - **Técnicos** (pessoa da Equipe com tipo Técnico) nunca recebem valores pelo Telegram: faturado, metas, programado, preços e margem
   são cortados no servidor (comandos, avisos e IA), seja qual for o papel do usuário.
 - Código em `src/lib/telegram/`. Para testes, `TELEGRAM_API_URL`, `GROQ_BASE_URL` e `ANTHROPIC_BASE_URL` apontam para servidores falsos.

@@ -15,6 +15,8 @@ import { chave } from "../dias-uteis";
 import { somarDias } from "../datas";
 import type { Permissao } from "../rbac";
 import { aniversariantes, amostrasACobrar, type Contexto } from "./consultas";
+import { esquemaLivre, rodarSql } from "./ia-sql";
+import { melhores, notaBusca } from "./busca";
 
 type Tx = Prisma.TransactionClient;
 type Args = Record<string, unknown>;
@@ -49,6 +51,20 @@ function lerPeriodo(a: Args, hoje: Date) {
 const fmtMes = (i: number) => { const m = deIdx(i); return `${m.ano}-${String(m.mes).padStart(2, "0")}`; };
 const whereMeses = (meses: number[]): Prisma.VendaMensalWhereInput => ({ OR: meses.map((i) => deIdx(i)) });
 
+/** Clientes (da carteira visível) parecidos com o texto: acentos, espaços e pontuação não importam. */
+async function acharClientes(tx: Tx, q: string, max = 10) {
+  const todos = await tx.cliente.findMany({
+    select: { id: true, razaoSocial: true, nomeFantasia: true, codigo: true, cidade: true, uf: true, vendedor: { select: { nome: true } } },
+  });
+  return melhores(todos, (c) => notaBusca(q, c.razaoSocial, c.nomeFantasia, c.codigo), max).map((x) => x.item);
+}
+
+/** Produtos parecidos com o texto (código ou descrição). */
+async function acharProdutos(tx: Tx, q: string, max = 10) {
+  const todos = await tx.produto.findMany({ select: { id: true, codigo: true, descricao: true } });
+  return melhores(todos, (p) => notaBusca(q, p.descricao, p.codigo), max).map((x) => x.item);
+}
+
 /** Nome ou código do vendedor -> id (só quem vê tudo filtra por vendedor; os demais já estão na própria carteira). */
 async function vendedorId(ctx: Contexto, nome: unknown) {
   const n = texto(nome, 60);
@@ -62,7 +78,8 @@ async function vendedorId(ctx: Contexto, nome: unknown) {
 
 interface Ferramenta {
   definicao: Anthropic.Beta.BetaTool;
-  permissao: Permissao;
+  /** "acesso_total" = só para quem tem a opção de acesso total ligada pelo admin */
+  permissao: Permissao | "acesso_total";
   executar: (ctx: Contexto, a: Args, hoje: Date) => Promise<unknown>;
 }
 
@@ -287,6 +304,82 @@ const FERRAMENTAS: Ferramenta[] = [
     },
   },
   {
+    permissao: "faturamento.ver",
+    definicao: {
+      name: "produtos_do_cliente",
+      description: "O que um cliente comprou: produtos com faturado e quantidade no período (Relatório 12), mês a mês. Recebe o nome do cliente como a pessoa falou (busca aproximada). Use para \"quais produtos o cliente X comprou\".",
+      input_schema: obj({ cliente: { type: "string", description: "Nome, fantasia ou código do cliente" }, ...PERIODO }, ["cliente"]),
+    },
+    async executar(ctx, a, hoje) {
+      const q = texto(a.cliente, 80);
+      if (q.length < 2) return { erro: "Diga o nome do cliente." };
+      const p = lerPeriodo(a, hoje);
+      return comEscopo(ctx.escopo, async (tx) => {
+        const clientes = await acharClientes(tx, q, 5);
+        if (!clientes.length) return { erro: "Nenhum cliente parecido na carteira do usuário." };
+        const ids = clientes.map((c) => c.id);
+        const [linhas, ultima] = await Promise.all([
+          tx.vendaMensal.groupBy({ by: ["produtoId", "ano", "mes"], _sum: { valor: true, quantidade: true }, where: { clienteId: { in: ids }, ...whereMeses(p.meses) } }),
+          tx.vendaMensal.findFirst({ where: { clienteId: { in: ids }, valor: { gt: 0 } }, orderBy: [{ ano: "desc" }, { mes: "desc" }], select: { ano: true, mes: true } }),
+        ]);
+        const porProd = new Map<string, { valor: number; qtd: number; meses: Record<string, number> }>();
+        for (const l of linhas) {
+          const x = porProd.get(l.produtoId) ?? { valor: 0, qtd: 0, meses: {} };
+          x.valor += num(l._sum.valor); x.qtd += num(l._sum.quantidade);
+          x.meses[fmtMes(idx(l.ano, l.mes))] = r2(num(l._sum.valor));
+          porProd.set(l.produtoId, x);
+        }
+        const prods = await tx.produto.findMany({ where: { id: { in: [...porProd.keys()] } }, select: { id: true, codigo: true, descricao: true } });
+        const nome = new Map(prods.map((x) => [x.id, x]));
+        const lista = [...porProd.entries()].filter(([, x]) => x.valor !== 0 || x.qtd !== 0).sort((x, y) => y[1].valor - x[1].valor).slice(0, 40);
+        return {
+          clientes: clientes.map((c) => c.razaoSocial), periodo: p.rotulo,
+          ultimo_mes_com_compra: ultima ? fmtMes(idx(ultima.ano, ultima.mes)) : null,
+          total_periodo: r2(lista.reduce((t, [, x]) => t + x.valor, 0)),
+          produtos: lista.map(([id, x]) => ({ produto: nome.get(id)?.descricao ?? "?", codigo: nome.get(id)?.codigo ?? null, faturado: r2(x.valor), quantidade: r2(x.qtd), por_mes: x.meses })),
+          ...(lista.length ? {} : { aviso: "Sem compras no período. Veja ultimo_mes_com_compra." }),
+        };
+      });
+    },
+  },
+  {
+    permissao: "faturamento.ver",
+    definicao: {
+      name: "clientes_do_produto",
+      description: "Quem compra um produto: clientes com faturado, quantidade e último mês de compra (Relatório 12). Recebe o nome ou código do produto como a pessoa falou (busca aproximada). Período padrão: últimos 12 meses.",
+      input_schema: obj({ produto: { type: "string", description: "Descrição ou código do produto" }, ...PERIODO }, ["produto"]),
+    },
+    async executar(ctx, a, hoje) {
+      const q = texto(a.produto, 80);
+      if (q.length < 2) return { erro: "Diga o nome do produto." };
+      const p = lerPeriodo(a.de_mes ? a : { ...a, de_mes: fmtMes(lerPeriodo(a, hoje).ate - 11) }, hoje);
+      return comEscopo(ctx.escopo, async (tx) => {
+        const produtos = await acharProdutos(tx, q, 10);
+        if (!produtos.length) return { erro: "Nenhum produto parecido com esse nome." };
+        const linhas = await tx.vendaMensal.groupBy({
+          by: ["clienteId", "ano", "mes"], _sum: { valor: true, quantidade: true },
+          where: { produtoId: { in: produtos.map((x) => x.id) }, ...whereMeses(p.meses) },
+        });
+        const porCli = new Map<string, { valor: number; qtd: number; ultimo: number }>();
+        for (const l of linhas) {
+          const x = porCli.get(l.clienteId) ?? { valor: 0, qtd: 0, ultimo: -1 };
+          x.valor += num(l._sum.valor); x.qtd += num(l._sum.quantidade);
+          if (num(l._sum.valor) > 0) x.ultimo = Math.max(x.ultimo, idx(l.ano, l.mes));
+          porCli.set(l.clienteId, x);
+        }
+        const clientes = await tx.cliente.findMany({ where: { id: { in: [...porCli.keys()] } }, select: { id: true, razaoSocial: true, vendedor: { select: { nome: true } } } });
+        const cli = new Map(clientes.map((c) => [c.id, c]));
+        const lista = [...porCli.entries()].filter(([, x]) => x.valor > 0).sort((x, y) => y[1].valor - x[1].valor).slice(0, 40);
+        return {
+          produtos_encontrados: produtos.map((x) => `${x.descricao} (${x.codigo})`), periodo: p.rotulo,
+          total_periodo: r2(lista.reduce((t, [, x]) => t + x.valor, 0)), numero_de_clientes: lista.length,
+          clientes: lista.map(([id, x]) => ({ cliente: cli.get(id)?.razaoSocial ?? "?", vendedor: cli.get(id)?.vendedor?.nome ?? null, faturado: r2(x.valor), quantidade: r2(x.qtd), ultimo_mes: x.ultimo >= 0 ? fmtMes(x.ultimo) : null })),
+          ...(lista.length ? {} : { aviso: "Nenhuma compra desse produto no período (na carteira do usuário)." }),
+        };
+      });
+    },
+  },
+  {
     permissao: "cliente.ver",
     definicao: {
       name: "buscar_clientes",
@@ -296,13 +389,12 @@ const FERRAMENTAS: Ferramenta[] = [
     async executar(ctx, a) {
       const q = texto(a.texto, 60);
       if (q.length < 2) return { erro: "Texto muito curto." };
-      return comEscopo(ctx.escopo, async (tx) => ({
-        clientes: (await tx.cliente.findMany({
-          where: { OR: [{ razaoSocial: { contains: q, mode: "insensitive" } }, { nomeFantasia: { contains: q, mode: "insensitive" } }, { codigo: q }] },
-          take: 15, orderBy: { razaoSocial: "asc" },
-          select: { id: true, razaoSocial: true, nomeFantasia: true, codigo: true, cidade: true, uf: true, vendedor: { select: { nome: true } } },
-        })).map((c) => ({ cliente_id: c.id, cliente: c.razaoSocial, fantasia: c.nomeFantasia, codigo: c.codigo, cidade: c.cidade, uf: c.uf, vendedor: c.vendedor?.nome ?? null })),
-      }));
+      return comEscopo(ctx.escopo, async (tx) => {
+        const achados = await acharClientes(tx, q, 15);
+        return achados.length
+          ? { clientes: achados.map((c) => ({ cliente_id: c.id, cliente: c.razaoSocial, fantasia: c.nomeFantasia, codigo: c.codigo, cidade: c.cidade, uf: c.uf, vendedor: c.vendedor?.nome ?? null })) }
+          : { clientes: [], aviso: "Nenhum cliente parecido na carteira do usuário." };
+      });
     },
   },
   {
@@ -463,15 +555,38 @@ async function ultimaCompra(tx: Tx, ids: string[]) {
   return new Map([...r.entries()].map(([k, v]) => [k, fmtMes(v)]));
 }
 
+FERRAMENTAS.push(
+  {
+    permissao: "acesso_total",
+    definicao: {
+      name: "esquema_banco",
+      description: "Lista as tabelas comerciais do banco com suas colunas (para montar uma consulta_sql). Use quando as outras ferramentas não responderem a pergunta.",
+      input_schema: obj({}),
+    },
+    executar: () => esquemaLivre(),
+  },
+  {
+    permissao: "acesso_total",
+    definicao: {
+      name: "consulta_sql",
+      description: "Roda um SELECT (PostgreSQL) só de leitura nas tabelas comerciais e devolve até 200 linhas. Prefira agregar (SUM, COUNT, GROUP BY) a trazer linhas soltas. Chame esquema_banco antes para ver as colunas.",
+      input_schema: obj({ sql: { type: "string", description: "Um único SELECT ou WITH ... SELECT, sem ponto e vírgula no meio" } }, ["sql"]),
+    },
+    executar: (_ctx, a) => rodarSql(texto(a.sql, 4000)),
+  },
+);
+
+const liberada = (ctx: Contexto, f: Ferramenta) => (f.permissao === "acesso_total" ? ctx.acessoTotal : ctx.permissoes.has(f.permissao));
+
 /** Ferramentas liberadas para o usuário (só as que o papel dele permite). */
 export function ferramentasDo(ctx: Contexto): Anthropic.Beta.BetaTool[] {
-  return FERRAMENTAS.filter((f) => ctx.permissoes.has(f.permissao)).map((f) => ({ ...f.definicao, strict: true }));
+  return FERRAMENTAS.filter((f) => liberada(ctx, f)).map((f) => ({ ...f.definicao, strict: true }));
 }
 
 /** Executa uma ferramenta pedida pelo Claude. Erros voltam como texto, sem derrubar a conversa. */
 export async function executarFerramenta(ctx: Contexto, nome: string, entrada: unknown, hoje: Date): Promise<{ texto: string; erro: boolean }> {
   const f = FERRAMENTAS.find((x) => x.definicao.name === nome);
-  if (!f || !ctx.permissoes.has(f.permissao)) return { texto: "Ferramenta não disponível para este usuário.", erro: true };
+  if (!f || !liberada(ctx, f)) return { texto: "Ferramenta não disponível para este usuário.", erro: true };
   const args = entrada && typeof entrada === "object" ? (entrada as Args) : {};
   try {
     const r = await f.executar(ctx, args, hoje);
