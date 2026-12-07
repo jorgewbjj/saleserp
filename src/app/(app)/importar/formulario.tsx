@@ -17,30 +17,23 @@ async function enviarComAviso(anterior: Estado, form: FormData): Promise<Estado>
   }
 }
 
-export function FormularioImportacao() {
+/** Um campo de envio por relatório: o tipo vai fixo no formulário. */
+function CampoRelatorio({ tipo, titulo, descricao }: { tipo: string; titulo: string; descricao: string }) {
   const [estado, acao, pendente] = useActionState(enviarComAviso, null);
   return (
-    <form action={acao} className="card grid gap-3 md:grid-cols-4 md:items-end">
-      <label className="text-sm">
-        Relatório
-        <select name="tipo" className="input mt-1">
-          <option value="VENDAS_PRODUTO">Relatório de vendas por produto (diário ou período)</option>
-          <option value="FATURAMENTO">Faturamento (notas emitidas)</option>
-          <option value="PROGRAMACAO">Programado</option>
-          <option value="CLIENTES">Clientes</option>
-        </select>
-      </label>
-      <label className="text-sm">
-        Ano (para datas sem ano)
-        <input name="ano" type="number" defaultValue={new Date().getFullYear()} className="input mt-1" />
-      </label>
+    <form action={acao} className="card flex flex-col gap-3">
+      <input type="hidden" name="tipo" value={tipo} />
+      <div>
+        <h2 className="font-bold">{titulo}</h2>
+        <p className="text-sm text-slate-600">{descricao}</p>
+      </div>
       <label className="text-sm">
         Arquivo PDF
         <input name="arquivo" type="file" accept="application/pdf" required className="input mt-1" />
       </label>
       <button className="btn justify-center" disabled={pendente}>{pendente ? "Lendo PDF..." : "Gerar prévia"}</button>
       {estado?.erro && (
-        <div className="space-y-2 rounded-lg bg-red-50 p-3 text-sm text-red-700 md:col-span-4">
+        <div className="space-y-2 rounded-lg bg-red-50 p-3 text-sm text-red-700">
           <p>{estado.erro}</p>
           {estado.diagnostico && (
             <>
@@ -59,5 +52,16 @@ export function FormularioImportacao() {
         </div>
       )}
     </form>
+  );
+}
+
+export function FormularioImportacao() {
+  return (
+    <div className="grid gap-4 md:grid-cols-2">
+      <CampoRelatorio tipo="VENDAS_PRODUTO" titulo="Relatório 12 · Faturado"
+        descricao="Relatório diário de vendas por produto. É a fonte do faturado do mês; pode subir todo dia, a mesma data não duplica." />
+      <CampoRelatorio tipo="PEDIDOS_ABERTOS" titulo="Pedidos em aberto · Programado"
+        descricao="Relatório de pedidos em aberto por período. Atualiza a tabela de programado (cliente, data, valor sem IPI); reimportar não duplica." />
+    </div>
   );
 }
