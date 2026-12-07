@@ -56,3 +56,12 @@ describe("bot do Telegram: código e horários", () => {
     expect(naJanela(630, 450, 630)).toBe(false);
   });
 });
+
+describe("bot do Telegram: resposta da IA", async () => {
+  const { htmlTelegram } = await import("@/lib/telegram/ia");
+  it("mantém só negrito/itálico/código e escapa o resto", () => {
+    expect(htmlTelegram("**Total** <b>R$ 10</b> <script>x</script> & A<B")).toBe("<b>Total</b> <b>R$ 10</b> &lt;script&gt;x&lt;/script&gt; &amp; A&lt;B");
+    expect(htmlTelegram("## Título")).toBe("<b>Título</b>");
+    expect(htmlTelegram("<b>aberto sem fechar")).toBe("aberto sem fechar");
+  });
+});

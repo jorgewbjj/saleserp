@@ -5,6 +5,7 @@ import { token } from "@/lib/telegram/api";
 import { estadoBot } from "@/lib/telegram/estado";
 import { AVISOS, lerHorarios } from "@/lib/telegram/avisos";
 import { COMANDOS } from "@/lib/telegram/formato";
+import { iaLigada, limiteDiario, MODELO_PADRAO } from "@/lib/telegram/ia";
 import {
   desligarMeuTelegram, desligarTelegramDe, enviarAvisoManual, gerarMeuCodigo, salvarHorarios, salvarMeusAvisos,
 } from "./actions";
@@ -44,6 +45,14 @@ export default async function Telegram({ searchParams }: { searchParams: Promise
       : Promise.resolve([]),
   ]);
   const ligados = pessoas.filter((p) => p.telegramChatId);
+  const ia = iaLigada();
+  const inicioMes = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), 1));
+  const [usoIa, ultimasPerguntas] = admin && ia
+    ? await Promise.all([
+        prisma.iaPergunta.aggregate({ where: { criadoEm: { gte: inicioMes } }, _count: true, _sum: { custoUsd: true } }),
+        prisma.iaPergunta.findMany({ orderBy: { criadoEm: "desc" }, take: 20, select: { id: true, criadoEm: true, pergunta: true, erro: true, custoUsd: true, usuario: { select: { nome: true } } } }),
+      ])
+    : [null, []];
   const meusAvisos = AVISOS.filter((a) => permissoes.has(a.permissao));
 
   return (
@@ -151,7 +160,11 @@ export default async function Telegram({ searchParams }: { searchParams: Promise
           <ul className="mt-2 space-y-1 text-sm">
             {COMANDOS.map((c) => <li key={c.cmd}><code>/{c.cmd}</code> — {c.descricao}</li>)}
           </ul>
-          <p className="mt-2 text-xs text-slate-500">Também entende frases simples, como &quot;faturado do mês&quot; ou &quot;cliente malwee&quot;.</p>
+          <p className="mt-2 text-xs text-slate-500">
+            {ia
+              ? <>Também dá para perguntar do seu jeito, por exemplo &quot;quais clientes mais caíram este ano?&quot;. A IA (Claude) responde só com o que o seu usuário pode ver. Limite de {limiteDiario()} perguntas por dia.</>
+              : <>Também entende frases simples, como &quot;faturado do mês&quot; ou &quot;cliente malwee&quot;.</>}
+          </p>
         </details>
       )}
 
@@ -167,6 +180,28 @@ export default async function Telegram({ searchParams }: { searchParams: Promise
             </label>
             <button className="btn-sec">Salvar horários</button>
           </form>
+          <div className="rounded-lg bg-slate-50 p-3 text-sm">
+            <b>Perguntas livres (IA):</b>{" "}
+            {ia ? (
+              <>ligada · modelo {process.env.IA_MODELO?.trim() || MODELO_PADRAO} · limite {limiteDiario()} por pessoa por dia
+                {usoIa && <> · este mês: {usoIa._count} perguntas, custo estimado US$ {Number(usoIa._sum.custoUsd ?? 0).toFixed(2)}</>}</>
+            ) : (
+              <>desligada. Para ligar, coloque <code>ANTHROPIC_API_KEY=</code> com a chave da Anthropic no <code>.env</code> do servidor e reinicie.</>
+            )}
+          </div>
+          {ultimasPerguntas.length > 0 && (
+            <details>
+              <summary className="cursor-pointer text-sm font-semibold">Últimas perguntas à IA</summary>
+              <ul className="mt-2 divide-y divide-slate-100 text-sm">
+                {ultimasPerguntas.map((q) => (
+                  <li key={q.id} className="py-1.5">
+                    <span className="text-xs text-slate-500">{dataHora(q.criadoEm)} · {q.usuario?.nome ?? "?"} · US$ {Number(q.custoUsd).toFixed(3)}{q.erro ? ` · ❌ ${q.erro}` : ""}</span>
+                    <p>{q.pergunta}</p>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
           <div className="overflow-x-auto">
             <table className="tabela tabela-cards">
               <thead><tr><th>Usuário</th><th>Papel</th><th>Telegram</th><th /></tr></thead>

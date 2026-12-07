@@ -3,7 +3,7 @@
  * Tudo passa por comEscopo() / dadosPainel(), então o RLS do banco garante que
  * o vendedor só vê a própria carteira, como nas telas.
  */
-import type { Papel } from "@prisma/client";
+import type { Papel, Prisma } from "@prisma/client";
 import { comEscopo, prisma, type Escopo } from "../db";
 import { escopoDoUsuario } from "../escopo";
 import { permissoesEfetivas, type Permissao } from "../rbac";
@@ -19,25 +19,42 @@ export interface Contexto {
   };
   escopo: Escopo;
   permissoes: Set<Permissao>;
+  /** Técnico: sem nenhum valor (faturado, preço, margem) no Telegram */
+  tecnico: boolean;
 }
 
 const SELECAO_USUARIO = {
   id: true, nome: true, papel: true, vendedorId: true, ativo: true,
   telegramAvisosDesligados: true, permissoesExtra: true, permissoesRemovidas: true,
+  vendedor: { select: { tipo: true } },
 } as const;
+
+/**
+ * Técnico (pessoa da Equipe com tipo TECNICO) nunca vê valores no Telegram:
+ * faturado, metas, programado, preços médios ou margem. O corte é aqui, no servidor,
+ * então vale para comandos fixos, avisos e perguntas ao Claude, seja qual for o papel do usuário.
+ */
+export const PERMISSOES_DE_VALORES: Permissao[] = ["painel.ver", "faturamento.ver", "programacao.ver", "meta.ver", "margem.ver", "financeiro.ver"];
+
+function montarContexto(u: Prisma.UsuarioGetPayload<{ select: typeof SELECAO_USUARIO }>, escopo: Escopo): Contexto {
+  const permissoes = permissoesEfetivas(u);
+  const tecnico = u.vendedor?.tipo === "TECNICO";
+  if (tecnico) for (const p of PERMISSOES_DE_VALORES) permissoes.delete(p);
+  return { usuario: u, escopo, permissoes, tecnico };
+}
 
 /** Lê o usuário de novo a cada mensagem: desativar ou trocar o papel vale na hora. */
 export async function contextoPorChat(chatId: bigint): Promise<Contexto | "inativo" | null> {
   const u = await prisma.usuario.findUnique({ where: { telegramChatId: chatId }, select: SELECAO_USUARIO });
   if (!u) return null;
   if (!u.ativo) return "inativo";
-  return { usuario: u, escopo: await escopoDoUsuario(u), permissoes: permissoesEfetivas(u) };
+  return montarContexto(u, await escopoDoUsuario(u));
 }
 
 export async function contextoPorUsuario(id: string): Promise<Contexto | null> {
   const u = await prisma.usuario.findUnique({ where: { id }, select: SELECAO_USUARIO });
   if (!u || !u.ativo) return null;
-  return { usuario: u, escopo: await escopoDoUsuario(u), permissoes: permissoesEfetivas(u) };
+  return montarContexto(u, await escopoDoUsuario(u));
 }
 
 export const SEM_PERMISSAO = "🔒 Seu usuário não tem acesso a essa informação no sistema.";
@@ -56,6 +73,10 @@ export const podeComando = (ctx: Contexto, cmd: Comando) => {
   return !p || ctx.permissoes.has(p);
 };
 
+const iaLigadaTexto = () => process.env.ANTHROPIC_API_KEY?.trim()
+  ? "<i>Ou pergunte do seu jeito, por exemplo: \"quais clientes mais caíram este ano?\" ou \"como está o Sandro na meta?\". A IA responde só com o que você pode ver no sistema.</i>"
+  : "<i>Também entendo frases simples, como \"faturado do mês\" ou \"cliente malwee\".</i>";
+
 const primeiroNome = (n: string) => n.trim().split(/\s+/)[0] ?? n;
 const inicioMes = (d: Date) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1));
 const DIA_SEMANA = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
@@ -67,7 +88,7 @@ export function textoAjuda(ctx: Contexto | null) {
     "",
     ...linhas,
     "",
-    "<i>Também entendo frases simples, como \"faturado do mês\" ou \"cliente malwee\".</i>",
+    iaLigadaTexto(),
   ].join("\n");
 }
 
@@ -259,6 +280,13 @@ export async function textoCliente(ctx: Contexto, hoje: Date, busca: string) {
         ...achados.map((c) => `• <code>/cliente ${esc(c.codigo ?? c.razaoSocial)}</code> ${c.codigo ? esc(c.razaoSocial) : ""}`)].join("\n");
     }
     const c = exato ?? achados[0];
+    const cabecalho = [
+      `<b>🏢 ${esc(c.razaoSocial)}</b>${c.codigo ? ` (${esc(c.codigo)})` : ""}`,
+      [c.cidade, c.uf].filter(Boolean).map((x) => esc(x!)).join("/") || null,
+      `Vendedor: ${c.vendedor ? esc(c.vendedor.nome) : "sem vendedor"}${c.prazo && ctx.permissoes.has("faturamento.ver") ? ` · prazo ${esc(c.prazo)}` : ""}`,
+    ].filter((x) => x !== null);
+    // Sem permissão de ver valores (ex.: técnico): só o cadastro
+    if (!ctx.permissoes.has("faturamento.ver")) return cabecalho.join("\n");
     const ano = hoje.getUTCFullYear(), mes = hoje.getUTCMonth() + 1;
     const [meses, prog] = await Promise.all([
       tx.vendaMensal.groupBy({
@@ -283,9 +311,7 @@ export async function textoCliente(ctx: Contexto, hoje: Date, busca: string) {
     const ultimaCompra = [...meses].reverse().find((x) => Number(x._sum.valor ?? 0) > 0);
     const variacao = anoAnterior > 0 ? anoAtual / anoAnterior - 1 : null;
     const r = [
-      `<b>🏢 ${esc(c.razaoSocial)}</b>${c.codigo ? ` (${esc(c.codigo)})` : ""}`,
-      [c.cidade, c.uf].filter(Boolean).map((x) => esc(x!)).join("/") || null,
-      `Vendedor: ${c.vendedor ? esc(c.vendedor.nome) : "sem vendedor"}${c.prazo ? ` · prazo ${esc(c.prazo)}` : ""}`,
+      ...cabecalho,
       "",
       `Faturado ${ano} (jan–${MESES[mes - 1].slice(0, 3)}): <b>${brl(anoAtual)}</b>`,
       `Mesmo período ${ano - 1}: ${brl(anoAnterior)}${variacao !== null ? ` (${variacao >= 0 ? "+" : ""}${pct(variacao)})` : ""}`,
@@ -294,7 +320,7 @@ export async function textoCliente(ctx: Contexto, hoje: Date, busca: string) {
       "<b>Últimos 6 meses</b>",
       ...ultimos,
     ].filter((x) => x !== null);
-    if (prog.length) {
+    if (prog.length && ctx.permissoes.has("programacao.ver")) {
       r.push("", "<b>Programado em aberto</b>", ...prog.map((p) => `${p.dataPrevista < hoje ? "⚠️ " : ""}${dataBR(p.dataPrevista)} — ${brl(Number(p.valor))}`));
     }
     return r.join("\n");

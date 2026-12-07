@@ -37,8 +37,23 @@ export async function enviarTexto(chatId: bigint | number | string, html: string
     });
     return null;
   } catch (e) {
+    // HTML mal formado: manda de novo como texto simples
+    if (/can't parse entities/i.test((e as Error).message)) {
+      try {
+        const simples = html.replace(/<[^>]+>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+        await chamar("sendMessage", { chat_id: String(chatId), text: limitar(simples), link_preview_options: { is_disabled: true } });
+        return null;
+      } catch (e2) {
+        return (e2 as Error).message.slice(0, 300);
+      }
+    }
     return (e as Error).message.slice(0, 300);
   }
+}
+
+/** Mostra "digitando…" no chat enquanto a resposta é preparada. */
+export async function digitando(chatId: bigint | number | string) {
+  await chamar("sendChatAction", { chat_id: String(chatId), action: "typing" }).catch(() => undefined);
 }
 
 export interface Atualizacao {
