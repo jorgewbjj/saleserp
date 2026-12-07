@@ -97,13 +97,14 @@ function Pilula<K extends string>({ valor, opcoes, aoMudar, rotulo, desabilitado
   );
 }
 
-export function Planejamento({ ano, inicial, clientes, equipe, produtos: produtosIniciais, podeEditar, eu }: {
+export function Planejamento({ ano, inicial, clientes: clientesIniciais, equipe, produtos: produtosIniciais, podeEditar, eu }: {
   ano: number; inicial: LinhaEstrategia[]; clientes: OpcaoEmpresa[]; equipe: { id: string; nome: string }[];
   produtos: OpcaoEmpresa[];
   podeEditar: boolean; eu: string;
 }) {
   const [linhas, setLinhas] = useState(inicial);
   const [produtos, setProdutos] = useState(produtosIniciais);
+  const [clientes, setClientes] = useState(clientesIniciais);
   const [salvando, setSalvando] = useState(0);
   const [erro, setErro] = useState<string | null>(null);
   const [aoVivo, setAoVivo] = useState<"conectando" | "ok" | "caiu">("conectando");
@@ -210,6 +211,20 @@ export function Planejamento({ ano, inicial, clientes, equipe, produtos: produto
       setFechados((f) => { const n = new Set(f); n.delete(clienteId); return n; });
       setNovo(j.linha.id);
     } catch { setErro("Sem conexão. Tente de novo."); } finally { setSalvando((n) => n - 1); }
+  }
+
+  /** Cadastra o cliente digitado (sem duplicar) e já abre a primeira estratégia dele. */
+  async function cadastrarCliente(nome: string) {
+    setSalvando((n) => n + 1);
+    try {
+      const r = await fetch("/api/clientes", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ nome }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) { setErro(j.erro ?? "Não consegui cadastrar o cliente."); return; }
+      const c = j.cliente as { id: string; nome: string };
+      setClientes((cs) => (cs.some((x) => x.id === c.id) ? cs : [...cs, { id: c.id, nome: c.nome }].sort((a, b) => a.nome.localeCompare(b.nome))));
+      setAddCliente(false);
+      await criar(c.id);
+    } catch { setErro("Sem conexão. Cliente não cadastrado."); } finally { setSalvando((n) => n - 1); }
   }
 
   /** Cadastra o produto digitado no banco (sem duplicar) e já usa na estratégia. */
@@ -345,7 +360,8 @@ export function Planejamento({ ano, inicial, clientes, equipe, produtos: produto
           <div className="rounded-xl border border-blue-200 bg-white p-2">
             <p className="mb-1 text-xs font-semibold text-slate-600">Adicionar estratégia para o cliente:</p>
             <BuscaEmpresa opcoes={clientes} autoFocus placeholder="Digite o nome do cliente"
-              aoMudar={(id) => { if (id) { setAddCliente(false); criar(id); } }} />
+              aoMudar={(id) => { if (id) { setAddCliente(false); criar(id); } }}
+              criar={{ rotulo: "Cadastrar cliente", acao: cadastrarCliente }} />
           </div>
         )}
       </div>
