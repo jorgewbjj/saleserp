@@ -21,11 +21,12 @@ describe("planilha de aniversários", () => {
     expect(cedros.pessoas).toEqual([{ nome: "Tito Hobolt", dia: 1, mes: 1 }, { nome: "Paula", dia: 28, mes: 5 }]);
     expect(p.grupos.find((g) => g.chave === "FORLIN")!.pessoas[0].nome).toBe("Aniversário da empresa");
     expect(p.grupos.find((g) => g.chave === "")!.tipo).toBe("sem");
-    expect(p.grupos.find((g) => g.chave === "EX MALWEE")).toMatchObject({ tipo: "ex", pessoas: [{ nome: "João da Silva", dia: 29, mes: 2 }] });
+    expect(p.grupos.find((g) => g.chave === "EX MALWEE")).toMatchObject({ tipo: "ex", pessoas: [{ nome: "João da Silva (EX-MALWEE)", dia: 29, mes: 2 }] });
   });
 
   it("classifica empresas e nomes", () => {
-    expect(tipoEmpresa("HANIER EX")).toBe("interna");
+    expect(tipoEmpresa("HANIER EX")).toBe("ex");
+    expect(tipoEmpresa("HANIER SUL")).toBe("interna");
     expect(tipoEmpresa("ROVITEX EX")).toBe("ex");
     expect(tipoEmpresa("APOSENTADO")).toBe("ex");
     expect(tipoEmpresa("Malwee")).toBe("normal");

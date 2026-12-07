@@ -137,18 +137,22 @@ export default async function Aniversariantes({ searchParams }: { searchParams: 
 }
 
 /** Prévia da planilha: casa cada empresa com o cadastro (todas as carteiras). */
+const AVULSOS = "Avulsos";
+
 async function montarPrevia(id: string) {
   const imp = await prisma.importacao.findUnique({ where: { id } });
   if (!imp || imp.tipo !== "ANIVERSARIOS" || imp.status !== "PREVIA") return null;
   const p = imp.conteudo as unknown as PlanilhaAniversarios;
   const clientes = await comEscopo(ESCOPO_SISTEMA, (tx) => tx.cliente.findMany({ select: { id: true, razaoSocial: true, nomeFantasia: true }, orderBy: { razaoSocial: "asc" } }));
   const grupos: GrupoPrevia[] = p.grupos.map((g, i) => {
-    const s = g.tipo === "sem" ? { tipo: "nenhum" as const } : sugerirCliente(g.empresa, clientes);
-    const cliente = s.tipo === "exato" || s.tipo === "provavel" ? s.cliente.razaoSocial : s.tipo === "duvida" ? s.opcoes[0].razaoSocial : g.tipo === "sem" ? "" : g.empresa;
+    // Sem empresa e ex-funcionários vão para "Avulsos"
+    const avulso = g.tipo === "sem" || g.tipo === "ex";
+    const s = avulso ? sugerirCliente(AVULSOS, clientes) : sugerirCliente(g.empresa, clientes);
+    const cliente = s.tipo === "exato" || s.tipo === "provavel" ? s.cliente.razaoSocial : s.tipo === "duvida" ? s.opcoes[0].razaoSocial : avulso ? AVULSOS : g.empresa;
     return {
       i, empresa: g.empresa, tipo: g.tipo, pessoas: g.pessoas, sugestao: s.tipo, cliente,
       opcoes: s.tipo === "duvida" ? s.opcoes.map((o) => o.razaoSocial) : [],
-      marcado: g.tipo === "normal" && (s.tipo === "exato" || s.tipo === "provavel"),
+      marcado: avulso || s.tipo === "exato" || s.tipo === "provavel" || (g.tipo === "interna" && s.tipo === "nenhum"),
     };
   });
   return { id: imp.id, arquivo: imp.arquivoNome, aba: p.aba, semData: p.semData, grupos, clientes: [...new Set(clientes.map((c) => c.razaoSocial))] };
@@ -156,9 +160,9 @@ async function montarPrevia(id: string) {
 
 function PreviaImportacao({ id, arquivo, aba, semData, grupos, clientes }: NonNullable<Awaited<ReturnType<typeof montarPrevia>>>) {
   const pessoas = (gs: GrupoPrevia[]) => gs.reduce((s, g) => s + g.pessoas.length, 0);
-  const conferir = grupos.filter((g) => g.tipo === "normal" && (g.sugestao === "nenhum" || g.sugestao === "duvida"));
-  const fora = grupos.filter((g) => g.tipo !== "normal");
-  const achadas = grupos.filter((g) => g.tipo === "normal" && (g.sugestao === "exato" || g.sugestao === "provavel"));
+  const conferir = grupos.filter((g) => !g.marcado);
+  const especiais = grupos.filter((g) => g.marcado && g.tipo !== "normal");
+  const achadas = grupos.filter((g) => g.marcado && g.tipo === "normal");
   const secao = (titulo: string, nota: string, gs: GrupoPrevia[]) => gs.length > 0 && (
     <div className="overflow-hidden rounded-xl border border-slate-200">
       <h3 className="bg-slate-50 px-3 py-2 text-xs font-extrabold uppercase tracking-wide text-slate-700 sm:px-4">{titulo} · {gs.length} {gs.length === 1 ? "empresa" : "empresas"}, {pessoas(gs)} pessoas
@@ -176,7 +180,7 @@ function PreviaImportacao({ id, arquivo, aba, semData, grupos, clientes }: NonNu
         <input type="hidden" name="id" value={id} />
         <datalist id="aniv-clientes">{clientes.map((c) => <option key={c} value={c} />)}</datalist>
         {secao("Para conferir", "Não achei a empresa no cadastro ou há mais de uma parecida. Escolha a empresa ou marque para cadastrar como nova.", conferir)}
-        {secao("Fora por padrão", "Ex-funcionários, sem empresa e equipe interna. Marque se quiser incluir.", fora)}
+        {secao("Equipe interna, ex-funcionários e sem empresa", "Equipe interna entra na própria empresa. Ex-funcionários e quem está sem empresa vão para Avulsos (o ex-local fica no nome).", especiais)}
         {secao("Empresas encontradas", "Já casadas com o cadastro. Desmarque o que não quiser importar.", achadas)}
         <div className="sticky bottom-20 flex gap-2 rounded-xl bg-white/95 py-2 lg:bottom-2">
           <button className="btn">Gravar as empresas marcadas</button>

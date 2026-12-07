@@ -19,6 +19,7 @@ export function LinhaGrupo({ g }: { g: GrupoPrevia }) {
   const [cliente, setCliente] = useState(g.cliente);
   const conhecido = g.opcoes.includes(cliente) || (g.sugestao !== "nenhum" && cliente === g.cliente);
   const aviso = !cliente.trim() ? "escolha a empresa" : g.sugestao === "duvida" && cliente === g.cliente ? `confira: também pode ser ${g.opcoes.filter((o) => o !== cliente).join(" ou ")}`
+    : g.sugestao === "nenhum" && cliente === g.cliente && g.tipo !== "normal" ? `"${cliente}" ainda não existe: será cadastrada`
     : g.sugestao === "nenhum" && cliente === g.cliente ? "não achei no cadastro: marcando, cadastra como empresa nova" : "";
   return (
     <div className={`border-t border-slate-100 px-3 py-2 sm:px-4 ${marcado ? "" : "bg-slate-50/70"}`}>

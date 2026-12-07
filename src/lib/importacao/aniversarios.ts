@@ -42,8 +42,8 @@ export function nomeProprio(s: string) {
 export function tipoEmpresa(empresa: string): GrupoPlanilha["tipo"] {
   const n = normalizarNome(empresa);
   if (!n) return "sem";
-  if (INTERNA.test(n)) return "interna";
   if (/^EX\b/.test(n) || /\bEX$/.test(n) || SEM_EMPRESA.has(n)) return "ex";
+  if (INTERNA.test(n)) return "interna";
   return "normal";
 }
 
@@ -71,12 +71,14 @@ export function lerPlanilhaAniversarios(buf: Buffer): PlanilhaAniversarios {
     if (!l.data) continue;
     const chave = normalizarNome(l.empresa);
     const ehEmpresa = /^ANIVERSARIO DA EMPRESA/.test(normalizarNome(l.nome));
-    const nome = ehEmpresa ? "Aniversário da empresa" : nomeProprio(l.nome);
+    const tipo = tipoEmpresa(l.empresa);
+    // Ex-funcionário entra sem empresa: a informação vai no nome, ex.: "Fulano (EX-MALWEE)"
+    const nome = ehEmpresa ? "Aniversário da empresa" : nomeProprio(l.nome) + (tipo === "ex" ? ` (${l.empresa.toUpperCase()})` : "");
     const k = `${chave}|${normalizarNome(nome)}`;
     if (vistos.has(k)) continue;
     vistos.add(k);
     let g = grupos.get(chave);
-    if (!g) grupos.set(chave, (g = { chave, empresa: l.empresa, pessoas: [], tipo: tipoEmpresa(l.empresa) }));
+    if (!g) grupos.set(chave, (g = { chave, empresa: l.empresa, pessoas: [], tipo }));
     g.pessoas.push({ nome, ...l.data });
   }
   return { aba: melhor.aba, grupos: [...grupos.values()], semData: melhor.linhas.filter((l) => !l.data).length };
