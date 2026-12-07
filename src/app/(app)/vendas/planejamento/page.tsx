@@ -4,12 +4,13 @@ import { pode } from "@/lib/rbac";
 import { comEscopo } from "@/lib/db";
 import { hojeBR } from "@/lib/datas";
 import { listarEstrategias } from "@/lib/planejamento";
+import { lerFiltro } from "@/lib/planejamento-filtro";
 import { AbasVendas } from "../abas";
 import { Planejamento } from "./planejamento";
 
 export const dynamic = "force-dynamic";
 
-export default async function PaginaPlanejamento({ searchParams }: { searchParams: Promise<{ ano?: string }> }) {
+export default async function PaginaPlanejamento({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const { usuario, escopo } = await exigir("cliente.ver");
   const sp = await searchParams;
   const atual = hojeBR().getUTCFullYear();
@@ -37,7 +38,7 @@ export default async function PaginaPlanejamento({ searchParams }: { searchParam
       </div>
       <Planejamento key={ano} ano={ano} inicial={linhas} eu={usuario.id}
         clientes={clientes.map((c) => ({ id: c.id, nome: c.razaoSocial, codigo: c.codigo }))}
-        equipe={equipe} produtos={produtos.map((p) => ({ id: p.id, nome: p.descricao }))} podeEditar={pode(usuario, "cliente.editar")} />
+        equipe={equipe} produtos={produtos.map((p) => ({ id: p.id, nome: p.descricao }))} podeEditar={pode(usuario, "cliente.editar")} filtroInicial={lerFiltro(sp)} />
     </div>
   );
 }

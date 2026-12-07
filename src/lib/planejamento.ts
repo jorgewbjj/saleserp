@@ -5,7 +5,7 @@ export const STATUS_ESTRATEGIA: StatusEstrategia[] = ["A_FAZER", "EM_ANDAMENTO",
 export const PRIORIDADES: PrioridadeEstrategia[] = ["BAIXA", "MEDIA", "ALTA", "URGENTE"];
 
 export interface LinhaEstrategia {
-  id: string; ano: number; clienteId: string; cliente: string; codigoCliente: string | null; vendedor: string | null;
+  id: string; ano: number; clienteId: string; cliente: string; codigoCliente: string | null; vendedorId: string | null; vendedor: string | null;
   titulo: string; produto: string | null; descricao: string | null;
   status: StatusEstrategia; prioridade: PrioridadeEstrategia; responsaveis: string[];
   prazo: string | null; potencial: number | null; atualizadoEm: string; atualizadoPor: string | null;
@@ -14,13 +14,13 @@ export interface LinhaEstrategia {
 const selecao = {
   id: true, ano: true, clienteId: true, titulo: true, produto: true, descricao: true, status: true, prioridade: true,
   responsaveis: true, prazo: true, potencial: true, atualizadoEm: true, atualizadoPor: true, criadoEm: true,
-  cliente: { select: { razaoSocial: true, codigo: true, vendedor: { select: { nome: true } } } },
+  cliente: { select: { razaoSocial: true, codigo: true, vendedorId: true, vendedor: { select: { nome: true } } } },
 } satisfies Prisma.EstrategiaSelect;
 
 type Bruta = Prisma.EstrategiaGetPayload<{ select: typeof selecao }>;
 const paraLinha = (e: Bruta): LinhaEstrategia => ({
   id: e.id, ano: e.ano, clienteId: e.clienteId, cliente: e.cliente.razaoSocial, codigoCliente: e.cliente.codigo,
-  vendedor: e.cliente.vendedor?.nome ?? null, titulo: e.titulo, produto: e.produto, descricao: e.descricao,
+  vendedorId: e.cliente.vendedorId, vendedor: e.cliente.vendedor?.nome ?? null, titulo: e.titulo, produto: e.produto, descricao: e.descricao,
   status: e.status, prioridade: e.prioridade, responsaveis: e.responsaveis,
   prazo: e.prazo ? e.prazo.toISOString().slice(0, 10) : null, potencial: e.potencial === null ? null : Number(e.potencial),
   atualizadoEm: e.atualizadoEm.toISOString(), atualizadoPor: e.atualizadoPor,
@@ -84,4 +84,15 @@ export async function editarEstrategia(escopo: Escopo, usuario: { nome: string }
 
 export async function excluirEstrategia(escopo: Escopo, id: string) {
   return comEscopo(escopo, async (tx) => (await tx.estrategia.deleteMany({ where: { id } })).count > 0);
+}
+
+/** Estratégias filtradas + nomes da equipe, para os relatórios (Excel/PDF). */
+export async function dadosRelatorio(escopo: Escopo, ano: number, passa: (l: LinhaEstrategia) => boolean) {
+  const [linhas, equipe] = await Promise.all([
+    listarEstrategias(escopo, ano),
+    comEscopo(escopo, (tx) => tx.vendedor.findMany({ select: { id: true, nome: true } })),
+  ]);
+  const nomes = new Map(equipe.map((e) => [e.id, e.nome]));
+  const filtradas = linhas.filter(passa).sort((a, b) => a.cliente.localeCompare(b.cliente));
+  return { linhas: filtradas, nomeDe: (id: string) => nomes.get(id) ?? "?" };
 }

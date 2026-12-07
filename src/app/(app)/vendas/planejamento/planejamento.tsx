@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { LinhaEstrategia } from "@/lib/planejamento";
-import { BuscaEmpresa, normalizar, type OpcaoEmpresa } from "@/components/busca-empresa";
+import { BuscaEmpresa, type OpcaoEmpresa } from "@/components/busca-empresa";
+import { FECHADAS, FILTRO_PADRAO, filtroParaQuery, passaFiltro, type FiltroPlanejamento } from "@/lib/planejamento-filtro";
 
 type Campo = "titulo" | "produto" | "descricao" | "status" | "prioridade" | "responsaveis" | "prazo" | "potencial";
 type Valores = Partial<Pick<LinhaEstrategia, Campo>>;
@@ -20,7 +21,6 @@ const PRIORIDADE = {
   ALTA: { nome: "Alta", cor: "bg-orange-100 text-orange-800" },
   URGENTE: { nome: "Urgente", cor: "bg-red-600 text-white" },
 } as const;
-const FECHADAS = new Set(["CONCLUIDA", "CANCELADA"]);
 /** Espera depois da última tecla antes de salvar. */
 const ESPERA_TEXTO = 700;
 
@@ -149,9 +149,9 @@ function Responsaveis({ ids, equipe, aoMudar, desabilitado }: {
   );
 }
 
-export function Planejamento({ ano, inicial, clientes: clientesIniciais, equipe, produtos: produtosIniciais, podeEditar, eu }: {
+export function Planejamento({ ano, inicial, clientes: clientesIniciais, equipe, produtos: produtosIniciais, podeEditar, eu, filtroInicial }: {
   ano: number; inicial: LinhaEstrategia[]; clientes: OpcaoEmpresa[]; equipe: { id: string; nome: string }[];
-  produtos: OpcaoEmpresa[];
+  produtos: OpcaoEmpresa[]; filtroInicial: FiltroPlanejamento;
   podeEditar: boolean; eu: string;
 }) {
   const [linhas, setLinhas] = useState(inicial);
@@ -165,8 +165,11 @@ export function Planejamento({ ano, inicial, clientes: clientesIniciais, equipe,
   const [fechados, setFechados] = useState<Set<string>>(new Set());
   const [abertos, setAbertos] = useState<Set<string>>(new Set()); // detalhes da linha
   const [novo, setNovo] = useState<string | null>(null);
-  const [busca, setBusca] = useState("");
-  const [filtro, setFiltro] = useState<"abertas" | "todas">("todas");
+  const [f, setF] = useState<FiltroPlanejamento>(filtroInicial);
+  const filtrar = (m: Partial<FiltroPlanejamento>) => setF((x) => ({ ...x, ...m }));
+  const query = filtroParaQuery(f, ano);
+  // Filtros ficam no endereço: recarregar ou mandar o link mantém a mesma visão
+  useEffect(() => { window.history.replaceState(null, "", `/vendas/planejamento?${query}`); }, [query]);
   const [excluindo, setExcluindo] = useState<string | null>(null);
   const [addCliente, setAddCliente] = useState(false);
 
@@ -303,23 +306,21 @@ export function Planejamento({ ano, inicial, clientes: clientesIniciais, equipe,
     } catch { setErro("Sem conexão. Não excluí."); recarregar(); }
   }
 
+  const filtradas = useMemo(() => linhas.filter((l) => passaFiltro(l, f) || l.id === novo), [linhas, f, novo]);
   const grupos = useMemo(() => {
-    const t = normalizar(busca.trim());
     const m = new Map<string, { clienteId: string; cliente: string; vendedor: string | null; itens: LinhaEstrategia[]; todos: LinhaEstrategia[] }>();
     for (const l of linhas) {
       const g = m.get(l.clienteId) ?? { clienteId: l.clienteId, cliente: l.cliente, vendedor: l.vendedor, itens: [], todos: [] };
       g.todos.push(l);
-      const passaBusca = !t || normalizar(`${l.cliente} ${l.titulo} ${l.produto ?? ""} ${l.descricao ?? ""}`).includes(t);
-      const passaFiltro = filtro === "todas" || !FECHADAS.has(l.status) || l.id === novo;
-      if (passaBusca && passaFiltro) g.itens.push(l);
       m.set(l.clienteId, g);
     }
+    for (const l of filtradas) m.get(l.clienteId)!.itens.push(l);
     return [...m.values()].filter((g) => g.itens.length).sort((a, b) => a.cliente.localeCompare(b.cliente));
-  }, [linhas, busca, filtro, novo]);
+  }, [linhas, filtradas]);
 
-  const total = linhas.length;
-  const concluidas = linhas.filter((l) => l.status === "CONCLUIDA").length;
-  const potencial = linhas.filter((l) => l.status !== "CANCELADA").reduce((s, l) => s + (l.potencial ?? 0), 0);
+  const total = filtradas.length;
+  const concluidas = filtradas.filter((l) => l.status === "CONCLUIDA").length;
+  const potencial = filtradas.filter((l) => l.status !== "CANCELADA").reduce((s, l) => s + (l.potencial ?? 0), 0);
   const nomeResp = (id: string | null) => equipe.find((e) => e.id === id)?.nome;
 
   const linha = (l: LinhaEstrategia) => {
@@ -383,16 +384,37 @@ export function Planejamento({ ano, inicial, clientes: clientesIniciais, equipe,
     <div className="space-y-3">
       {/* Barra fixa: busca, filtro, situação do salvamento e quem está vendo */}
       <div className="z-20 space-y-2 lg:sticky lg:top-0 lg:-mx-8 lg:border-b lg:border-slate-200 lg:bg-slate-50/95 lg:px-8 lg:py-2 lg:backdrop-blur">
-        <div className="flex flex-wrap items-center gap-2">
-          <input type="search" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar cliente ou estratégia"
-            className="input min-w-0 basis-full sm:max-w-xs sm:flex-1 sm:basis-auto" aria-label="Buscar" />
-          <div className="inline-flex rounded-xl bg-slate-200/70 p-0.5 text-xs font-semibold">
-            {(["todas", "abertas"] as const).map((f) => (
-              <button key={f} type="button" onClick={() => setFiltro(f)}
-                className={`rounded-lg px-2.5 py-1.5 ${filtro === f ? "bg-white text-blue-700 shadow-sm" : "text-slate-600"}`}>{f === "todas" ? "Todas" : "Em aberto"}</button>
-            ))}
+        <div className="grid gap-2 sm:flex sm:flex-wrap sm:items-center">
+          <input type="search" value={f.q} onChange={(e) => filtrar({ q: e.target.value })} placeholder="Buscar cliente ou estratégia"
+            className="input min-w-0 sm:max-w-xs sm:flex-1" aria-label="Buscar" />
+          <div className="grid grid-cols-3 gap-2 sm:flex">
+            <select value={f.situacao} onChange={(e) => filtrar({ situacao: e.target.value })} aria-label="Situação"
+              className={`input min-w-0 px-2 text-sm sm:w-auto ${f.situacao !== "todas" ? "!border-blue-500 font-semibold text-blue-700" : ""}`}>
+              <option value="todas">Situação</option>
+              <option value="abertas">Em aberto</option>
+              {(Object.keys(STATUS) as (keyof typeof STATUS)[]).map((k) => <option key={k} value={k}>{STATUS[k].nome}</option>)}
+            </select>
+            <select value={f.vendedor} onChange={(e) => filtrar({ vendedor: e.target.value })} aria-label="Vendedor da carteira"
+              className={`input min-w-0 px-2 text-sm sm:w-auto ${f.vendedor ? "!border-blue-500 font-semibold text-blue-700" : ""}`}>
+              <option value="">Vendedor</option>
+              {equipe.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}
+              <option value="sem">Sem vendedor</option>
+            </select>
+            <select value={f.resp} onChange={(e) => filtrar({ resp: e.target.value })} aria-label="Responsável"
+              className={`input min-w-0 px-2 text-sm sm:w-auto ${f.resp ? "!border-blue-500 font-semibold text-blue-700" : ""}`}>
+              <option value="">Responsável</option>
+              {equipe.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}
+              <option value="ninguem">Sem responsável</option>
+            </select>
           </div>
-          {podeEditar && <button type="button" className="btn ml-auto px-3 py-1.5 text-sm sm:ml-0" onClick={() => setAddCliente((a) => !a)}>+ Cliente</button>}
+          <div className="flex items-center gap-2 sm:ml-auto">
+            {(f.situacao !== "todas" || f.vendedor || f.resp || f.q) && (
+              <button type="button" onClick={() => setF(FILTRO_PADRAO)} className="text-xs font-semibold text-blue-700">Limpar filtros</button>
+            )}
+            <a href={`/api/planejamento/excel?${query}`} className="btn-sec ml-auto px-3 py-1.5 text-sm" download>⬇ Excel</a>
+            <a href={`/relatorio/planejamento?${query}`} target="_blank" rel="noopener" className="btn-sec px-3 py-1.5 text-sm">⬇ PDF</a>
+            {podeEditar && <button type="button" className="btn px-3 py-1.5 text-sm" onClick={() => setAddCliente((a) => !a)}>+ Cliente</button>}
+          </div>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs">
           <span className="flex items-center gap-1.5 text-slate-600">
