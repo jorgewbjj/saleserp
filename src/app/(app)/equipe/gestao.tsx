@@ -5,7 +5,7 @@ import { adicionarPessoa, excluirPessoa, salvarPessoa } from "./actions";
 export async function GestaoEquipe({ titulo = true, origem = "/equipe", msg }: { titulo?: boolean; origem?: string; msg?: string }) {
   const pessoas = await prisma.vendedor.findMany({
     orderBy: [{ ativo: "desc" }, { tipo: "asc" }, { ordem: "asc" }, { nome: "asc" }],
-    include: { usuario: { select: { email: true } } },
+    include: { usuario: { select: { email: true, telegramChatId: true } } },
   });
 
   return (
@@ -41,7 +41,7 @@ export async function GestaoEquipe({ titulo = true, origem = "/equipe", msg }: {
                     </select>
                     <input name="ordem" type="number" defaultValue={p.ordem} className="input w-20" />
                     <label className="flex items-center gap-1 text-sm"><input type="checkbox" name="ativo" defaultChecked={p.ativo} /> ativo</label>
-                    <span className="text-xs text-slate-500">{p.ativo ? (p.usuario?.email ?? "sem login") : "desativado (marque ativo e salve para voltar)"}</span>
+                    <span className="text-xs text-slate-500">{p.ativo ? (p.usuario?.email ?? "sem login") : "desativado (marque ativo e salve para voltar)"}{p.ativo && p.usuario ? (p.usuario.telegramChatId ? " · Telegram ligado" : " · sem Telegram") : ""}</span>
                     <button className="btn-sec ml-auto">Salvar</button>
                     <button formAction={excluirPessoa} className="text-sm text-red-600 hover:underline"
                       title="Exclui; se já tiver vendas ou clientes, só desativa para não perder o histórico">Excluir</button>

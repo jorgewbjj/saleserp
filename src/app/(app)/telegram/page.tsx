@@ -1,0 +1,207 @@
+import { prisma } from "@/lib/db";
+import { exigir } from "@/lib/sessao";
+import { NOME_PAPEL } from "@/lib/rbac";
+import { token } from "@/lib/telegram/api";
+import { estadoBot } from "@/lib/telegram/estado";
+import { AVISOS, lerHorarios } from "@/lib/telegram/avisos";
+import { COMANDOS } from "@/lib/telegram/formato";
+import {
+  desligarMeuTelegram, desligarTelegramDe, enviarAvisoManual, gerarMeuCodigo, salvarHorarios, salvarMeusAvisos,
+} from "./actions";
+
+export const dynamic = "force-dynamic";
+
+const dataHora = (d: Date) => d.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+
+export default async function Telegram({ searchParams }: { searchParams: Promise<{ ok?: string; erro?: string }> }) {
+  const { usuario, permissoes } = await exigir();
+  const sp = await searchParams;
+  const configurado = !!token();
+  const admin = permissoes.has("usuario.gerenciar");
+  const avisa = permissoes.has("telegram.avisar");
+
+  const eu = await prisma.usuario.findUniqueOrThrow({
+    where: { id: usuario.id },
+    select: { telegramChatId: true, telegramNome: true, telegramVinculadoEm: true, telegramCodigo: true, telegramCodigoExpira: true, telegramAvisosDesligados: true },
+  });
+  const codigoValido = eu.telegramCodigo && eu.telegramCodigoExpira && eu.telegramCodigoExpira > new Date() ? eu.telegramCodigo : null;
+  const linkBot = estadoBot.usuarioBot ? `https://t.me/${estadoBot.usuarioBot}` : null;
+
+  const [pessoas, horarios, ultimos] = await Promise.all([
+    avisa || admin
+      ? prisma.usuario.findMany({
+          where: { ativo: true },
+          orderBy: [{ papel: "asc" }, { nome: "asc" }],
+          select: { id: true, nome: true, papel: true, telegramChatId: true, telegramNome: true, telegramVinculadoEm: true, vendedor: { select: { nome: true } } },
+        })
+      : Promise.resolve([]),
+    lerHorarios(),
+    avisa
+      ? prisma.telegramEnvio.findMany({
+          where: { tipo: "manual" }, orderBy: { criadoEm: "desc" }, take: 30,
+          select: { id: true, criadoEm: true, ok: true, erro: true, texto: true, usuario: { select: { nome: true } }, enviadoPor: { select: { nome: true } } },
+        })
+      : Promise.resolve([]),
+  ]);
+  const ligados = pessoas.filter((p) => p.telegramChatId);
+  const meusAvisos = AVISOS.filter((a) => permissoes.has(a.permissao));
+
+  return (
+    <div className="space-y-4">
+      <h1 className="text-xl font-extrabold sm:text-[28px]">Telegram</h1>
+      <p className="text-sm text-slate-600">
+        Receba avisos do sistema no Telegram e consulte faturado, programado, agenda, aniversariantes e clientes conversando com o bot.
+        O bot só mostra o que o seu usuário pode ver aqui no sistema.
+      </p>
+      {sp.ok && <p role="status" className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{sp.ok.slice(0, 300)}</p>}
+      {sp.erro && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{sp.erro.slice(0, 300)}</p>}
+
+      {!configurado ? (
+        <section className="card space-y-2">
+          <h2 className="font-bold">O bot ainda não está configurado</h2>
+          {admin ? (
+            <ol className="list-decimal space-y-1 pl-5 text-sm text-slate-700">
+              <li>No Telegram, abra o <b>@BotFather</b>, mande <code>/newbot</code>, escolha o nome e o usuário do bot (precisa terminar em &quot;bot&quot;).</li>
+              <li>Ele responde com um <b>token</b>. Coloque no arquivo <code>.env</code> do servidor, na linha <code>TELEGRAM_BOT_TOKEN=</code>.</li>
+              <li>Reinicie o sistema no servidor. Esta página passa a mostrar o bot ligado.</li>
+            </ol>
+          ) : (
+            <p className="text-sm text-slate-600">Peça ao administrador para ligar o bot do Telegram.</p>
+          )}
+        </section>
+      ) : admin && (
+        <p className="text-sm text-slate-600">
+          Bot: {estadoBot.usuarioBot ? <a className="font-semibold text-blue-600 hover:underline" href={linkBot!} target="_blank" rel="noreferrer">@{estadoBot.usuarioBot}</a> : "conectando…"}
+          {estadoBot.ultimoContato && <> · último contato {dataHora(estadoBot.ultimoContato)}</>}
+          {estadoBot.ultimoErro && <span className="text-red-600"> · erro: {estadoBot.ultimoErro}</span>}
+        </p>
+      )}
+
+      {configurado && (
+        <section className="card space-y-3">
+          <h2 className="font-bold">Meu Telegram</h2>
+          {eu.telegramChatId ? (
+            <div className="flex flex-wrap items-center gap-3">
+              <p className="text-sm">
+                ✅ Ligado{eu.telegramNome ? <> a <b>{eu.telegramNome}</b></> : ""}{eu.telegramVinculadoEm ? ` desde ${dataHora(eu.telegramVinculadoEm)}` : ""}.
+                {linkBot && <> Converse com o bot em <a className="font-semibold text-blue-600 hover:underline" href={linkBot} target="_blank" rel="noreferrer">@{estadoBot.usuarioBot}</a>.</>}
+              </p>
+              <form action={desligarMeuTelegram} className="ml-auto"><button className="btn-sec">Desligar</button></form>
+            </div>
+          ) : codigoValido ? (
+            <div className="space-y-2 text-sm">
+              {linkBot && (
+                <a className="btn" href={`${linkBot}?start=${codigoValido}`} target="_blank" rel="noreferrer">Abrir o Telegram e ligar</a>
+              )}
+              <p>Ou abra o bot{estadoBot.usuarioBot ? <> <b>@{estadoBot.usuarioBot}</b></> : ""} no Telegram e mande este código:</p>
+              <p className="font-mono text-2xl font-bold tracking-widest">{codigoValido}</p>
+              <p className="text-xs text-slate-500">Vale até {dataHora(eu.telegramCodigoExpira!)} e só uma vez. Depois de mandar, atualize esta página.</p>
+            </div>
+          ) : (
+            <form action={gerarMeuCodigo} className="space-y-2">
+              <p className="text-sm text-slate-600">Gere um código e mande para o bot. É só uma vez por celular.</p>
+              <button className="btn">Gerar código</button>
+            </form>
+          )}
+        </section>
+      )}
+
+      {configurado && meusAvisos.length > 0 && (
+        <form action={salvarMeusAvisos} className="card space-y-2">
+          <h2 className="font-bold">Meus avisos automáticos</h2>
+          <p className="text-xs text-slate-500">Dias úteis: manhã às {horarios.manha}, resumo às {horarios.resumo}. Avisos da gestão chegam sempre.</p>
+          {meusAvisos.map((a) => (
+            <label key={a.id} className="flex items-center gap-2 text-sm">
+              <input type="checkbox" name="aviso" value={a.id} defaultChecked={!eu.telegramAvisosDesligados.includes(a.id)} />
+              {a.nome} <span className="text-slate-400">({a.quando})</span>
+            </label>
+          ))}
+          <button className="btn-sec">Salvar avisos</button>
+        </form>
+      )}
+
+      {configurado && avisa && (
+        <form action={enviarAvisoManual} className="card space-y-3">
+          <h2 className="font-bold">Enviar aviso</h2>
+          {ligados.length === 0 ? (
+            <p className="text-sm text-slate-600">Ninguém ligou o Telegram ainda. Cada pessoa entra nesta página e toca em Gerar código.</p>
+          ) : (
+            <>
+              <fieldset className="grid gap-1 sm:grid-cols-2 lg:grid-cols-3">
+                <legend className="mb-1 text-xs font-medium text-slate-600">Para quem ({ligados.length} com Telegram ligado)</legend>
+                {ligados.map((p) => (
+                  <label key={p.id} className="flex items-center gap-2 text-sm">
+                    <input type="checkbox" name="para" value={p.id} />
+                    {p.nome} <span className="text-xs text-slate-400">{NOME_PAPEL[p.papel]}</span>
+                  </label>
+                ))}
+              </fieldset>
+              <label className="block text-xs font-medium text-slate-600">Mensagem
+                <textarea name="texto" required maxLength={3000} rows={4} className="input mt-1" placeholder="Ex.: Reunião de vendas amanhã às 8h." />
+              </label>
+              <button className="btn">Enviar pelo Telegram</button>
+            </>
+          )}
+        </form>
+      )}
+
+      {configurado && (
+        <details className="card">
+          <summary className="cursor-pointer font-bold">O que dá para perguntar ao bot</summary>
+          <ul className="mt-2 space-y-1 text-sm">
+            {COMANDOS.map((c) => <li key={c.cmd}><code>/{c.cmd}</code> — {c.descricao}</li>)}
+          </ul>
+          <p className="mt-2 text-xs text-slate-500">Também entende frases simples, como &quot;faturado do mês&quot; ou &quot;cliente malwee&quot;.</p>
+        </details>
+      )}
+
+      {admin && (
+        <section className="card space-y-3">
+          <h2 className="font-bold">Administração</h2>
+          <form action={salvarHorarios} className="flex flex-wrap items-end gap-3">
+            <label className="text-xs font-medium text-slate-600">Aviso da manhã
+              <input name="manha" type="time" defaultValue={horarios.manha} className="input mt-1 w-36" />
+            </label>
+            <label className="text-xs font-medium text-slate-600">Resumo do faturado
+              <input name="resumo" type="time" defaultValue={horarios.resumo} className="input mt-1 w-36" />
+            </label>
+            <button className="btn-sec">Salvar horários</button>
+          </form>
+          <div className="overflow-x-auto">
+            <table className="tabela tabela-cards">
+              <thead><tr><th>Usuário</th><th>Papel</th><th>Telegram</th><th /></tr></thead>
+              <tbody>
+                {pessoas.map((p) => (
+                  <tr key={p.id}>
+                    <td data-label="Usuário" className="principal">{p.nome}{p.vendedor ? <span className="text-xs text-slate-400"> · {p.vendedor.nome}</span> : null}</td>
+                    <td data-label="Papel">{NOME_PAPEL[p.papel]}</td>
+                    <td data-label="Telegram">{p.telegramChatId ? `✅ ${p.telegramNome ?? "ligado"}` : <span className="text-slate-400">não ligado</span>}</td>
+                    <td className="direita">
+                      {p.telegramChatId && (
+                        <form action={desligarTelegramDe}><input type="hidden" name="id" value={p.id} /><button className="text-sm text-red-600 hover:underline">Desligar</button></form>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
+      {avisa && ultimos.length > 0 && (
+        <details className="card">
+          <summary className="cursor-pointer font-bold">Últimos avisos enviados</summary>
+          <ul className="mt-2 divide-y divide-slate-100 text-sm">
+            {ultimos.map((e) => (
+              <li key={e.id} className="py-2">
+                <span className="text-xs text-slate-500">{dataHora(e.criadoEm)} · {e.enviadoPor?.nome ?? "?"} → {e.usuario?.nome ?? "?"} {e.ok ? "✅" : `❌ ${e.erro ?? ""}`}</span>
+                <p className="whitespace-pre-wrap">{e.texto.replace(/<[^>]+>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&")}</p>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </div>
+  );
+}
