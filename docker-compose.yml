@@ -35,6 +35,13 @@ services:
       COOKIE_SECURE: ${COOKIE_SECURE:-true}
       # Bot do Telegram (avisos e consultas). Vazio = desligado.
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      # Perguntas livres no Telegram respondidas por IA (Groq grátis ou Claude). Vazio = desligado.
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      IA_PROVEDOR: ${IA_PROVEDOR:-}
+      IA_ESFORCO: ${IA_ESFORCO:-}
+      IA_MODELO: ${IA_MODELO:-}
+      IA_LIMITE_DIARIO: ${IA_LIMITE_DIARIO:-}
     ports:
       - "${APP_BIND:-127.0.0.1}:${APP_PORT:-3080}:3000"
     networks: [hanier]

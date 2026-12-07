@@ -79,6 +79,7 @@ model Usuario {
   enviosFeitos             TelegramEnvio[] @relation("enviosRemetente")
   criadoEm                 DateTime        @default(now()) @map("criado_em")
   atualizadoEm             DateTime        @updatedAt @map("atualizado_em")
+  IaPergunta               IaPergunta[]
 
   @@map("usuario")
 }
@@ -507,4 +508,25 @@ model Configuracao {
   atualizadoEm DateTime @default(now()) @updatedAt @map("atualizado_em")
 
   @@map("configuracao")
+}
+
+/// Perguntas livres feitas ao Claude pelo Telegram (para acompanhar uso e custo).
+model IaPergunta {
+  id            String   @id @default(cuid())
+  usuarioId     String?  @map("usuario_id")
+  usuario       Usuario? @relation(fields: [usuarioId], references: [id], onDelete: SetNull)
+  pergunta      String
+  resposta      String
+  modelo        String
+  tokensEntrada Int      @map("tokens_entrada")
+  tokensSaida   Int      @map("tokens_saida")
+  voltas        Int
+  /// Custo estimado em dólar (pela tabela de preços)
+  custoUsd      Decimal  @map("custo_usd") @db.Decimal(10, 5)
+  erro          String?
+  criadoEm      DateTime @default(now()) @map("criado_em")
+
+  @@index([usuarioId, criadoEm])
+  @@index([criadoEm])
+  @@map("ia_pergunta")
 }

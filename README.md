@@ -87,7 +87,14 @@ O bot roda dentro do próprio app (long polling: não precisa abrir porta nem me
 - Avisos (dias úteis): manhã (aniversariantes, tarefas do Planejamento vencendo, amostras a cobrar), fim da tarde (resumo do faturado x meta;
   programado separado, nunca como atingido) e programado novo na hora. Horários na tela Telegram (administrador); cada pessoa desliga o que não quer.
 - Aviso manual: quem tem `telegram.avisar` (admin, diretor, gerente) escolhe as pessoas e envia pela tela.
-- Código em `src/lib/telegram/`. Para testes, `TELEGRAM_API_URL` aponta para um servidor falso.
+- Perguntas livres (opcional): texto sem barra vai para uma IA. Com `GROQ_API_KEY` (plano grátis do Groq, modelo `openai/gpt-oss-120b`)
+  ou `ANTHROPIC_API_KEY` (Claude, `claude-opus-5-5`); `IA_PROVEDOR` escolhe se houver as duas e `IA_MODELO` troca o modelo.
+  A IA só consulta o banco por ferramentas fixas (`src/lib/telegram/ia-ferramentas.ts`) rodando com o papel e a carteira de quem perguntou.
+  Plano grátis do Groq (dez/2026): ~30 pedidos/min, 1.000/dia, 8 mil tokens/min e 200 mil tokens/dia por conta.
+  Limite por pessoa por dia em `IA_LIMITE_DIARIO` (padrão 40). Uso e custo estimado na tela Telegram (admin), tabela `ia_pergunta`.
+- **Técnicos** (pessoa da Equipe com tipo Técnico) nunca recebem valores pelo Telegram: faturado, metas, programado, preços e margem
+  são cortados no servidor (comandos, avisos e IA), seja qual for o papel do usuário.
+- Código em `src/lib/telegram/`. Para testes, `TELEGRAM_API_URL`, `GROQ_BASE_URL` e `ANTHROPIC_BASE_URL` apontam para servidores falsos.
 
 ## Próximos passos
 

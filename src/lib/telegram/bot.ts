@@ -7,7 +7,8 @@
 import { prisma } from "../db";
 import { chave, ehDiaUtil } from "../dias-uteis";
 import { hojeBR } from "../datas";
-import { chamar, enviarTexto, token, type Atualizacao } from "./api";
+import { chamar, digitando, enviarTexto, token, type Atualizacao } from "./api";
+import { esquecerConversa, iaLigada, perguntarIA } from "./ia";
 import { estadoBot } from "./estado";
 import { COMANDOS, agoraSP, ehCodigo, esc, interpretar, minutosDe, naJanela } from "./formato";
 import { vincularPorCodigo, desvincular } from "./vinculo";
@@ -23,7 +24,12 @@ const NAO_VINCULADO =
 
 // ---------- Respostas ----------
 
-async function responderComando(ctx: Contexto, texto: string): Promise<string> {
+async function responderComando(ctx: Contexto, texto: string, chatId: bigint): Promise<string> {
+  // Pergunta livre (sem barra) vai para o Claude quando a IA está ligada
+  if (iaLigada() && !texto.startsWith("/")) {
+    const parar = manterDigitando(chatId);
+    try { return (await perguntarIA(ctx, texto, hojeBR())).html; } finally { parar(); }
+  }
   const pedido = interpretar(texto);
   if (!pedido) return "Não entendi. 🤔\n\n" + textoAjuda(ctx);
   const { cmd, arg } = pedido;
@@ -47,6 +53,7 @@ async function responderComando(ctx: Contexto, texto: string): Promise<string> {
         "Para ligar ou desligar, abra o menu <b>Telegram</b> no sistema."].join("\n");
     }
     case "sair":
+      esquecerConversa(ctx.usuario.id);
       await desvincular(ctx.usuario.id, ctx.usuario.id);
       return "👋 Pronto, este Telegram foi desligado do Sales ERP. Para ligar de novo, gere um código no sistema.";
   }
@@ -81,11 +88,18 @@ export async function tratarAtualizacao(a: Atualizacao) {
 
   if (!ctx) { await enviarTexto(chatId, NAO_VINCULADO); return; }
   try {
-    await enviarTexto(chatId, await responderComando(ctx, texto));
+    await enviarTexto(chatId, await responderComando(ctx, texto, chatId));
   } catch (e) {
     console.warn("[telegram] erro na consulta:", (e as Error).message);
     await enviarTexto(chatId, "Deu um erro ao buscar essa informação. Tente de novo em instantes.");
   }
+}
+
+/** "digitando…" some depois de 5 s no Telegram: renova enquanto a IA trabalha. */
+function manterDigitando(chatId: bigint) {
+  void digitando(chatId);
+  const t = setInterval(() => void digitando(chatId), 4_500);
+  return () => clearInterval(t);
 }
 
 // ---------- Recebimento (long polling) ----------
