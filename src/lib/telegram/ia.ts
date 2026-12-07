@@ -55,7 +55,7 @@ Regras de negócio (obrigatórias):
 
 Como responder:
 - Use só números que as ferramentas devolverem. Nunca invente nem estime valores que não vieram delas. Se faltar dado, diga o que falta.
-- Se a ferramenta disser "sem permissão" ou não existir ferramenta para o assunto, diga que o usuário não tem acesso a essa informação e não tente deduzir o valor por outro caminho.
+- Só diga que o usuário não tem acesso quando uma ferramenta devolver "sem permissão" ou "não disponível". Nunca recuse sem ter chamado uma ferramenta, e não use respostas antigas da conversa como motivo: as ferramentas mudam.
 - Responda em português do Brasil, curto e direto (até ~15 linhas, salvo se pedirem detalhe). Valores no formato R$ 1.234.567,89; percentuais com vírgula.
 - Formatação do Telegram: use só <b>negrito</b> e <i>itálico</i>. Sem Markdown, sem tabelas, sem títulos com #. Listas com "• ".
 - SEMPRE chame uma ferramenta antes de responder sobre dados. Nunca diga que não há registro ou que não tem acesso sem ter consultado.
@@ -74,7 +74,10 @@ function lerHistorico(usuarioId: string) {
   const agora = Date.now();
   return (historico.get(usuarioId) ?? []).filter((t) => agora - t.em < HISTORICO_MIN * 60_000).slice(-historicoTurnos());
 }
+/** Respostas de recusa não entram no histórico: senão a IA repete a recusa sem consultar. */
+const RECUSA = /n[ãa]o (tenho|tem|possuo) (acesso|permiss)|sem (acesso|permiss)|n[ãa]o h[áa] registro|n[ãa]o consegui/i;
 function guardarHistorico(usuarioId: string, t: Turno) {
+  if (RECUSA.test(t.resposta)) return;
   historico.set(usuarioId, [...lerHistorico(usuarioId), t].slice(-historicoTurnos()));
 }
 export const esquecerConversa = (usuarioId: string) => historico.delete(usuarioId);
@@ -115,7 +118,7 @@ function custoEstimado(m: string, entrada: number, saida: number, cacheLido: num
 export interface RespostaIA { html: string; erro?: string }
 
 interface Uso { entrada: number; saida: number; cacheLido: number; cacheCriado: number }
-interface Rodada { texto: string; voltas: number; uso: Uso }
+interface Rodada { texto: string; voltas: number; uso: Uso; ferramentas: string[] }
 type Historico = { pergunta: string; resposta: string }[];
 
 export async function perguntarIA(ctx: Contexto, pergunta: string, hoje: Date): Promise<RespostaIA> {
@@ -137,7 +140,7 @@ export async function perguntarIA(ctx: Contexto, pergunta: string, hoje: Date): 
 
   const m = modeloAtual();
   const hist = lerHistorico(ctx.usuario.id);
-  let r: Rodada = { texto: "", voltas: 0, uso: { entrada: 0, saida: 0, cacheLido: 0, cacheCriado: 0 } };
+  let r: Rodada = { texto: "", voltas: 0, uso: { entrada: 0, saida: 0, cacheLido: 0, cacheCriado: 0 }, ferramentas: [] };
   let erro: string | undefined;
   let resposta: string;
   try {
@@ -159,11 +162,17 @@ export async function perguntarIA(ctx: Contexto, pergunta: string, hoje: Date): 
     data: {
       usuarioId: ctx.usuario.id, pergunta: pergunta.slice(0, 2000), resposta: resposta.slice(0, 8000), modelo: `${p}:${m}`,
       tokensEntrada: u.entrada + u.cacheLido + u.cacheCriado, tokensSaida: u.saida, voltas: r.voltas,
-      custoUsd: custoEstimado(m, u.entrada, u.saida, u.cacheLido, u.cacheCriado), erro,
+      custoUsd: custoEstimado(m, u.entrada, u.saida, u.cacheLido, u.cacheCriado), erro, ferramentas: r.ferramentas.slice(0, 20),
     },
   }).catch((e) => console.warn("[ia] registro falhou:", (e as Error).message));
   if (!erro) guardarHistorico(ctx.usuario.id, { pergunta, resposta, em: Date.now() });
   return { html: htmlTelegram(resposta), erro };
+}
+
+/** "clientes_do_produto" ou "clientes_do_produto ❌ motivo" para a lista da tela de administração. */
+function rotuloFerramenta(nome: string, x: { texto: string; erro: boolean }) {
+  const erro = x.erro ? x.texto : (/^\{"erro":"([^"]{0,120})/.exec(x.texto)?.[1] ?? null);
+  return erro ? `${nome} ❌ ${erro}` : nome;
 }
 
 class ErroIA extends Error {
@@ -178,6 +187,7 @@ async function rodarAnthropic(ctx: Contexto, m: string, contexto: string, hist: 
   mensagens.push({ role: "user", content: pergunta });
   const uso: Uso = { entrada: 0, saida: 0, cacheLido: 0, cacheCriado: 0 };
   const ferramentas = ferramentasDo(ctx);
+  const usadas: string[] = [];
   let voltas = 0;
   try {
     for (; voltas < maxVoltas(ctx); voltas++) {
@@ -192,18 +202,20 @@ async function rodarAnthropic(ctx: Contexto, m: string, contexto: string, hist: 
           { type: "text", text: contexto },
         ],
         tools: ferramentas,
-        tool_choice: { type: "auto" },
+        // 1ª volta: obriga a consultar antes de responder (evita "não tenho acesso" sem olhar os dados)
+        tool_choice: voltas === 0 ? { type: "any" } : { type: "auto" },
         messages: mensagens,
       });
       uso.entrada += r.usage.input_tokens; uso.saida += r.usage.output_tokens;
       uso.cacheLido += r.usage.cache_read_input_tokens ?? 0; uso.cacheCriado += r.usage.cache_creation_input_tokens ?? 0;
 
-      if (r.stop_reason === "refusal") return { texto: "Não consigo responder essa pergunta.", voltas: voltas + 1, uso };
+      if (r.stop_reason === "refusal") return { texto: "Não consigo responder essa pergunta.", voltas: voltas + 1, uso, ferramentas: usadas };
       const usos = r.content.filter((b): b is Anthropic.Beta.BetaToolUseBlock => b.type === "tool_use");
       if (r.stop_reason === "tool_use" && usos.length) {
         mensagens.push({ role: "assistant", content: r.content });
         const resultados = await Promise.all(usos.map(async (u) => {
           const x = await executarFerramenta(ctx, u.name, u.input, hoje);
+          usadas.push(rotuloFerramenta(u.name, x));
           return { type: "tool_result" as const, tool_use_id: u.id, content: x.texto, is_error: x.erro };
         }));
         mensagens.push({ role: "user", content: resultados });
@@ -212,9 +224,9 @@ async function rodarAnthropic(ctx: Contexto, m: string, contexto: string, hist: 
       if (r.stop_reason === "pause_turn") { mensagens.push({ role: "assistant", content: r.content }); continue; }
       let texto = r.content.filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === "text").map((b) => b.text).join("\n").trim();
       if (r.stop_reason === "max_tokens") texto += "\n\n(resposta cortada)";
-      return { texto, voltas: voltas + 1, uso };
+      return { texto, voltas: voltas + 1, uso, ferramentas: usadas };
     }
-    return { texto: "", voltas, uso };
+    return { texto: "", voltas, uso, ferramentas: usadas };
   } catch (e) {
     if (e instanceof Anthropic.RateLimitError) throw new ErroIA("limite", e.message);
     if (e instanceof Anthropic.AuthenticationError) throw new ErroIA("chave", e.message);
@@ -266,13 +278,14 @@ async function rodarGroq(ctx: Contexto, m: string, contexto: string, hist: Histo
     function: { name: f.name, description: f.description ?? "", parameters: f.input_schema },
   }));
   const uso: Uso = { entrada: 0, saida: 0, cacheLido: 0, cacheCriado: 0 };
+  const usadas: string[] = [];
   const gptOss = m.startsWith("openai/gpt-oss");
   for (let voltas = 0; voltas < maxVoltas(ctx); voltas++) {
     const r = await chamarGroq({
       model: m,
       messages: mensagens,
       tools,
-      tool_choice: "auto",
+      tool_choice: voltas === 0 ? "required" : "auto",
       max_completion_tokens: 1024,
       temperature: 0.2,
       ...(gptOss ? { reasoning_effort: env("IA_ESFORCO") || "low", include_reasoning: false } : {}),
@@ -286,6 +299,7 @@ async function rodarGroq(ctx: Contexto, m: string, contexto: string, hist: Histo
         let args: unknown = {};
         try { args = JSON.parse(c.function.arguments || "{}"); } catch { args = {}; }
         const x = await executarFerramenta(ctx, c.function.name, args, hoje);
+        usadas.push(rotuloFerramenta(c.function.name, x));
         const conteudo = x.texto.length > MAX_RESULTADO_GROQ ? x.texto.slice(0, MAX_RESULTADO_GROQ) + "…(cortado)" : x.texto;
         mensagens.push({ role: "tool", tool_call_id: c.id, content: conteudo });
       }
@@ -293,7 +307,7 @@ async function rodarGroq(ctx: Contexto, m: string, contexto: string, hist: Histo
     }
     let texto = (msg?.content ?? "").trim();
     if (r.choices[0]?.finish_reason === "length") texto += "\n\n(resposta cortada)";
-    return { texto, voltas: voltas + 1, uso };
+    return { texto, voltas: voltas + 1, uso, ferramentas: usadas };
   }
-  return { texto: "", voltas: maxVoltas(ctx), uso };
+  return { texto: "", voltas: maxVoltas(ctx), uso, ferramentas: usadas };
 }

@@ -50,7 +50,7 @@ export default async function Telegram({ searchParams }: { searchParams: Promise
   const [usoIa, ultimasPerguntas] = admin && ia
     ? await Promise.all([
         prisma.iaPergunta.aggregate({ where: { criadoEm: { gte: inicioMes } }, _count: true, _sum: { custoUsd: true } }),
-        prisma.iaPergunta.findMany({ orderBy: { criadoEm: "desc" }, take: 20, select: { id: true, criadoEm: true, pergunta: true, erro: true, custoUsd: true, usuario: { select: { nome: true } } } }),
+        prisma.iaPergunta.findMany({ orderBy: { criadoEm: "desc" }, take: 20, select: { id: true, criadoEm: true, pergunta: true, resposta: true, ferramentas: true, erro: true, custoUsd: true, usuario: { select: { nome: true } } } }),
       ])
     : [null, []];
   const meusAvisos = AVISOS.filter((a) => permissoes.has(a.permissao));
@@ -197,6 +197,9 @@ export default async function Telegram({ searchParams }: { searchParams: Promise
                   <li key={q.id} className="py-1.5">
                     <span className="text-xs text-slate-500">{dataHora(q.criadoEm)} · {q.usuario?.nome ?? "?"} · US$ {Number(q.custoUsd).toFixed(3)}{q.erro ? ` · ❌ ${q.erro}` : ""}</span>
                     <p>{q.pergunta}</p>
+                    <p className="text-xs text-slate-500">
+                      Consultas: {q.ferramentas.length ? q.ferramentas.join(" → ") : "nenhuma"} · Resposta: {q.resposta.slice(0, 160)}{q.resposta.length > 160 ? "…" : ""}
+                    </p>
                   </li>
                 ))}
               </ul>
