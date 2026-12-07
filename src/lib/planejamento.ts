@@ -7,13 +7,13 @@ export const PRIORIDADES: PrioridadeEstrategia[] = ["BAIXA", "MEDIA", "ALTA", "U
 export interface LinhaEstrategia {
   id: string; ano: number; clienteId: string; cliente: string; codigoCliente: string | null; vendedor: string | null;
   titulo: string; produto: string | null; descricao: string | null;
-  status: StatusEstrategia; prioridade: PrioridadeEstrategia; responsavelId: string | null;
+  status: StatusEstrategia; prioridade: PrioridadeEstrategia; responsaveis: string[];
   prazo: string | null; potencial: number | null; atualizadoEm: string; atualizadoPor: string | null;
 }
 
 const selecao = {
   id: true, ano: true, clienteId: true, titulo: true, produto: true, descricao: true, status: true, prioridade: true,
-  responsavelId: true, prazo: true, potencial: true, atualizadoEm: true, atualizadoPor: true, criadoEm: true,
+  responsaveis: true, prazo: true, potencial: true, atualizadoEm: true, atualizadoPor: true, criadoEm: true,
   cliente: { select: { razaoSocial: true, codigo: true, vendedor: { select: { nome: true } } } },
 } satisfies Prisma.EstrategiaSelect;
 
@@ -21,7 +21,7 @@ type Bruta = Prisma.EstrategiaGetPayload<{ select: typeof selecao }>;
 const paraLinha = (e: Bruta): LinhaEstrategia => ({
   id: e.id, ano: e.ano, clienteId: e.clienteId, cliente: e.cliente.razaoSocial, codigoCliente: e.cliente.codigo,
   vendedor: e.cliente.vendedor?.nome ?? null, titulo: e.titulo, produto: e.produto, descricao: e.descricao,
-  status: e.status, prioridade: e.prioridade, responsavelId: e.responsavelId,
+  status: e.status, prioridade: e.prioridade, responsaveis: e.responsaveis,
   prazo: e.prazo ? e.prazo.toISOString().slice(0, 10) : null, potencial: e.potencial === null ? null : Number(e.potencial),
   atualizadoEm: e.atualizadoEm.toISOString(), atualizadoPor: e.atualizadoPor,
 });
@@ -36,7 +36,9 @@ export async function criarEstrategia(escopo: Escopo, usuario: { id: string; nom
     const cliente = await tx.cliente.findUnique({ where: { id: clienteId }, select: { vendedorId: true } });
     if (!cliente) return null;
     const e = await tx.estrategia.create({
-      data: { ano, clienteId, vendedorId: cliente.vendedorId, titulo, criadoPorId: usuario.id, atualizadoPor: usuario.nome, responsavelId: null },
+      data: { ano, clienteId, vendedorId: cliente.vendedorId, titulo, criadoPorId: usuario.id, atualizadoPor: usuario.nome,
+        // Por padrão o responsável é o vendedor da carteira do cliente
+        responsaveis: cliente.vendedorId ? [cliente.vendedorId] : [] },
       select: selecao,
     });
     return paraLinha(e);
@@ -54,7 +56,10 @@ export function lerCampos(c: Record<string, unknown>): Prisma.EstrategiaUnchecke
       case "descricao": d.descricao = texto(v, 5000); break;
       case "status": if (!STATUS_ESTRATEGIA.includes(v as StatusEstrategia)) return "Situação inválida."; d.status = v as StatusEstrategia; break;
       case "prioridade": if (!PRIORIDADES.includes(v as PrioridadeEstrategia)) return "Prioridade inválida."; d.prioridade = v as PrioridadeEstrategia; break;
-      case "responsavelId": d.responsavelId = v ? String(v) : null; break;
+      case "responsaveis": {
+        if (!Array.isArray(v) || v.length > 20 || v.some((x) => typeof x !== "string" || x.length > 40)) return "Responsáveis inválidos.";
+        d.responsaveis = [...new Set(v as string[])]; break;
+      }
       case "prazo":
         if (v && !/^\d{4}-\d{2}-\d{2}$/.test(String(v))) return "Data inválida.";
         d.prazo = v ? new Date(`${v}T00:00:00Z`) : null; break;

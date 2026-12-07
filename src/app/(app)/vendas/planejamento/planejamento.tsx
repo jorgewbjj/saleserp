@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { LinhaEstrategia } from "@/lib/planejamento";
 import { BuscaEmpresa, normalizar, type OpcaoEmpresa } from "@/components/busca-empresa";
 
-type Campo = "titulo" | "produto" | "descricao" | "status" | "prioridade" | "responsavelId" | "prazo" | "potencial";
+type Campo = "titulo" | "produto" | "descricao" | "status" | "prioridade" | "responsaveis" | "prazo" | "potencial";
 type Valores = Partial<Pick<LinhaEstrategia, Campo>>;
 
 const STATUS = {
@@ -94,6 +94,58 @@ function Pilula<K extends string>({ valor, opcoes, aoMudar, rotulo, desabilitado
       className={`w-full cursor-pointer appearance-none truncate rounded-full border-0 px-3 py-1.5 text-center text-xs font-bold outline-none ring-blue-500 focus:ring-2 disabled:cursor-default ${opcoes[valor].cor}`}>
       {(Object.keys(opcoes) as K[]).map((k) => <option key={k} value={k}>{opcoes[k].nome}</option>)}
     </select>
+  );
+}
+
+/** Vários responsáveis: chips com os nomes; toque abre a lista da Equipe para marcar/desmarcar. */
+function Responsaveis({ ids, equipe, aoMudar, desabilitado }: {
+  ids: string[]; equipe: { id: string; nome: string }[]; aoMudar: (ids: string[]) => void; desabilitado?: boolean;
+}) {
+  const [aberto, setAberto] = useState(false);
+  const caixa = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!aberto) return;
+    const fora = (e: PointerEvent) => { if (!caixa.current?.contains(e.target as Node)) setAberto(false); };
+    document.addEventListener("pointerdown", fora);
+    return () => document.removeEventListener("pointerdown", fora);
+  }, [aberto]);
+  const nomes = ids.map((id) => equipe.find((e) => e.id === id)?.nome).filter((n): n is string => !!n);
+  const alternar = (id: string) => aoMudar(ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]);
+  return (
+    <div ref={caixa} className="relative min-w-0">
+      <button type="button" disabled={desabilitado} onClick={() => setAberto((a) => !a)} aria-haspopup="listbox" aria-expanded={aberto}
+        aria-label={`Responsáveis: ${nomes.join(", ") || "nenhum"}`}
+        className="celula flex items-center gap-1 overflow-hidden text-left disabled:cursor-default">
+        {nomes.length === 0 && <span className="text-slate-400">Responsável</span>}
+        {nomes.length > 0 && (
+          <>
+            {/* Bolinhas com as iniciais (até 3) + primeiro nome e quantos mais */}
+            <span className="flex shrink-0 -space-x-1.5">
+              {nomes.slice(0, 3).map((n) => (
+                <span key={n} title={n} className="flex size-6 items-center justify-center rounded-full bg-indigo-600 text-[11px] font-bold text-white ring-2 ring-white">{n.slice(0, 1).toUpperCase()}</span>
+              ))}
+            </span>
+            <span className="min-w-0 truncate text-sm font-semibold text-indigo-900">{nomes[0]}</span>
+            {nomes.length > 1 && <span className="shrink-0 text-xs font-bold text-slate-500">+{nomes.length - 1}</span>}
+          </>
+        )}
+      </button>
+      {aberto && (
+        <ul role="listbox" aria-multiselectable className="absolute left-0 z-30 mt-1 max-h-72 w-56 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 text-sm shadow-lg">
+          {equipe.map((p) => {
+            const marcado = ids.includes(p.id);
+            return (
+              <li key={p.id} role="option" aria-selected={marcado}>
+                <button type="button" onClick={() => alternar(p.id)} className={`flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-slate-50 ${marcado ? "font-semibold text-indigo-800" : ""}`}>
+                  <span className={`flex size-4 items-center justify-center rounded border text-[10px] ${marcado ? "border-indigo-600 bg-indigo-600 text-white" : "border-slate-300"}`}>{marcado && "✓"}</span>
+                  {p.nome}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
   );
 }
 
@@ -301,11 +353,7 @@ export function Planejamento({ ano, inicial, clientes: clientesIniciais, equipe,
           </div>
           <Pilula rotulo="Situação" valor={l.status} opcoes={STATUS} aoMudar={(v) => mudar(l.id, "status", v, true)} desabilitado={ro} />
           <Pilula rotulo="Prioridade" valor={l.prioridade} opcoes={PRIORIDADE} aoMudar={(v) => mudar(l.id, "prioridade", v, true)} desabilitado={ro} />
-          <select aria-label="Responsável" value={l.responsavelId ?? ""} disabled={ro} onChange={(e) => mudar(l.id, "responsavelId", e.target.value || null, true)}
-            className={`celula cursor-pointer appearance-none ${l.responsavelId ? "" : "text-slate-400"}`}>
-            <option value="">Responsável</option>
-            {equipe.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}
-          </select>
+          <Responsaveis ids={l.responsaveis} equipe={equipe} desabilitado={ro} aoMudar={(ids) => mudar(l.id, "responsaveis", ids, true)} />
           <input type="date" aria-label="Prazo" value={l.prazo ?? ""} disabled={ro} onChange={(e) => mudar(l.id, "prazo", e.target.value || null, true)}
             className={`celula ${l.prazo ? "" : "text-slate-400"} ${l.prazo && l.prazo < new Date().toISOString().slice(0, 10) && !FECHADAS.has(l.status) ? "!text-red-600 font-semibold" : ""}`} />
           <CampoValor valor={l.potencial} aoMudar={(v) => mudar(l.id, "potencial", v)} desabilitado={ro} />
@@ -323,7 +371,7 @@ export function Planejamento({ ano, inicial, clientes: clientesIniciais, equipe,
               placeholder="Detalhes, próximos passos, contatos…" className="bg-slate-50" desabilitado={ro} />
             <p className="mt-1 text-[11px] text-slate-400">
               {l.atualizadoPor && <>Última alteração: {l.atualizadoPor}, {new Date(l.atualizadoEm).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</>}
-              {l.responsavelId && <> · responsável {nomeResp(l.responsavelId)}</>}
+              {l.responsaveis.length > 0 && <> · {l.responsaveis.length === 1 ? "responsável" : "responsáveis"}: {l.responsaveis.map(nomeResp).filter(Boolean).join(", ")}</>}
             </p>
           </div>
         )}
