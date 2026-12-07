@@ -15,10 +15,11 @@ export default async function PaginaPlanejamento({ searchParams }: { searchParam
   const atual = hojeBR().getUTCFullYear();
   const n = Number(sp.ano);
   const ano = Number.isInteger(n) && n >= 2020 && n <= 2100 ? n : atual + (hojeBR().getUTCMonth() === 11 ? 1 : 0);
-  const [linhas, clientes, equipe] = await Promise.all([
+  const [linhas, clientes, equipe, produtos] = await Promise.all([
     listarEstrategias(escopo, ano),
     comEscopo(escopo, (tx) => tx.cliente.findMany({ orderBy: { razaoSocial: "asc" }, select: { id: true, razaoSocial: true, codigo: true } })),
     comEscopo(escopo, (tx) => tx.vendedor.findMany({ where: { ativo: true }, orderBy: [{ ordem: "asc" }, { nome: "asc" }], select: { id: true, nome: true } })),
+    comEscopo(escopo, (tx) => tx.produto.findMany({ where: { ativo: true }, orderBy: { descricao: "asc" }, select: { id: true, descricao: true }, take: 5000 })),
   ]);
 
   return (
@@ -36,7 +37,7 @@ export default async function PaginaPlanejamento({ searchParams }: { searchParam
       </div>
       <Planejamento key={ano} ano={ano} inicial={linhas} eu={usuario.id}
         clientes={clientes.map((c) => ({ id: c.id, nome: c.razaoSocial, codigo: c.codigo }))}
-        equipe={equipe} podeEditar={pode(usuario, "cliente.editar")} />
+        equipe={equipe} produtos={produtos.map((p) => ({ id: p.id, nome: p.descricao }))} podeEditar={pode(usuario, "cliente.editar")} />
     </div>
   );
 }

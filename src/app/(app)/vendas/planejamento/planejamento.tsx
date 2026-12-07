@@ -97,11 +97,13 @@ function Pilula<K extends string>({ valor, opcoes, aoMudar, rotulo, desabilitado
   );
 }
 
-export function Planejamento({ ano, inicial, clientes, equipe, podeEditar, eu }: {
+export function Planejamento({ ano, inicial, clientes, equipe, produtos: produtosIniciais, podeEditar, eu }: {
   ano: number; inicial: LinhaEstrategia[]; clientes: OpcaoEmpresa[]; equipe: { id: string; nome: string }[];
+  produtos: OpcaoEmpresa[];
   podeEditar: boolean; eu: string;
 }) {
   const [linhas, setLinhas] = useState(inicial);
+  const [produtos, setProdutos] = useState(produtosIniciais);
   const [salvando, setSalvando] = useState(0);
   const [erro, setErro] = useState<string | null>(null);
   const [aoVivo, setAoVivo] = useState<"conectando" | "ok" | "caiu">("conectando");
@@ -210,6 +212,19 @@ export function Planejamento({ ano, inicial, clientes, equipe, podeEditar, eu }:
     } catch { setErro("Sem conexão. Tente de novo."); } finally { setSalvando((n) => n - 1); }
   }
 
+  /** Cadastra o produto digitado no banco (sem duplicar) e já usa na estratégia. */
+  async function cadastrarProduto(id: string, nome: string) {
+    setSalvando((n) => n + 1);
+    try {
+      const r = await fetch("/api/produtos", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ nome }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) { setErro(j.erro ?? "Não consegui cadastrar o produto."); return; }
+      const p = j.produto as { id: string; descricao: string };
+      setProdutos((ps) => (ps.some((x) => x.id === p.id) ? ps : [...ps, { id: p.id, nome: p.descricao }].sort((a, b) => a.nome.localeCompare(b.nome))));
+      mudar(id, "produto", p.descricao, true);
+    } catch { setErro("Sem conexão. Produto não cadastrado."); } finally { setSalvando((n) => n - 1); }
+  }
+
   async function excluir(l: LinhaEstrategia) {
     setExcluindo(null);
     clearTimeout(timers.current.get(l.id));
@@ -264,7 +279,10 @@ export function Planejamento({ ano, inicial, clientes, equipe, podeEditar, eu }:
             )}
           </div>
           <div className="col-span-2 lg:col-span-1">
-            <CampoTexto rotulo="Produto" valor={l.produto} aoMudar={(v) => mudar(l.id, "produto", v)} placeholder="Produto / linha" className="text-slate-600" desabilitado={ro} />
+            <BuscaEmpresa modo="nome" opcoes={produtos} valor={l.produto} rotulo="Produto" placeholder="Produto / linha"
+              nomeItem="produto" semIcone classeCampo="celula text-slate-600" desabilitado={ro}
+              aoMudar={(nome) => mudar(l.id, "produto", nome)}
+              criar={podeEditar ? { rotulo: "Cadastrar produto", acao: (nome) => cadastrarProduto(l.id, nome) } : undefined} />
           </div>
           <Pilula rotulo="Situação" valor={l.status} opcoes={STATUS} aoMudar={(v) => mudar(l.id, "status", v, true)} desabilitado={ro} />
           <Pilula rotulo="Prioridade" valor={l.prioridade} opcoes={PRIORIDADE} aoMudar={(v) => mudar(l.id, "prioridade", v, true)} desabilitado={ro} />
@@ -351,8 +369,8 @@ export function Planejamento({ ano, inicial, clientes, equipe, podeEditar, eu }:
         const feitas = g.todos.filter((l) => l.status === "CONCLUIDA").length;
         const pot = g.todos.filter((l) => l.status !== "CANCELADA").reduce((s, l) => s + (l.potencial ?? 0), 0);
         return (
-          <section key={g.clienteId} className="card overflow-hidden p-0">
-            <header className="flex items-center gap-2 bg-slate-50 px-3 py-2">
+          <section key={g.clienteId} className="card p-0">
+            <header className="flex items-center gap-2 rounded-t-[inherit] bg-slate-50 px-3 py-2">
               <button type="button" onClick={() => setFechados((f) => { const n = new Set(f); if (n.has(g.clienteId)) n.delete(g.clienteId); else n.add(g.clienteId); return n; })}
                 className="flex min-w-0 flex-1 items-center gap-2 text-left" aria-expanded={!fechado}>
                 <span className={`text-xs text-slate-400 transition ${fechado ? "" : "rotate-90"}`}>▶</span>

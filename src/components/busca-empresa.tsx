@@ -37,7 +37,7 @@ function Realce({ texto, termo }: { texto: string; termo: string }) {
  */
 export function BuscaEmpresa({
   opcoes, name, valor, aoMudar, modo = "id", placeholder = "Digite para buscar a empresa", obrigatorio, autoFocus,
-  extras = [], vazio, className = "",
+  extras = [], vazio, className = "", criar, nomeItem = "empresa", classeCampo, semIcone, desabilitado, rotulo,
 }: {
   opcoes: OpcaoEmpresa[]; name?: string; valor?: string | null; aoMudar?: (id: string, nome: string) => void;
   modo?: "id" | "nome"; placeholder?: string; obrigatorio?: boolean; autoFocus?: boolean;
@@ -46,6 +46,15 @@ export function BuscaEmpresa({
   /** Opção para limpar (ex.: "Todos os clientes"). */
   vazio?: string;
   className?: string;
+  /** Oferece "+ Cadastrar" quando o texto não bate com nenhuma opção. */
+  criar?: { rotulo: string; acao: (texto: string) => void };
+  /** Palavra usada nas mensagens ("empresa", "produto"). */
+  nomeItem?: string;
+  /** Classes do campo no lugar do estilo padrão (ex.: célula de planilha). */
+  classeCampo?: string;
+  semIcone?: boolean;
+  desabilitado?: boolean;
+  rotulo?: string;
 }) {
   const todas = useMemo(() => [...opcoes, ...extras], [opcoes, extras]);
   const nomeDe = (id: string | null | undefined) => (modo === "nome" ? id ?? "" : todas.find((o) => o.id === id)?.nome ?? "");
@@ -59,10 +68,13 @@ export function BuscaEmpresa({
 
   // Com uma empresa escolhida e o texto igual ao nome dela, mostra a lista toda ao abrir
   const termo = modo === "id" && id && texto === nomeDe(id) ? "" : texto;
+  const NOVO = "__novo__";
+  const exato = !!termo.trim() && opcoes.some((o) => normalizar(o.nome).trim() === normalizar(termo).trim());
+  const podeCriar = !!criar && !!termo.trim() && !exato;
   const achados = useMemo(() => {
     const f = filtrarEmpresas(opcoes, termo);
-    return [...f, ...extras];
-  }, [opcoes, extras, termo]);
+    return [...f, ...extras, ...(podeCriar ? [{ id: NOVO, nome: termo.trim() }] : [])];
+  }, [opcoes, extras, termo, podeCriar]);
 
   useEffect(() => {
     const fora = (e: PointerEvent) => { if (!caixa.current?.contains(e.target as Node)) fechar(); };
@@ -70,8 +82,19 @@ export function BuscaEmpresa({
     return () => document.removeEventListener("pointerdown", fora);
   });
   useEffect(() => { lista.current?.children[ativo]?.scrollIntoView({ block: "nearest" }); }, [ativo]);
+  // Modo nome: valor que muda por fora (ex.: outro usuário editou) entra quando o campo não está em uso
+  useEffect(() => {
+    if (modo === "nome" && !aberto) setTexto(valor ?? "");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [valor]);
 
   function escolher(o: OpcaoEmpresa | null) {
+    if (o?.id === NOVO && criar) {
+      const nome = o.nome.trim();
+      setTexto(nome); setAberto(false);
+      criar.acao(nome);
+      return;
+    }
     const nid = o?.id ?? "", nnome = o?.nome ?? "";
     setId(nid); setTexto(nnome); setAberto(false);
     aoMudar?.(modo === "nome" ? nnome : nid, nnome);
@@ -87,12 +110,12 @@ export function BuscaEmpresa({
     <div ref={caixa} className={`relative ${className}`}>
       {name && <input type="hidden" name={name} value={modo === "id" ? id : texto} />}
       <div className="relative">
-        <svg aria-hidden viewBox="0 0 24 24" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+        {!semIcone && <svg aria-hidden viewBox="0 0 24 24" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>}
         <input
           type="text" role="combobox" aria-expanded={aberto} aria-controls={listId} aria-autocomplete="list"
           value={texto} placeholder={placeholder} autoFocus={autoFocus} autoComplete="off" autoCorrect="off" spellCheck={false}
-          required={obrigatorio && modo === "nome"}
-          className="input scroll-mt-24 pl-9 pr-8"
+          required={obrigatorio && modo === "nome"} disabled={desabilitado} aria-label={rotulo}
+          className={classeCampo ? `${classeCampo} scroll-mt-24 pr-7` : "input scroll-mt-24 pl-9 pr-8"}
           onFocus={(e) => {
             setAberto(true); setAtivo(0); e.target.select();
             // No celular, sobe o campo para a lista de empresas caber acima do teclado
@@ -110,7 +133,7 @@ export function BuscaEmpresa({
             else if (e.key === "Escape") { e.stopPropagation(); fechar(); }
           }}
         />
-        {texto && (
+        {texto && !desabilitado && (
           <button type="button" aria-label="Limpar" onClick={() => { setTexto(""); setId(""); setAberto(true); aoMudar?.("", ""); }}
             className="absolute right-1 top-1/2 -translate-y-1/2 rounded px-2 py-1 text-slate-400 hover:text-slate-700">✕</button>
         )}
@@ -130,14 +153,14 @@ export function BuscaEmpresa({
             <li key={o.id} role="option" aria-selected={i === ativo}
               onPointerDown={(e) => { e.preventDefault(); escolher(o); }}
               onPointerEnter={() => setAtivo(i)}
-              className={`cursor-pointer px-3 py-2 ${i === ativo ? "bg-blue-50 text-blue-800" : ""} ${o.id === id ? "font-semibold" : ""}`}>
-              <Realce texto={o.nome} termo={termo} />
+              className={`cursor-pointer px-3 py-2 ${o.id === NOVO ? "border-t border-slate-100 font-semibold text-blue-700" : ""} ${i === ativo ? "bg-blue-50 text-blue-800" : ""} ${o.id === id ? "font-semibold" : ""}`}>
+              {o.id === NOVO ? <>+ {criar?.rotulo} “{o.nome}”</> : <Realce texto={o.nome} termo={termo} />}
               {o.codigo && <span className="ml-1.5 text-xs text-slate-400">{o.codigo}</span>}
             </li>
           ))}
-          {achados.length === extras.length && termo && (
+          {achados.length === extras.length && termo && !podeCriar && (
             <li className="px-3 py-2 text-slate-500">
-              {modo === "nome" ? <>Nenhuma empresa com “{texto}”. Será criada como nova.</> : <>Nenhuma empresa com “{texto}”.</>}
+              {modo === "nome" ? <>Nenhuma {nomeItem} com “{texto}”. Será criada como nova.</> : <>Nenhuma {nomeItem} com “{texto}”.</>}
             </li>
           )}
         </ul>
