@@ -1,8 +1,8 @@
 /**
- * Perguntas livres no Telegram respondidas pelo Claude (API da Anthropic).
- * O Claude não acessa o banco diretamente: ele pede ferramentas de consulta (ia-ferramentas.ts),
+ * Perguntas livres no Telegram respondidas por uma IA.
+ * Provedores: Groq (plano grátis, padrão quando GROQ_API_KEY existe) ou Claude (ANTHROPIC_API_KEY).
+ * A IA não acessa o banco diretamente: ela pede ferramentas de consulta (ia-ferramentas.ts),
  * que rodam aqui no servidor com o papel e a carteira de quem perguntou.
- * Só liga com ANTHROPIC_API_KEY no .env do servidor.
  */
 import Anthropic from "@anthropic-ai/sdk";
 import { prisma } from "../db";
@@ -11,19 +11,31 @@ import { esc } from "./formato";
 import { executarFerramenta, ferramentasDo } from "./ia-ferramentas";
 import type { Contexto } from "./consultas";
 
-export const MODELO_PADRAO = "claude-opus-5-5";
-const MAX_VOLTAS = 8;
-const HISTORICO_TURNOS = 4; // perguntas anteriores lembradas (para "e no ano passado?")
+export type Provedor = "groq" | "anthropic";
+const MODELOS_PADRAO: Record<Provedor, string> = { groq: "openai/gpt-oss-120b", anthropic: "claude-opus-5-5" };
 const HISTORICO_MIN = 30;
 
-export const iaLigada = () => !!process.env.ANTHROPIC_API_KEY?.trim();
-const modelo = () => process.env.IA_MODELO?.trim() || MODELO_PADRAO;
+const env = (k: string) => process.env[k]?.trim() || "";
+/** IA_PROVEDOR escolhe; sem ele, usa o Groq se houver chave, senão o Claude. */
+export function provedor(): Provedor | null {
+  const p = env("IA_PROVEDOR").toLowerCase();
+  if (p === "groq" && env("GROQ_API_KEY")) return "groq";
+  if ((p === "anthropic" || p === "claude") && env("ANTHROPIC_API_KEY")) return "anthropic";
+  if (env("GROQ_API_KEY")) return "groq";
+  if (env("ANTHROPIC_API_KEY")) return "anthropic";
+  return null;
+}
+export const iaLigada = () => provedor() !== null;
+export const modeloAtual = () => { const p = provedor(); return p ? env("IA_MODELO") || MODELOS_PADRAO[p] : ""; };
+// Plano grátis do Groq tem poucos tokens por minuto: menos voltas e menos histórico
+const maxVoltas = () => (provedor() === "groq" ? 4 : 8);
+const historicoTurnos = () => (provedor() === "groq" ? 2 : 4);
 export const limiteDiario = () => {
   const n = Number(process.env.IA_LIMITE_DIARIO);
   return Number.isFinite(n) && n > 0 ? Math.trunc(n) : 40;
 };
 
-// Preço por milhão de tokens (US$) para estimar o custo na tela. Fonte: tabela de preços da Anthropic (dez/2026).
+// Preço por milhão de tokens (US$) para estimar o custo na tela (Groq no plano grátis = 0). Fonte: tabela de preços da Anthropic (dez/2026).
 const PRECO: Record<string, { entrada: number; saida: number; cache: number }> = {
   "claude-opus-5-5": { entrada: 4, saida: 20, cache: 0.2 },
   "claude-sonnet-5-5": { entrada: 2, saida: 10, cache: 0.1 },
@@ -31,7 +43,7 @@ const PRECO: Record<string, { entrada: number; saida: number; cache: number }> =
 };
 
 let cliente: Anthropic | null = null;
-const api = () => (cliente ??= new Anthropic({ baseURL: process.env.ANTHROPIC_BASE_URL || undefined, maxRetries: 2, timeout: 120_000 }));
+const apiAnthropic = () => (cliente ??= new Anthropic({ baseURL: process.env.ANTHROPIC_BASE_URL || undefined, maxRetries: 2, timeout: 120_000 }));
 
 const SISTEMA = `Você é o assistente comercial do Sales ERP, falando com a equipe de vendas pelo Telegram.
 Atue como um diretor comercial experiente: responda a pergunta com números das ferramentas, interprete-os (tendência, comparação, risco, oportunidade) e, quando fizer sentido, sugira 1 a 3 ações práticas.
@@ -46,6 +58,7 @@ Como responder:
 - Se a ferramenta disser "sem permissão" ou não existir ferramenta para o assunto, diga que o usuário não tem acesso a essa informação e não tente deduzir o valor por outro caminho.
 - Responda em português do Brasil, curto e direto (até ~15 linhas, salvo se pedirem detalhe). Valores no formato R$ 1.234.567,89; percentuais com vírgula.
 - Formatação do Telegram: use só <b>negrito</b> e <i>itálico</i>. Sem Markdown, sem tabelas, sem títulos com #. Listas com "• ".
+- Para buscar dados, chame as ferramentas. Para falar de um cliente pelo nome, use buscar_clientes antes de detalhe_cliente.
 - Perguntas fora do comercial da empresa: responda em uma linha que você só ajuda com dados do Sales ERP.`;
 
 // ---------- Histórico curto por chat (memória do processo) ----------
@@ -56,10 +69,10 @@ const historico: Map<string, Turno[]> = (g.__iaHistorico ??= new Map());
 
 function lerHistorico(usuarioId: string) {
   const agora = Date.now();
-  return (historico.get(usuarioId) ?? []).filter((t) => agora - t.em < HISTORICO_MIN * 60_000).slice(-HISTORICO_TURNOS);
+  return (historico.get(usuarioId) ?? []).filter((t) => agora - t.em < HISTORICO_MIN * 60_000).slice(-historicoTurnos());
 }
 function guardarHistorico(usuarioId: string, t: Turno) {
-  historico.set(usuarioId, [...lerHistorico(usuarioId), t].slice(-HISTORICO_TURNOS));
+  historico.set(usuarioId, [...lerHistorico(usuarioId), t].slice(-historicoTurnos()));
 }
 export const esquecerConversa = (usuarioId: string) => historico.delete(usuarioId);
 
@@ -89,7 +102,8 @@ export async function perguntasHoje(usuarioId: string) {
 }
 
 function custoEstimado(m: string, entrada: number, saida: number, cacheLido: number, cacheCriado: number) {
-  const p = PRECO[m] ?? PRECO[MODELO_PADRAO];
+  if (provedor() === "groq") return 0;
+  const p = PRECO[m] ?? PRECO[MODELOS_PADRAO.anthropic];
   return (entrada * p.entrada + cacheCriado * p.entrada * 1.25 + cacheLido * p.cache + saida * p.saida) / 1_000_000;
 }
 
@@ -97,13 +111,17 @@ function custoEstimado(m: string, entrada: number, saida: number, cacheLido: num
 
 export interface RespostaIA { html: string; erro?: string }
 
-export async function perguntarClaude(ctx: Contexto, pergunta: string, hoje: Date): Promise<RespostaIA> {
+interface Uso { entrada: number; saida: number; cacheLido: number; cacheCriado: number }
+interface Rodada { texto: string; voltas: number; uso: Uso }
+type Historico = { pergunta: string; resposta: string }[];
+
+export async function perguntarIA(ctx: Contexto, pergunta: string, hoje: Date): Promise<RespostaIA> {
+  const p = provedor();
+  if (!p) return { html: "A IA não está configurada no servidor." };
   const usados = await perguntasHoje(ctx.usuario.id);
   if (usados >= limiteDiario()) {
     return { html: `Você já fez ${usados} perguntas hoje, o limite diário. Os comandos fixos (/ajuda) continuam funcionando.` };
   }
-
-  const ferramentas = ferramentasDo(ctx);
   const visao = ctx.escopo.tudo ? "a empresa toda" : "apenas a própria carteira de clientes";
   const contexto = [
     `Hoje é ${hoje.toISOString().slice(0, 10)} (horário de Brasília).`,
@@ -113,19 +131,53 @@ export async function perguntarClaude(ctx: Contexto, pergunta: string, hoje: Dat
       : ctx.permissoes.has("margem.ver") ? "Pode ver margem (MLR)." : "Não pode ver margem (MLR): nunca fale de margem ou custo.",
   ].join("\n");
 
-  const mensagens: Anthropic.Beta.BetaMessageParam[] = [];
-  for (const t of lerHistorico(ctx.usuario.id)) {
-    mensagens.push({ role: "user", content: t.pergunta }, { role: "assistant", content: t.resposta });
-  }
-  mensagens.push({ role: "user", content: pergunta });
-
-  const m = modelo();
-  let entrada = 0, saida = 0, cacheLido = 0, cacheCriado = 0, voltas = 0;
-  let resposta = "";
+  const m = modeloAtual();
+  const hist = lerHistorico(ctx.usuario.id);
+  let r: Rodada = { texto: "", voltas: 0, uso: { entrada: 0, saida: 0, cacheLido: 0, cacheCriado: 0 } };
   let erro: string | undefined;
+  let resposta: string;
   try {
-    for (; voltas < MAX_VOLTAS; voltas++) {
-      const r = await api().beta.messages.create({
+    r = p === "groq" ? await rodarGroq(ctx, m, contexto, hist, pergunta, hoje) : await rodarAnthropic(ctx, m, contexto, hist, pergunta, hoje);
+    resposta = r.texto || "Não consegui concluir a análise. Tente perguntar de forma mais específica.";
+  } catch (e) {
+    const x = e as ErroIA;
+    erro = (x.message ?? String(e)).slice(0, 300);
+    console.warn("[ia] falhou:", erro);
+    resposta = x.tipo === "limite"
+      ? "O limite grátis de uso da IA por minuto foi atingido. Tente de novo em 1 minuto."
+      : x.tipo === "chave"
+        ? "A chave da IA no servidor não é válida. Avise o administrador."
+        : "Não consegui falar com a IA agora. Tente de novo em instantes ou use os comandos fixos (/ajuda).";
+  }
+
+  const u = r.uso;
+  await prisma.iaPergunta.create({
+    data: {
+      usuarioId: ctx.usuario.id, pergunta: pergunta.slice(0, 2000), resposta: resposta.slice(0, 8000), modelo: `${p}:${m}`,
+      tokensEntrada: u.entrada + u.cacheLido + u.cacheCriado, tokensSaida: u.saida, voltas: r.voltas,
+      custoUsd: custoEstimado(m, u.entrada, u.saida, u.cacheLido, u.cacheCriado), erro,
+    },
+  }).catch((e) => console.warn("[ia] registro falhou:", (e as Error).message));
+  if (!erro) guardarHistorico(ctx.usuario.id, { pergunta, resposta, em: Date.now() });
+  return { html: htmlTelegram(resposta), erro };
+}
+
+class ErroIA extends Error {
+  constructor(public tipo: "limite" | "chave" | "outro", msg: string) { super(msg); }
+}
+
+// ---------- Claude (Anthropic) ----------
+
+async function rodarAnthropic(ctx: Contexto, m: string, contexto: string, hist: Historico, pergunta: string, hoje: Date): Promise<Rodada> {
+  const mensagens: Anthropic.Beta.BetaMessageParam[] = [];
+  for (const t of hist) mensagens.push({ role: "user", content: t.pergunta }, { role: "assistant", content: t.resposta });
+  mensagens.push({ role: "user", content: pergunta });
+  const uso: Uso = { entrada: 0, saida: 0, cacheLido: 0, cacheCriado: 0 };
+  const ferramentas = ferramentasDo(ctx);
+  let voltas = 0;
+  try {
+    for (; voltas < maxVoltas(); voltas++) {
+      const r = await apiAnthropic().beta.messages.create({
         model: m,
         max_tokens: 16000,
         betas: ["server-side-fallback-2026-07-01"],
@@ -139,10 +191,10 @@ export async function perguntarClaude(ctx: Contexto, pergunta: string, hoje: Dat
         tool_choice: { type: "auto" },
         messages: mensagens,
       });
-      entrada += r.usage.input_tokens; saida += r.usage.output_tokens;
-      cacheLido += r.usage.cache_read_input_tokens ?? 0; cacheCriado += r.usage.cache_creation_input_tokens ?? 0;
+      uso.entrada += r.usage.input_tokens; uso.saida += r.usage.output_tokens;
+      uso.cacheLido += r.usage.cache_read_input_tokens ?? 0; uso.cacheCriado += r.usage.cache_creation_input_tokens ?? 0;
 
-      if (r.stop_reason === "refusal") { resposta = "Não consigo responder essa pergunta."; break; }
+      if (r.stop_reason === "refusal") return { texto: "Não consigo responder essa pergunta.", voltas: voltas + 1, uso };
       const usos = r.content.filter((b): b is Anthropic.Beta.BetaToolUseBlock => b.type === "tool_use");
       if (r.stop_reason === "tool_use" && usos.length) {
         mensagens.push({ role: "assistant", content: r.content });
@@ -154,28 +206,90 @@ export async function perguntarClaude(ctx: Contexto, pergunta: string, hoje: Dat
         continue;
       }
       if (r.stop_reason === "pause_turn") { mensagens.push({ role: "assistant", content: r.content }); continue; }
-      resposta = r.content.filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === "text").map((b) => b.text).join("\n").trim();
-      if (r.stop_reason === "max_tokens") resposta += "\n\n(resposta cortada)";
-      break;
+      let texto = r.content.filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === "text").map((b) => b.text).join("\n").trim();
+      if (r.stop_reason === "max_tokens") texto += "\n\n(resposta cortada)";
+      return { texto, voltas: voltas + 1, uso };
     }
-    if (!resposta) resposta = "Não consegui concluir a análise. Tente perguntar de forma mais específica.";
+    return { texto: "", voltas, uso };
   } catch (e) {
-    erro = e instanceof Anthropic.APIError ? `API ${e.status ?? ""}: ${e.message}`.slice(0, 300) : (e as Error).message.slice(0, 300);
-    console.warn("[ia] falhou:", erro);
-    resposta = e instanceof Anthropic.RateLimitError
-      ? "Muitas perguntas ao mesmo tempo. Tente de novo em um minuto."
-      : e instanceof Anthropic.AuthenticationError
-        ? "A chave da IA no servidor não é válida. Avise o administrador."
-        : "Não consegui falar com a IA agora. Tente de novo em instantes ou use os comandos fixos (/ajuda).";
+    if (e instanceof Anthropic.RateLimitError) throw new ErroIA("limite", e.message);
+    if (e instanceof Anthropic.AuthenticationError) throw new ErroIA("chave", e.message);
+    throw new ErroIA("outro", e instanceof Anthropic.APIError ? `API ${e.status ?? ""}: ${e.message}` : (e as Error).message);
   }
+}
 
-  await prisma.iaPergunta.create({
-    data: {
-      usuarioId: ctx.usuario.id, pergunta: pergunta.slice(0, 2000), resposta: resposta.slice(0, 8000), modelo: m,
-      tokensEntrada: entrada + cacheLido + cacheCriado, tokensSaida: saida, voltas: voltas + 1,
-      custoUsd: custoEstimado(m, entrada, saida, cacheLido, cacheCriado), erro,
-    },
-  }).catch((e) => console.warn("[ia] registro falhou:", (e as Error).message));
-  if (!erro) guardarHistorico(ctx.usuario.id, { pergunta, resposta, em: Date.now() });
-  return { html: htmlTelegram(resposta), erro };
+// ---------- Groq (API compatível com OpenAI, plano grátis) ----------
+
+type MsgGroq =
+  | { role: "system" | "user"; content: string }
+  | { role: "assistant"; content: string | null; tool_calls?: { id: string; type: "function"; function: { name: string; arguments: string } }[] }
+  | { role: "tool"; tool_call_id: string; content: string };
+
+// Plano grátis: ~8 mil tokens por minuto. Resultado de ferramenta grande estoura o limite.
+const MAX_RESULTADO_GROQ = 4000;
+
+async function chamarGroq(corpo: Record<string, unknown>) {
+  const base = (env("GROQ_BASE_URL") || "https://api.groq.com/openai/v1").replace(/\/+$/, "");
+  for (let tentativa = 0; ; tentativa++) {
+    const r = await fetch(`${base}/chat/completions`, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${env("GROQ_API_KEY")}` },
+      body: JSON.stringify(corpo),
+      signal: AbortSignal.timeout(90_000),
+      cache: "no-store",
+    });
+    if (r.status === 429) {
+      // Espera uma vez o tempo pedido (se for curto) e tenta de novo
+      const espera = Number(r.headers.get("retry-after"));
+      if (tentativa === 0 && Number.isFinite(espera) && espera > 0 && espera <= 20) { await new Promise((x) => setTimeout(x, espera * 1000)); continue; }
+      throw new ErroIA("limite", `Groq 429: ${(await r.text()).slice(0, 200)}`);
+    }
+    if (r.status === 401 || r.status === 403) throw new ErroIA("chave", `Groq ${r.status}`);
+    if (!r.ok) throw new ErroIA("outro", `Groq ${r.status}: ${(await r.text()).slice(0, 200)}`);
+    return (await r.json()) as {
+      choices: { finish_reason: string; message: { content: string | null; tool_calls?: { id: string; function: { name: string; arguments: string } }[] } }[];
+      usage?: { prompt_tokens?: number; completion_tokens?: number };
+    };
+  }
+}
+
+async function rodarGroq(ctx: Contexto, m: string, contexto: string, hist: Historico, pergunta: string, hoje: Date): Promise<Rodada> {
+  const mensagens: MsgGroq[] = [{ role: "system", content: `${SISTEMA}\n\n${contexto}` }];
+  for (const t of hist) mensagens.push({ role: "user", content: t.pergunta }, { role: "assistant", content: t.resposta });
+  mensagens.push({ role: "user", content: pergunta });
+  const tools = ferramentasDo(ctx).map((f) => ({
+    type: "function" as const,
+    function: { name: f.name, description: f.description ?? "", parameters: f.input_schema },
+  }));
+  const uso: Uso = { entrada: 0, saida: 0, cacheLido: 0, cacheCriado: 0 };
+  const gptOss = m.startsWith("openai/gpt-oss");
+  for (let voltas = 0; voltas < maxVoltas(); voltas++) {
+    const r = await chamarGroq({
+      model: m,
+      messages: mensagens,
+      tools,
+      tool_choice: "auto",
+      max_completion_tokens: 1024,
+      temperature: 0.2,
+      ...(gptOss ? { reasoning_effort: env("IA_ESFORCO") || "low", include_reasoning: false } : {}),
+    });
+    uso.entrada += r.usage?.prompt_tokens ?? 0; uso.saida += r.usage?.completion_tokens ?? 0;
+    const msg = r.choices[0]?.message;
+    const chamadas = msg?.tool_calls ?? [];
+    if (chamadas.length) {
+      mensagens.push({ role: "assistant", content: msg.content ?? null, tool_calls: chamadas.map((c) => ({ id: c.id, type: "function", function: c.function })) });
+      for (const c of chamadas) {
+        let args: unknown = {};
+        try { args = JSON.parse(c.function.arguments || "{}"); } catch { args = {}; }
+        const x = await executarFerramenta(ctx, c.function.name, args, hoje);
+        const conteudo = x.texto.length > MAX_RESULTADO_GROQ ? x.texto.slice(0, MAX_RESULTADO_GROQ) + "…(cortado)" : x.texto;
+        mensagens.push({ role: "tool", tool_call_id: c.id, content: conteudo });
+      }
+      continue;
+    }
+    let texto = (msg?.content ?? "").trim();
+    if (r.choices[0]?.finish_reason === "length") texto += "\n\n(resposta cortada)";
+    return { texto, voltas: voltas + 1, uso };
+  }
+  return { texto: "", voltas: maxVoltas(), uso };
 }

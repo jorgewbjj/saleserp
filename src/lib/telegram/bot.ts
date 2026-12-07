@@ -8,7 +8,7 @@ import { prisma } from "../db";
 import { chave, ehDiaUtil } from "../dias-uteis";
 import { hojeBR } from "../datas";
 import { chamar, digitando, enviarTexto, token, type Atualizacao } from "./api";
-import { esquecerConversa, iaLigada, perguntarClaude } from "./ia";
+import { esquecerConversa, iaLigada, perguntarIA } from "./ia";
 import { estadoBot } from "./estado";
 import { COMANDOS, agoraSP, ehCodigo, esc, interpretar, minutosDe, naJanela } from "./formato";
 import { vincularPorCodigo, desvincular } from "./vinculo";
@@ -28,7 +28,7 @@ async function responderComando(ctx: Contexto, texto: string, chatId: bigint): P
   // Pergunta livre (sem barra) vai para o Claude quando a IA está ligada
   if (iaLigada() && !texto.startsWith("/")) {
     const parar = manterDigitando(chatId);
-    try { return (await perguntarClaude(ctx, texto, hojeBR())).html; } finally { parar(); }
+    try { return (await perguntarIA(ctx, texto, hojeBR())).html; } finally { parar(); }
   }
   const pedido = interpretar(texto);
   if (!pedido) return "Não entendi. 🤔\n\n" + textoAjuda(ctx);

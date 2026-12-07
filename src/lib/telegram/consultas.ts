@@ -73,7 +73,7 @@ export const podeComando = (ctx: Contexto, cmd: Comando) => {
   return !p || ctx.permissoes.has(p);
 };
 
-const iaLigadaTexto = () => process.env.ANTHROPIC_API_KEY?.trim()
+const iaLigadaTexto = () => (process.env.GROQ_API_KEY?.trim() || process.env.ANTHROPIC_API_KEY?.trim())
   ? "<i>Ou pergunte do seu jeito, por exemplo: \"quais clientes mais caíram este ano?\" ou \"como está o Sandro na meta?\". A IA responde só com o que você pode ver no sistema.</i>"
   : "<i>Também entendo frases simples, como \"faturado do mês\" ou \"cliente malwee\".</i>";
 
