@@ -21,22 +21,19 @@ function atualizarTelas() {
   revalidatePath("/");
 }
 
-/** Grava as metas do ano (empresa e por vendedor). Campo vazio apaga a meta do mês. */
+/** Grava a meta da empresa de cada mês do ano. Campo vazio apaga a meta do mês. */
 export async function salvarMetas(form: FormData) {
   const { usuario } = await exigir("meta.definir");
   const ano = anoValido(form.get("ano"));
   if (!ano) redirect("/metas");
 
-  const pedidos = String(form.get("vendedores") ?? "").split(",").filter(Boolean);
-  const { metas, erros } = await comEscopo(ESCOPO_SISTEMA, async (tx) => {
-    const validos = new Set((await tx.vendedor.findMany({ where: { id: { in: pedidos } }, select: { id: true } })).map((v) => v.id));
-    return lerMetasForm((n) => (form.get(n) as string | null) ?? null, pedidos.filter((id) => validos.has(id)));
-  });
+  // Só a meta da empresa (vendedor nulo); metas por vendedor antigas não são tocadas
+  const { metas, erros } = lerMetasForm((n) => (form.get(n) as string | null) ?? null, []);
   if (erros.length) voltar(ano, "erro", `Valor não entendido em: ${erros.slice(0, 5).join(", ")}. Use por exemplo 11.433.000,00. Nada foi salvo.`);
 
   let alteradas = 0;
   await comEscopo(ESCOPO_SISTEMA, async (tx) => {
-    const atuais = await tx.meta.findMany({ where: { ano } });
+    const atuais = await tx.meta.findMany({ where: { ano, vendedorId: null } });
     const achar = (mes: number, vid: string | null) => atuais.find((m) => m.mes === mes && m.vendedorId === vid);
     const mudancas: { mes: number; vendedorId: string | null; de: number | null; para: number | null }[] = [];
     for (const m of metas) {
@@ -64,7 +61,7 @@ export async function copiarAnoAnterior(form: FormData) {
   const ano = anoValido(form.get("ano"));
   if (!ano) redirect("/metas");
   const criadas = await comEscopo(ESCOPO_SISTEMA, async (tx) => {
-    const [antes, agora] = await Promise.all([tx.meta.findMany({ where: { ano: ano - 1 } }), tx.meta.findMany({ where: { ano } })]);
+    const [antes, agora] = await Promise.all([tx.meta.findMany({ where: { ano: ano - 1, vendedorId: null } }), tx.meta.findMany({ where: { ano, vendedorId: null } })]);
     const existe = new Set(agora.map((m) => `${m.mes}|${m.vendedorId ?? ""}`));
     const novas = antes.filter((m) => !existe.has(`${m.mes}|${m.vendedorId ?? ""}`));
     for (const m of novas) await tx.meta.create({ data: { ano, mes: m.mes, vendedorId: m.vendedorId, valor: m.valor } });
