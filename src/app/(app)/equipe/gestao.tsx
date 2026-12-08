@@ -20,7 +20,7 @@ export async function GestaoEquipe({ titulo = true, origem = "/equipe", msg }: {
       <form action={adicionarPessoa} className="card grid grid-cols-2 items-end gap-3 sm:flex sm:flex-wrap">
         <label className="col-span-2 text-sm">Nome<input name="nome" required className="input mt-1" /></label>
         <label className="text-sm">Tipo
-          <select name="tipo" className="input mt-1"><option value="TECNICO">Técnico</option><option value="VENDEDOR">Vendedor</option></select>
+          <select name="tipo" className="input mt-1"><option value="TECNICO">Técnico</option><option value="LABORATORIO">Laboratório</option><option value="VENDEDOR">Vendedor</option></select>
         </label>
         <button className="btn">Adicionar</button>
       </form>
@@ -37,7 +37,7 @@ export async function GestaoEquipe({ titulo = true, origem = "/equipe", msg }: {
                     <input type="hidden" name="origem" value={origem} />
                     <input name="nome" defaultValue={p.nome} className="input w-full sm:w-40" />
                     <select name="tipo" defaultValue={p.tipo} className="input w-auto">
-                      <option value="VENDEDOR">Vendedor</option><option value="TECNICO">Técnico</option>
+                      <option value="VENDEDOR">Vendedor</option><option value="TECNICO">Técnico</option><option value="LABORATORIO">Laboratório</option>
                     </select>
                     <input name="ordem" type="number" defaultValue={p.ordem} className="input w-20" />
                     <label className="flex items-center gap-1 text-sm"><input type="checkbox" name="ativo" defaultChecked={p.ativo} /> ativo</label>
