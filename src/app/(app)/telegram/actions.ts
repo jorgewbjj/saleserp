@@ -95,3 +95,15 @@ export async function definirAcessoTotal(form: FormData) {
   revalidatePath("/telegram");
   voltar("ok", ligar ? `Acesso total no bot ligado para ${u.nome}.` : `Acesso total no bot desligado para ${u.nome}.`);
 }
+
+export async function definirPerguntaAgenda(form: FormData) {
+  const { usuario } = await exigir("usuario.gerenciar");
+  const id = String(form.get("id") ?? "");
+  const ligar = form.get("ligar") === "1";
+  if (!id) voltar("erro", "Usuário não informado.");
+  const u = await prisma.usuario.update({ where: { id }, data: { telegramPerguntaAgenda: ligar }, select: { nome: true, vendedorId: true } });
+  await prisma.auditoria.create({ data: { usuarioId: usuario.id, acao: ligar ? "telegram.pergunta_agenda.ligar" : "telegram.pergunta_agenda.desligar", entidade: "usuario", entidadeId: id } });
+  revalidatePath("/telegram");
+  if (ligar && !u.vendedorId) voltar("erro", `${u.nome} não está ligado a uma pessoa da Equipe: ligue em Usuários para a resposta ir para a agenda.`);
+  voltar("ok", ligar ? `${u.nome} vai receber a pergunta da programação do dia.` : `Pergunta da programação desligada para ${u.nome}.`);
+}

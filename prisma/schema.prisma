@@ -77,6 +77,8 @@ model Usuario {
   telegramAvisosDesligados String[]        @default([]) @map("telegram_avisos_desligados")
   /// Acesso total no bot (ligado pelo admin): empresa toda, todos os assuntos, sem limite diário e consulta livre só de leitura
   telegramAcessoTotal      Boolean         @default(false) @map("telegram_acesso_total")
+  /// Bot pergunta a programação do dia (empresa + assunto) no horário da manhã e grava na agenda
+  telegramPerguntaAgenda   Boolean         @default(false) @map("telegram_pergunta_agenda")
   envios                   TelegramEnvio[] @relation("enviosDestino")
   enviosFeitos             TelegramEnvio[] @relation("enviosRemetente")
   criadoEm                 DateTime        @default(now()) @map("criado_em")

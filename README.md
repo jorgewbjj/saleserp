@@ -100,6 +100,9 @@ O bot roda dentro do próprio app (long polling: não precisa abrir porta nem me
 - **Acesso total no bot** (opção por usuário, o admin liga na tela Telegram): empresa toda, todos os assuntos, sem limite diário,
   inclusive para vendedor ou técnico, e consulta livre só de leitura (`esquema_banco` + `consulta_sql`: transação READ ONLY, 8 s,
   200 linhas, só tabelas comerciais; usuário, auditoria, configuração e registros do bot ficam de fora). Não muda as telas do sistema.
+- **Programação do dia** (opção por usuário na tela Telegram): nos dias úteis, no horário do aviso da manhã, o bot pergunta empresa e
+  assunto das visitas de hoje. A resposta (texto ou áudio, até 13h, que não pareça pergunta) é entendida pela IA (sem IA: uma visita
+  por linha, "empresa - assunto"), a empresa é buscada na lista de clientes (busca aproximada) e as visitas vão para a agenda de hoje.
 - **Técnicos** (pessoa da Equipe com tipo Técnico) nunca recebem valores pelo Telegram: faturado, metas, programado, preços e margem
   são cortados no servidor (comandos, avisos e IA), seja qual for o papel do usuário.
 - Código em `src/lib/telegram/`. Para testes, `TELEGRAM_API_URL`, `GROQ_BASE_URL` e `ANTHROPIC_BASE_URL` apontam para servidores falsos.
