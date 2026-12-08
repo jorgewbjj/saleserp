@@ -31,7 +31,7 @@ async function baixar(fileId: string): Promise<{ dados: ArrayBuffer; nome: strin
 }
 
 /** Manda o áudio para o Whisper do Groq e devolve o texto. */
-async function transcreverArquivo(dados: ArrayBuffer, nome: string, mime: string): Promise<string> {
+async function transcreverArquivo(dados: ArrayBuffer, nome: string, mime: string, dica: string): Promise<string> {
   const chave = process.env.GROQ_API_KEY?.trim();
   if (!chave) throw new ErroVoz("Voz não configurada.");
   for (let tentativa = 0; ; tentativa++) {
@@ -42,7 +42,7 @@ async function transcreverArquivo(dados: ArrayBuffer, nome: string, mime: string
     form.append("response_format", "json");
     form.append("temperature", "0");
     // Ajuda o Whisper com termos do dia a dia comercial
-    form.append("prompt", "Pergunta sobre vendas: faturado, programado, meta, clientes, produtos, agenda de visitas, amostras.");
+    form.append("prompt", `Vendas: faturado, programado, meta, clientes, produtos, agenda de visitas, amostras.${dica ? ` Clientes: ${dica}.` : ""}`.slice(0, 700));
     const r = await fetch(`${baseGroq()}/audio/transcriptions`, {
       method: "POST",
       headers: { authorization: `Bearer ${chave}` },
@@ -65,9 +65,10 @@ async function transcreverArquivo(dados: ArrayBuffer, nome: string, mime: string
 }
 
 /** Baixa e transcreve uma mensagem de voz. Erros previsíveis viram ErroVoz com texto para o usuário. */
-export async function transcrever(audio: Audio): Promise<string> {
+/** `dica`: nomes de clientes que ajudam o Whisper a escrever certo (ex.: "Luli, Karsten, Malwee"). */
+export async function transcrever(audio: Audio, dica = ""): Promise<string> {
   if ((audio.duration ?? 0) > DURACAO_MAXIMA) throw new ErroVoz(`Áudio longo demais: mande até ${DURACAO_MAXIMA / 60} minutos.`);
   if ((audio.file_size ?? 0) > TAMANHO_MAXIMO) throw new ErroVoz("Áudio grande demais.");
   const { dados, nome } = await baixar(audio.file_id);
-  return transcreverArquivo(dados, nome, audio.mime_type || "audio/ogg");
+  return transcreverArquivo(dados, nome, audio.mime_type || "audio/ogg", dica);
 }

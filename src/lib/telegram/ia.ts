@@ -63,6 +63,7 @@ Como responder:
 - SEMPRE chame uma ferramenta antes de responder sobre dados. Nunca diga que não há registro ou que não tem acesso sem ter consultado.
 - "O que o cliente X comprou" → produtos_do_cliente. "Quem compra o produto Y" → clientes_do_produto. Os dois aceitam o nome do jeito que a pessoa falou.
 - Para a ficha de um cliente, use buscar_clientes antes de detalhe_cliente.
+- Pedidos para corrigir, trocar, incluir ou tirar algo da agenda de hoje ("corrija a empresa para Luli") → minha_agenda_hoje e depois corrigir_minha_agenda.
 - "Mês passado", "este mês", "ano passado": converta para AAAA-MM com a data de hoje informada abaixo.
 - Perguntas fora do comercial da empresa: responda em uma linha que você só ajuda com dados do Sales ERP.`;
 
@@ -318,15 +319,24 @@ async function rodarGroq(ctx: Contexto, m: string, contexto: string, hist: Histo
   const usadas: string[] = [];
   const gptOss = m.startsWith("openai/gpt-oss");
   for (let voltas = 0; voltas < maxVoltas(ctx); voltas++) {
-    const r = await chamarGroq({
+    const corpo = (escolha: string) => ({
       model: m,
       messages: mensagens,
       tools,
-      tool_choice: voltas === 0 ? "required" : "auto",
+      tool_choice: escolha,
       max_completion_tokens: 1024,
       temperature: 0.2,
       ...(gptOss ? { reasoning_effort: env("IA_ESFORCO") || "low", include_reasoning: false } : {}),
     });
+    let r: Awaited<ReturnType<typeof chamarGroq>>;
+    try {
+      r = await chamarGroq(corpo(voltas === 0 ? "required" : "auto"));
+    } catch (e) {
+      // Com "required", o Groq devolve erro 400 (tool_use_failed) quando nenhuma ferramenta serve
+      // (ex.: "corrija o nome..."). Nesse caso tenta de novo deixando a IA livre.
+      if (voltas === 0 && e instanceof ErroIA && e.tipo === "outro" && /Groq 400/.test(e.message)) r = await chamarGroq(corpo("auto"));
+      else throw e;
+    }
     uso.entrada += r.usage?.prompt_tokens ?? 0; uso.saida += r.usage?.completion_tokens ?? 0;
     const msg = r.choices[0]?.message;
     const chamadas = msg?.tool_calls ?? [];

@@ -76,3 +76,12 @@ describe("resposta da cobrança de amostra (sem IA)", () => {
     expect(lerResposta("cobrar 05/01", hoje).cobrarEm?.toISOString().slice(0, 10)).toBe("2027-01-05");
   });
 });
+
+describe("busca tolerante a erro do áudio", () => {
+  it("Lully Polyester acha Luli Malhas", () => {
+    expect(notaBusca("Lully Polyester", "LULI MALHAS LTDA", "Luli")).toBeGreaterThan(0);
+    expect(notaBusca("luli", "LULI MALHAS LTDA")).toBeGreaterThanOrEqual(90);
+    expect(notaBusca("Carsten", "KARSTEN S/A")).toBeGreaterThanOrEqual(90);
+    expect(notaBusca("Lully Polyester", "MALWEE MALHAS")).toBe(0);
+  });
+});
