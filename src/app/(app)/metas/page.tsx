@@ -14,15 +14,11 @@ export default async function Metas({ searchParams }: { searchParams: Promise<{ 
   const atual = hojeBR().getUTCFullYear();
   const ano = /^\d{4}$/.test(sp.ano ?? "") ? Number(sp.ano) : atual;
 
-  const { metas, vendedores, anos } = await comEscopo(escopo, async (tx) => ({
-    metas: await tx.meta.findMany({ where: { ano } }),
-    vendedores: await tx.vendedor.findMany({ where: { tipo: "VENDEDOR" }, select: { id: true, nome: true, ativo: true }, orderBy: [{ ordem: "asc" }, { nome: "asc" }] }),
-    anos: (await tx.meta.groupBy({ by: ["ano"] })).map((a) => a.ano),
+  const { metas, anos } = await comEscopo(escopo, async (tx) => ({
+    metas: await tx.meta.findMany({ where: { ano, vendedorId: null } }),
+    anos: (await tx.meta.groupBy({ by: ["ano"], where: { vendedorId: null } })).map((a) => a.ano),
   }));
 
-  // Ativos sempre; inativos só se tiverem meta neste ano
-  const comMeta = new Set(metas.map((m) => m.vendedorId));
-  const colunas = vendedores.filter((v) => v.ativo || comMeta.has(v.id));
   const iniciais = Object.fromEntries(metas.map((m) => [campoMeta(m.mes, m.vendedorId), Number(m.valor)]));
   // Atalhos: ano passado, este e os dois próximos (anos antigos pelas setas)
   const listaAnos = [...new Set([atual - 1, atual, atual + 1, atual + 2, ano, ...anos.filter((a) => a > atual)])].sort((a, b) => a - b);
@@ -42,15 +38,14 @@ export default async function Metas({ searchParams }: { searchParams: Promise<{ 
       </div>
 
       <p className="text-sm text-slate-600">
-        Meta mensal da empresa e de cada vendedor. É a meta usada na Programação e no Painel: atingido = faturado ÷ meta (programado não conta).
+        Meta mensal da empresa. É a meta usada na Programação e no Painel: atingido = faturado ÷ meta (programado não conta).
         {editavel ? " Deixe o campo vazio para tirar a meta do mês." : " Só administrador e diretor alteram as metas."}
-        {" "}Se o mês não tiver meta da empresa, vale a soma dos vendedores.
       </p>
 
       {sp.msg && <p role="status" className="rounded-md border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-800">{sp.msg.slice(0, 300)}</p>}
       {sp.erro && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{sp.erro.slice(0, 300)}</p>}
 
-      <GradeMetas key={`${ano}:${JSON.stringify(iniciais)}`} ano={ano} vendedores={colunas} iniciais={iniciais} editavel={editavel} acao={salvarMetas} />
+      <GradeMetas key={`${ano}:${JSON.stringify(iniciais)}`} ano={ano} iniciais={iniciais} editavel={editavel} acao={salvarMetas} />
 
       {editavel && (
         <form action={copiarAnoAnterior} className="text-sm text-slate-600">
