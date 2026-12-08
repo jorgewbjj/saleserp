@@ -4,7 +4,7 @@
  * - Agenda os avisos (manhã, resumo do fim da tarde e programado novo) verificando a cada minuto.
  * Só liga se TELEGRAM_BOT_TOKEN estiver no .env do servidor.
  */
-import { prisma } from "../db";
+import { comEscopo, prisma } from "../db";
 import { chave, ehDiaUtil } from "../dias-uteis";
 import { hojeBR } from "../datas";
 import { chamar, digitando, enviarTexto, token, type Atualizacao } from "./api";
@@ -120,6 +120,17 @@ export async function tratarAtualizacao(a: Atualizacao) {
   }
 }
 
+/** Nomes curtos dos clientes da carteira (os que mais compram primeiro), para o Whisper acertar a grafia. */
+async function nomesDeClientes(ctx: Contexto) {
+  try {
+    const lista = await comEscopo(ctx.escopo, (tx) => tx.cliente.findMany({ select: { razaoSocial: true, nomeCurto: true }, take: 400 }));
+    const nomes = [...new Set(lista.map((c) => (c.nomeCurto || c.razaoSocial.split(/\s+/).slice(0, 2).join(" ")).trim()))].filter(Boolean);
+    let s = "";
+    for (const n of nomes) { if (s.length + n.length > 520) break; s += (s ? ", " : "") + n; }
+    return s;
+  } catch { return ""; }
+}
+
 /** Mensagem de voz: só para quem já está ligado; transcreve e responde como pergunta escrita. */
 async function tratarVoz(chatId: bigint, audio: Audio, respondeA?: number) {
   const ctx = await contextoPorChat(chatId);
@@ -129,7 +140,7 @@ async function tratarVoz(chatId: bigint, audio: Audio, respondeA?: number) {
   const parar = manterDigitando(chatId);
   let texto: string;
   try {
-    texto = (await transcrever(audio)).slice(0, 500);
+    texto = (await transcrever(audio, await nomesDeClientes(ctx))).slice(0, 500);
   } catch (e) {
     parar();
     const msg = e instanceof ErroVoz ? e.message : "Não consegui ouvir o áudio agora.";

@@ -579,6 +579,81 @@ FERRAMENTAS.push(
   },
 );
 
+// ---------- Agenda de hoje da própria pessoa (corrigir pelo Telegram) ----------
+
+async function minhaAgendaHoje(tx: Tx, pessoaId: string, hoje: Date) {
+  return tx.agendaVisita.findMany({
+    where: { pessoaId, data: hoje }, orderBy: { criadoEm: "asc" },
+    select: { id: true, descricao: true, assunto: true, cliente: { select: { razaoSocial: true, nomeCurto: true } } },
+  });
+}
+const visitaJson = (v: Awaited<ReturnType<typeof minhaAgendaHoje>>[number]) => ({
+  visita_id: v.id, empresa: v.cliente ? v.cliente.nomeCurto || v.cliente.razaoSocial : v.descricao, cliente_cadastrado: Boolean(v.cliente), assunto: v.assunto,
+});
+async function empresaDaAgenda(tx: Tx, nome: string) {
+  const [c] = await acharClientes(tx, nome, 1);
+  return c ? { clienteId: c.id, descricao: c.razaoSocial, nome: c.nomeCurto || c.razaoSocial, achou: true } : { clienteId: null, descricao: nome.slice(0, 120), nome: nome.slice(0, 120), achou: false };
+}
+
+FERRAMENTAS.push(
+  {
+    permissao: "agenda.ver",
+    definicao: {
+      name: "minha_agenda_hoje",
+      description: "Visitas de HOJE na agenda do próprio usuário, com visita_id (para corrigir_minha_agenda).",
+      input_schema: obj({}),
+    },
+    async executar(ctx, _a, hoje) {
+      const pessoaId = ctx.usuario.vendedorId;
+      if (!pessoaId) return { erro: "Usuário sem pessoa da Equipe ligada: não tem agenda." };
+      return comEscopo(ctx.escopo, async (tx) => ({ data: chave(hoje), visitas: (await minhaAgendaHoje(tx, pessoaId, hoje)).map(visitaJson) }));
+    },
+  },
+  {
+    permissao: "agenda.ver",
+    definicao: {
+      name: "corrigir_minha_agenda",
+      description: "Corrige a agenda de HOJE do próprio usuário: troca a empresa (busca aproximada na lista de clientes) ou o assunto de uma visita, remove uma visita, ou inclui uma nova (sem visita_id). Use minha_agenda_hoje antes para pegar o visita_id. Confirme ao usuário o que mudou.",
+      input_schema: obj({
+        acao: { type: "string", enum: ["alterar", "remover", "incluir"] },
+        visita_id: { type: "string", description: "Para alterar ou remover" },
+        empresa: { type: "string", description: "Nome do cliente como a pessoa falou (alterar ou incluir)" },
+        assunto: { type: "string", description: "Assunto da visita (alterar ou incluir)" },
+      }, ["acao"]),
+    },
+    async executar(ctx, a, hoje) {
+      const pessoaId = ctx.usuario.vendedorId;
+      if (!pessoaId) return { erro: "Usuário sem pessoa da Equipe ligada: não tem agenda." };
+      const acao = texto(a.acao, 10);
+      const empresa = texto(a.empresa, 120);
+      const assunto = typeof a.assunto === "string" ? a.assunto.trim().slice(0, 200) : undefined;
+      return comEscopo(ctx.escopo, async (tx) => {
+        if (acao === "incluir") {
+          if (!empresa) return { erro: "Diga a empresa." };
+          const e = await empresaDaAgenda(tx, empresa);
+          await tx.agendaVisita.create({ data: { data: hoje, pessoaId, clienteId: e.clienteId, descricao: e.descricao, assunto: assunto || null, criadoPorId: ctx.usuario.id } });
+          return { ok: "incluída", empresa: e.nome, cliente_cadastrado: e.achou, agenda: (await minhaAgendaHoje(tx, pessoaId, hoje)).map(visitaJson) };
+        }
+        const id = texto(a.visita_id, 40);
+        const v = id ? await tx.agendaVisita.findFirst({ where: { id, pessoaId, data: hoje }, select: { id: true } }) : null;
+        if (!v) return { erro: "Visita não encontrada na sua agenda de hoje. Use minha_agenda_hoje." };
+        if (acao === "remover") {
+          await tx.agendaVisita.delete({ where: { id: v.id } });
+          return { ok: "removida", agenda: (await minhaAgendaHoje(tx, pessoaId, hoje)).map(visitaJson) };
+        }
+        const dados: { clienteId?: string | null; descricao?: string; assunto?: string | null } = {};
+        let achou: boolean | undefined;
+        if (empresa) { const e = await empresaDaAgenda(tx, empresa); dados.clienteId = e.clienteId; dados.descricao = e.descricao; achou = e.achou; }
+        if (assunto !== undefined) dados.assunto = assunto || null;
+        if (!Object.keys(dados).length) return { erro: "Nada para alterar." };
+        await tx.agendaVisita.update({ where: { id: v.id }, data: dados });
+        await tx.auditoria.create({ data: { usuarioId: ctx.usuario.id, acao: "agenda.telegram", entidade: "agenda_visita", entidadeId: v.id, dados } });
+        return { ok: "alterada", ...(achou === false ? { aviso: "Empresa não achada na lista de clientes: gravada como texto." } : {}), agenda: (await minhaAgendaHoje(tx, pessoaId, hoje)).map(visitaJson) };
+      });
+    },
+  },
+);
+
 const liberada = (ctx: Contexto, f: Ferramenta) => (f.permissao === "acesso_total" ? ctx.acessoTotal : ctx.permissoes.has(f.permissao));
 
 /** Ferramentas liberadas para o usuário (só as que o papel dele permite). */
