@@ -10,6 +10,7 @@ const MENU: (ItemMenu & { permissao: Permissao | null })[] = [
   { href: "/produtos", rotulo: "Produtos", icone: "produtos", permissao: "faturamento.ver" },
   { href: "/clientes", rotulo: "Clientes", icone: "clientes", permissao: "cliente.ver" },
   { href: "/painel", rotulo: "Painel", icone: "painel", permissao: "painel.ver" },
+  { href: "/metas", rotulo: "Metas", icone: "metas", permissao: "meta.definir" },
   { href: "/importar", rotulo: "Importar", icone: "importar", permissao: "importacao.executar" },
   { href: "/equipe", rotulo: "Equipe", icone: "equipe", permissao: "equipe.gerenciar" },
   { href: "/usuarios", rotulo: "Usuários", icone: "usuarios", permissao: "usuario.gerenciar" },
