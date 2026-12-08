@@ -8,6 +8,7 @@ type Tx = Prisma.TransactionClient;
 const data = (iso: string) => new Date(`${iso}T00:00:00Z`);
 const isoDe = (d: Date) => d.toISOString().slice(0, 10);
 
+/** "baixado" só aparece em prévias antigas: hoje todo pedido do relatório entra no programado. */
 export type AcaoPedido = "novo" | "alterado" | "igual" | "baixado";
 
 export interface ComparacaoPedidos {
@@ -25,7 +26,7 @@ export interface ComparacaoPedidos {
  * Compara o relatório com o programado gravado. A regra é: o relatório mais recente é a foto
  * dos pedidos em aberto. Pedido já gravado é atualizado (nunca duplica), pedido novo entra,
  * pedido que sumiu do relatório (até o fim do período) sai do programado como faturado.
- * Pedido "5 - BAIXADO" já saiu (nota emitida): não conta como programado.
+ * Todo pedido que aparece no relatório entra no programado, qualquer que seja o status (regra do Jorge, 08/12/2026).
  */
 export async function compararPedidos(tx: Tx, rel: RelatorioPedidos): Promise<ComparacaoPedidos> {
   const fim = rel.periodoFim ? data(rel.periodoFim) : null;
@@ -40,7 +41,6 @@ export async function compararPedidos(tx: Tx, rel: RelatorioPedidos): Promise<Co
   const acoes = rel.pedidos.map((p) => {
     const g = porPedido.get(p.numero);
     const antes = g ? { data: isoDe(g.dataPrevista), valor: Number(g.valor) } : undefined;
-    if (p.baixado) return { numero: p.numero, acao: "baixado" as const, antes };
     if (!g) return { numero: p.numero, acao: "novo" as const };
     const igual = g.status === "PREVISTO" && antes!.data === p.data && Math.abs(antes!.valor - p.valor) < 0.01;
     return { numero: p.numero, acao: igual ? ("igual" as const) : ("alterado" as const), antes };
@@ -58,8 +58,7 @@ export async function compararPedidos(tx: Tx, rel: RelatorioPedidos): Promise<Co
       })).map((m) => ({ id: m.id, cliente: m.cliente.razaoSocial, data: isoDe(m.dataPrevista), valor: Number(m.valor) }))
     : [];
 
-  const baixadoMuda = (a: (typeof acoes)[number]) => a.acao === "baixado" && porPedido.get(a.numero)?.status === "PREVISTO";
-  const duplicado = acoes.every((a) => a.acao === "igual" || (a.acao === "baixado" && !baixadoMuda(a)))
+  const duplicado = acoes.every((a) => a.acao === "igual")
     && saem.length === 0 && manuais.length === 0;
   return { acoes, saem, manuais, duplicado };
 }
@@ -100,18 +99,10 @@ export async function confirmarPedidosAbertos(importacaoId: string, conteudo: Pr
     // Recalcula na hora de gravar (o banco pode ter mudado desde a prévia)
     const comp = await compararPedidos(tx, rel);
     const acharCliente = await clientePorCodigo(tx);
-    const cont = { novos: 0, alterados: 0, iguais: 0, baixados: 0, sairam: comp.saem.length, manuais: comp.manuais.length };
+    const cont = { novos: 0, alterados: 0, iguais: 0, sairam: comp.saem.length, manuais: comp.manuais.length };
 
     for (const [i, p] of rel.pedidos.entries()) {
       const acao = comp.acoes[i].acao;
-      if (acao === "baixado") {
-        // Já faturado: se estava como programado, sai
-        const r = await tx.programacao.updateMany({
-          where: { pedido: p.numero, status: "PREVISTO" }, data: { status: "FATURADO", situacao: p.status, importacaoId },
-        });
-        cont.baixados += r.count;
-        continue;
-      }
       if (acao === "igual") {
         await tx.programacao.update({ where: { pedido: p.numero }, data: { situacao: p.status, importacaoId } });
         cont.iguais++;

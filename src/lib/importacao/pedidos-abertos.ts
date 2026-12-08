@@ -30,7 +30,7 @@ export interface PedidoAberto {
   transportadora: string | null;
   /** Texto do status como vem no relatório (ex.: "1 - SEM RESTRIÇÃO FINANCEIRA") */
   status: string;
-  /** Status 5 - BAIXADO: o pedido já saiu (nota emitida); não entra no programado. */
+  /** Status 5 - BAIXADO (só informativo: todo pedido do relatório entra no programado). */
   baixado: boolean;
   valor: number;
   ipi: number;
