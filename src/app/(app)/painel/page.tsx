@@ -25,7 +25,8 @@ export default async function Painel({ searchParams }: { searchParams: Promise<{
     <div className="space-y-4 sm:space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <h1 className="text-xl font-extrabold sm:text-[28px]">Painel de {String(mes).padStart(2, "0")}/{ano}</h1>
-        <form className="flex gap-2">
+        <form className="flex flex-wrap items-center gap-2">
+          {pode(usuario, "meta.definir") && <a href={`/metas?ano=${ano}`} className="text-sm font-medium text-blue-600 hover:underline">Editar metas</a>}
           <input type="month" name="mes" defaultValue={`${ano}-${String(mes).padStart(2, "0")}`} className="input w-auto" />
           <button className="btn-sec">Ver</button>
         </form>
