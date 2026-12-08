@@ -3,7 +3,7 @@
  * No horário da manhã (dias úteis) o bot pergunta a quem tem a opção ligada (tela Telegram, admin)
  * quais empresas vai visitar e o assunto. A resposta (texto ou áudio) vira visitas na agenda de hoje.
  */
-import { comEscopo, prisma } from "../db";
+import { comEscopo, prisma, ESCOPO_SISTEMA } from "../db";
 import { chave } from "../dias-uteis";
 import { enviarRegistrado } from "./avisos";
 import type { Contexto } from "./consultas";
@@ -22,14 +22,22 @@ export const TEXTO_PERGUNTA =
   "Mande a <b>empresa</b> e o <b>assunto</b> de cada visita, uma por linha (pode ser áudio). Exemplo:\n" +
   "<i>Karsten - apresentar TS 1079\nMalwee - cobrar retorno da amostra</i>";
 
-/** Manda a pergunta (uma vez por dia) para quem tem a opção ligada e uma pessoa da Equipe ligada ao usuário. */
+/**
+ * Manda a pergunta (uma vez por dia) para quem tem a opção ligada e uma pessoa da Equipe ligada ao usuário.
+ * Quem já tem programação na agenda de hoje não recebe (regra do Jorge).
+ */
 export async function perguntarAgenda(hoje: Date) {
   const lista = await prisma.usuario.findMany({
     where: { ativo: true, telegramPerguntaAgenda: true, telegramChatId: { not: null }, vendedorId: { not: null } },
-    select: { id: true, telegramChatId: true },
+    select: { id: true, telegramChatId: true, vendedorId: true },
   });
+  if (!lista.length) return 0;
+  const comAgenda = new Set((await comEscopo(ESCOPO_SISTEMA, (tx) => tx.agendaVisita.findMany({
+    where: { data: hoje, pessoaId: { in: lista.map((u) => u.vendedorId!) } }, select: { pessoaId: true }, distinct: ["pessoaId"],
+  }))).map((a) => a.pessoaId));
   let n = 0;
   for (const u of lista) {
+    if (comAgenda.has(u.vendedorId!)) continue;
     try {
       if (!(await enviarRegistrado({ usuarioId: u.id, chatId: u.telegramChatId! }, "agenda_pergunta", TEXTO_PERGUNTA, { chave: chavePergunta(hoje, u.id) }))) n++;
     } catch (e) {
