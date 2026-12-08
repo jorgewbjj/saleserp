@@ -55,7 +55,7 @@ const fmtMes = (i: number) => { const m = deIdx(i); return `${m.ano}-${String(m.
 const whereMeses = (meses: number[]): Prisma.VendaMensalWhereInput => ({ OR: meses.map((i) => deIdx(i)) });
 
 /** Clientes (da carteira visível) parecidos com o texto: acentos, espaços e pontuação não importam. */
-async function acharClientes(tx: Tx, q: string, max = 10) {
+export async function acharClientes(tx: Tx, q: string, max = 10) {
   const todos = await tx.cliente.findMany({
     select: { id: true, razaoSocial: true, nomeFantasia: true, nomeCurto: true, codigo: true, cidade: true, uf: true, vendedor: { select: { nome: true } } },
   });

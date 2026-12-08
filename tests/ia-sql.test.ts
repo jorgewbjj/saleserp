@@ -44,3 +44,21 @@ describe("busca aproximada (razão social)", () => {
     expect(notaBusca("karsten sa", "KARSTEN S/A")).toBeGreaterThanOrEqual(80);
   });
 });
+
+import { pareceConsulta, separarAgenda } from "@/lib/telegram/agenda-dia";
+describe("programação do dia pelo Telegram", () => {
+  it("separa empresa e assunto sem IA", () => {
+    expect(separarAgenda("Karsten - apresentar TS 1079\nMalwee: cobrar amostra; Escritório")).toEqual([
+      { empresa: "Karsten", assunto: "apresentar TS 1079" },
+      { empresa: "Malwee", assunto: "cobrar amostra" },
+      { empresa: "Escritório", assunto: null },
+    ]);
+    expect(separarAgenda("1) Rovitex - visita técnica")).toEqual([{ empresa: "Rovitex", assunto: "visita técnica" }]);
+  });
+  it("reconhece pergunta ao bot", () => {
+    expect(pareceConsulta("quanto faturou a karsten?")).toBe(true);
+    expect(pareceConsulta("Quais clientes caíram")).toBe(true);
+    expect(pareceConsulta("/faturado")).toBe(true);
+    expect(pareceConsulta("Karsten - apresentar TS 1079")).toBe(false);
+  });
+});

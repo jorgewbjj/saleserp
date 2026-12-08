@@ -7,7 +7,7 @@ import { AVISOS, lerHorarios } from "@/lib/telegram/avisos";
 import { COMANDOS } from "@/lib/telegram/formato";
 import { iaLigada, limiteDiario, modeloAtual, provedor } from "@/lib/telegram/ia";
 import {
-  definirAcessoTotal, desligarMeuTelegram, desligarTelegramDe, enviarAvisoManual, gerarMeuCodigo, salvarHorarios, salvarMeusAvisos,
+  definirAcessoTotal, definirPerguntaAgenda, desligarMeuTelegram, desligarTelegramDe, enviarAvisoManual, gerarMeuCodigo, salvarHorarios, salvarMeusAvisos,
 } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -33,7 +33,7 @@ export default async function Telegram({ searchParams }: { searchParams: Promise
       ? prisma.usuario.findMany({
           where: { ativo: true },
           orderBy: [{ papel: "asc" }, { nome: "asc" }],
-          select: { id: true, nome: true, papel: true, telegramAcessoTotal: true, telegramChatId: true, telegramNome: true, telegramVinculadoEm: true, vendedor: { select: { nome: true } } },
+          select: { id: true, nome: true, papel: true, telegramAcessoTotal: true, telegramPerguntaAgenda: true, telegramChatId: true, telegramNome: true, telegramVinculadoEm: true, vendedor: { select: { nome: true } } },
         })
       : Promise.resolve([]),
     lerHorarios(),
@@ -208,10 +208,12 @@ export default async function Telegram({ searchParams }: { searchParams: Promise
           <p className="text-sm text-slate-500">
             <b>Acesso total no bot</b>: a pessoa vê a empresa toda e pode perguntar qualquer coisa à IA (só leitura, sem limite diário),
             mesmo sendo vendedor ou técnico. Vale também para os avisos dela. Não muda nada nas telas do sistema.
+            <br /><b>Pergunta a programação do dia</b>: nos dias úteis, no horário do aviso da manhã, o bot pergunta empresa e assunto
+            das visitas de hoje; a resposta (texto ou áudio, até 13h) é gravada na agenda da pessoa.
           </p>
           <div className="overflow-x-auto">
             <table className="tabela tabela-cards">
-              <thead><tr><th>Usuário</th><th>Papel</th><th>Telegram</th><th title="Empresa toda, todos os assuntos, sem limite diário de perguntas e consulta livre só de leitura">Acesso total no bot</th><th /></tr></thead>
+              <thead><tr><th>Usuário</th><th>Papel</th><th>Telegram</th><th title="Empresa toda, todos os assuntos, sem limite diário de perguntas e consulta livre só de leitura">Acesso total no bot</th><th title="Nos dias úteis, no horário do aviso da manhã, o bot pergunta a programação do dia e grava a resposta na agenda">Pergunta a programação do dia</th><th /></tr></thead>
               <tbody>
                 {pessoas.map((p) => (
                   <tr key={p.id}>
@@ -224,6 +226,15 @@ export default async function Telegram({ searchParams }: { searchParams: Promise
                         <input type="hidden" name="ligar" value={p.telegramAcessoTotal ? "0" : "1"} />
                         <button className={`text-sm hover:underline ${p.telegramAcessoTotal ? "font-semibold text-green-700" : "text-blue-600"}`}>
                           {p.telegramAcessoTotal ? "✅ Ligado (desligar)" : "Ligar"}
+                        </button>
+                      </form>
+                    </td>
+                    <td data-label="Pergunta a programação do dia">
+                      <form action={definirPerguntaAgenda} className="inline">
+                        <input type="hidden" name="id" value={p.id} />
+                        <input type="hidden" name="ligar" value={p.telegramPerguntaAgenda ? "0" : "1"} />
+                        <button className={`text-sm hover:underline ${p.telegramPerguntaAgenda ? "font-semibold text-green-700" : "text-blue-600"}`}>
+                          {p.telegramPerguntaAgenda ? "✅ Ligado (desligar)" : "Ligar"}
                         </button>
                       </form>
                     </td>

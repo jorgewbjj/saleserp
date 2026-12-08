@@ -12,6 +12,7 @@ import { esquecerConversa, iaLigada, perguntarIA } from "./ia";
 import { estadoBot } from "./estado";
 import { COMANDOS, agoraSP, ehCodigo, esc, interpretar, minutosDe, naJanela } from "./formato";
 import { vincularPorCodigo, desvincular } from "./vinculo";
+import { aguardandoAgenda, pareceConsulta, perguntarAgenda, registrarAgendaDoDia } from "./agenda-dia";
 import { ErroVoz, transcrever, vozLigada, type Audio } from "./voz";
 import {
   SEM_PERMISSAO, contextoPorChat, podeComando, textoAgenda, textoAmostras, textoAniversariantes, textoCliente,
@@ -26,6 +27,11 @@ const NAO_VINCULADO =
 // ---------- Respostas ----------
 
 async function responderComando(ctx: Contexto, texto: string, chatId: bigint): Promise<string> {
+  // Resposta à pergunta da manhã ("qual a programação de hoje?") vira visitas na agenda
+  if (!pareceConsulta(texto) && await aguardandoAgenda(ctx.usuario.id, hojeBR())) {
+    const parar = manterDigitando(chatId);
+    try { return await registrarAgendaDoDia(ctx, texto, hojeBR()); } finally { parar(); }
+  }
   // Pergunta livre (sem barra) vai para o Claude quando a IA está ligada
   if (iaLigada() && !texto.startsWith("/")) {
     const parar = manterDigitando(chatId);
@@ -194,7 +200,10 @@ async function verificarAgenda() {
     const h = await lerHorarios();
     const manha = minutosDe(h.manha), resumo = minutosDe(h.resumo);
     // Janela: do horário até 3 horas depois (se o servidor ficou fora, não manda bom-dia à noite)
-    if (manha !== null && naJanela(minutos, manha, manha + 180)) await enviarManha(hoje);
+    if (manha !== null && naJanela(minutos, manha, manha + 180)) {
+      await enviarManha(hoje);
+      await perguntarAgenda(hoje);
+    }
     if (resumo !== null && naJanela(minutos, resumo, resumo + 180)) await enviarResumo(hoje);
   } catch (e) {
     console.warn("[telegram] agenda de avisos:", (e as Error).message);

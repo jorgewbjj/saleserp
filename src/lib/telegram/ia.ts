@@ -177,6 +177,41 @@ function rotuloFerramenta(nome: string, x: { texto: string; erro: boolean }) {
   return erro ? `${nome} ❌ ${erro}` : nome;
 }
 
+/**
+ * Pede à IA um JSON (sem ferramentas). Usado para entender a programação do dia falada ou escrita.
+ * Devolve null se a IA não estiver ligada ou falhar.
+ */
+export async function extrairJson(instrucao: string, texto: string): Promise<unknown | null> {
+  const p = provedor();
+  if (!p) return null;
+  try {
+    let saida = "";
+    if (p === "groq") {
+      const m = modeloAtual();
+      const r = await chamarGroq({
+        model: m,
+        messages: [{ role: "system", content: instrucao }, { role: "user", content: texto }],
+        response_format: { type: "json_object" },
+        max_completion_tokens: 800,
+        temperature: 0,
+        ...(m.startsWith("openai/gpt-oss") ? { reasoning_effort: "low", include_reasoning: false } : {}),
+      });
+      saida = r.choices[0]?.message.content ?? "";
+    } else {
+      const r = await apiAnthropic().messages.create({
+        model: modeloAtual(), max_tokens: 800, system: `${instrucao}\nResponda só com o JSON, sem texto em volta.`,
+        messages: [{ role: "user", content: texto }],
+      });
+      saida = r.content.filter((b): b is Anthropic.TextBlock => b.type === "text").map((b) => b.text).join("");
+    }
+    const j = saida.slice(saida.indexOf("{"), saida.lastIndexOf("}") + 1);
+    return j ? JSON.parse(j) : null;
+  } catch (e) {
+    console.warn("[ia] extrairJson falhou:", (e as Error).message);
+    return null;
+  }
+}
+
 class ErroIA extends Error {
   constructor(public tipo: "limite" | "chave" | "outro", msg: string) { super(msg); }
 }
