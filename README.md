@@ -103,7 +103,7 @@ O bot roda dentro do próprio app (long polling: não precisa abrir porta nem me
 - **Programação do dia** (opção por usuário na tela Telegram): nos dias úteis, no horário do aviso da manhã, o bot pergunta empresa e
   assunto das visitas de hoje. A resposta (texto ou áudio, até 13h, que não pareça pergunta) é entendida pela IA (sem IA: uma visita
   por linha, "empresa - assunto"), a empresa é buscada na lista de clientes (busca aproximada) e as visitas vão para a agenda de hoje.
-- **Cobrança de amostras**: no horário da manhã, cada amostra (enviada/em teste) que chegou na data de cobrar gera uma mensagem
+- **Cobrança de amostras**: no horário de cobrança (padrão 14:00, configurável na tela Telegram), cada amostra (enviada/em teste) que chegou na data de cobrar gera uma mensagem
   para o vendedor dono da amostra (até 8 por pessoa por dia). A resposta (texto ou áudio, de preferência com "Responder" na mensagem)
   atualiza situação, observação (em resultado) e nova data de cobrança (em teste sem data = +7 dias), com confirmação.
   Amostras de quem não tem Telegram ligado vão num aviso diário para quem tem `telegram.avisar`.

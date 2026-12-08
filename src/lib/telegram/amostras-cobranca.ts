@@ -1,6 +1,6 @@
 /**
  * Cobrança de amostras pelo Telegram.
- * - No horário da manhã (dias úteis), cada amostra que chegou na data de cobrar gera uma mensagem
+ * - No horário de cobrança (padrão 14:00, dias úteis), cada amostra que chegou na data de cobrar gera uma mensagem
  *   para o vendedor responsável (usuário ligado à pessoa da Equipe dona da amostra).
  * - A resposta (texto ou áudio; de preferência "Responder" na mensagem) atualiza a amostra:
  *   situação, observação e nova data de cobrança.
@@ -36,7 +36,7 @@ function textoCobranca(a: { produto: string; contato: string | null; objetivo: s
   ].join("\n");
 }
 
-/** Manda as cobranças do dia. Chamado no horário da manhã. */
+/** Manda as cobranças do dia. Chamado no horário de cobrança (tela Telegram). */
 export async function cobrarAmostras(hoje: Date) {
   const amostras = await comEscopo(ESCOPO_SISTEMA, (tx) => tx.amostra.findMany({
     where: { status: { in: ["ENVIADA", "EM_TESTE"] }, cobrarEm: { not: null, lte: hoje }, vendedorId: { not: null } },

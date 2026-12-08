@@ -218,8 +218,9 @@ async function verificarAgenda() {
     if (manha !== null && naJanela(minutos, manha, manha + 180)) {
       await enviarManha(hoje);
       await perguntarAgenda(hoje);
-      await cobrarAmostras(hoje);
     }
+    const amostras = minutosDe(h.amostras);
+    if (amostras !== null && naJanela(minutos, amostras, amostras + 180)) await cobrarAmostras(hoje);
     if (resumo !== null && naJanela(minutos, resumo, resumo + 180)) await enviarResumo(hoje);
   } catch (e) {
     console.warn("[telegram] agenda de avisos:", (e as Error).message);
