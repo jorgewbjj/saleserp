@@ -65,13 +65,14 @@ export async function salvarHorarios(form: FormData) {
   const { usuario } = await exigir("usuario.gerenciar");
   const manha = String(form.get("manha") ?? "").trim();
   const resumo = String(form.get("resumo") ?? "").trim();
-  if (minutosDe(manha) === null || minutosDe(resumo) === null) voltar("erro", "Horário inválido. Use HH:MM, ex.: 07:30.");
+  const amostras = String(form.get("amostras") ?? "").trim() || "14:00";
+  if (minutosDe(manha) === null || minutosDe(resumo) === null || minutosDe(amostras) === null) voltar("erro", "Horário inválido. Use HH:MM, ex.: 07:30.");
   await prisma.configuracao.upsert({
     where: { chave: "telegram.horarios" },
-    create: { chave: "telegram.horarios", valor: { manha, resumo } },
-    update: { valor: { manha, resumo } },
+    create: { chave: "telegram.horarios", valor: { manha, resumo, amostras } },
+    update: { valor: { manha, resumo, amostras } },
   });
-  await prisma.auditoria.create({ data: { usuarioId: usuario.id, acao: "telegram.horarios", entidade: "configuracao", entidadeId: "telegram.horarios", dados: { manha, resumo } } });
+  await prisma.auditoria.create({ data: { usuarioId: usuario.id, acao: "telegram.horarios", entidade: "configuracao", entidadeId: "telegram.horarios", dados: { manha, resumo, amostras } } });
   revalidatePath("/telegram");
   voltar("ok", "Horários salvos.");
 }

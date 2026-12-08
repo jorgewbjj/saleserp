@@ -28,26 +28,31 @@ export async function chamar<T = unknown>(metodo: string, params: Record<string,
 
 /** Envia texto em HTML (já escapado). Retorna null se deu certo ou a mensagem de erro. */
 export async function enviarTexto(chatId: bigint | number | string, html: string): Promise<string | null> {
+  return (await enviarTextoComId(chatId, html)).erro;
+}
+
+/** Como enviarTexto, mas devolve também o message_id (para reconhecer respostas a esta mensagem). */
+export async function enviarTextoComId(chatId: bigint | number | string, html: string): Promise<{ erro: string | null; mensagemId: number | null }> {
   try {
-    await chamar("sendMessage", {
+    const r = await chamar<{ message_id?: number }>("sendMessage", {
       chat_id: String(chatId),
       text: limitar(html),
       parse_mode: "HTML",
       link_preview_options: { is_disabled: true },
     });
-    return null;
+    return { erro: null, mensagemId: r?.message_id ?? null };
   } catch (e) {
     // HTML mal formado: manda de novo como texto simples
     if (/can't parse entities/i.test((e as Error).message)) {
       try {
         const simples = html.replace(/<[^>]+>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
-        await chamar("sendMessage", { chat_id: String(chatId), text: limitar(simples), link_preview_options: { is_disabled: true } });
-        return null;
+        const r2 = await chamar<{ message_id?: number }>("sendMessage", { chat_id: String(chatId), text: limitar(simples), link_preview_options: { is_disabled: true } });
+        return { erro: null, mensagemId: r2?.message_id ?? null };
       } catch (e2) {
-        return (e2 as Error).message.slice(0, 300);
+        return { erro: (e2 as Error).message.slice(0, 300), mensagemId: null };
       }
     }
-    return (e as Error).message.slice(0, 300);
+    return { erro: (e as Error).message.slice(0, 300), mensagemId: null };
   }
 }
 
@@ -62,6 +67,8 @@ export interface Atualizacao {
     message_id: number;
     text?: string;
     /** Mensagem de voz (botão do microfone) */
+    /** Mensagem que esta responde (botão "Responder" do Telegram) */
+    reply_to_message?: { message_id: number };
     voice?: { file_id: string; duration?: number; mime_type?: string; file_size?: number };
     /** Arquivo de áudio enviado */
     audio?: { file_id: string; duration?: number; mime_type?: string; file_size?: number };

@@ -13,6 +13,7 @@ import { estadoBot } from "./estado";
 import { COMANDOS, agoraSP, ehCodigo, esc, interpretar, minutosDe, naJanela } from "./formato";
 import { vincularPorCodigo, desvincular } from "./vinculo";
 import { aguardandoAgenda, pareceConsulta, perguntarAgenda, registrarAgendaDoDia } from "./agenda-dia";
+import { amostraDaMensagem, cobrarAmostras, responderCobranca } from "./amostras-cobranca";
 import { ErroVoz, transcrever, vozLigada, type Audio } from "./voz";
 import {
   SEM_PERMISSAO, contextoPorChat, podeComando, textoAgenda, textoAmostras, textoAniversariantes, textoCliente,
@@ -26,11 +27,25 @@ const NAO_VINCULADO =
 
 // ---------- Respostas ----------
 
-async function responderComando(ctx: Contexto, texto: string, chatId: bigint): Promise<string> {
+async function responderComando(ctx: Contexto, texto: string, chatId: bigint, respondeA?: number): Promise<string> {
+  // "Responder" numa cobrança de amostra: atualiza aquela amostra
+  const amostraRespondida = await amostraDaMensagem(ctx.usuario.id, respondeA);
+  if (amostraRespondida) {
+    const parar = manterDigitando(chatId);
+    try { return (await responderCobranca(ctx, texto, hojeBR(), amostraRespondida))!; } finally { parar(); }
+  }
   // Resposta à pergunta da manhã ("qual a programação de hoje?") vira visitas na agenda
   if (!pareceConsulta(texto) && await aguardandoAgenda(ctx.usuario.id, hojeBR())) {
     const parar = manterDigitando(chatId);
     try { return await registrarAgendaDoDia(ctx, texto, hojeBR()); } finally { parar(); }
+  }
+  // Mensagem solta sobre amostras cobradas (ex.: "a Karsten aprovou")
+  if (!pareceConsulta(texto)) {
+    const parar = manterDigitando(chatId);
+    try {
+      const r = await responderCobranca(ctx, texto, hojeBR(), null);
+      if (r) return r;
+    } finally { parar(); }
   }
   // Pergunta livre (sem barra) vai para o Claude quando a IA está ligada
   if (iaLigada() && !texto.startsWith("/")) {
@@ -72,7 +87,7 @@ export async function tratarAtualizacao(a: Atualizacao) {
   if (m.chat.type !== "private") return; // só conversa direta: dados de carteira não vão para grupos
   const chatId = BigInt(m.chat.id);
   const audio = m.voice ?? m.audio;
-  if (!m.text && audio) { await tratarVoz(chatId, audio); return; }
+  if (!m.text && audio) { await tratarVoz(chatId, audio, m.reply_to_message?.message_id); return; }
   if (!m.text) return;
   const texto = m.text.trim().slice(0, 500);
 
@@ -98,7 +113,7 @@ export async function tratarAtualizacao(a: Atualizacao) {
 
   if (!ctx) { await enviarTexto(chatId, NAO_VINCULADO); return; }
   try {
-    await enviarTexto(chatId, await responderComando(ctx, texto, chatId));
+    await enviarTexto(chatId, await responderComando(ctx, texto, chatId, m.reply_to_message?.message_id));
   } catch (e) {
     console.warn("[telegram] erro na consulta:", (e as Error).message);
     await enviarTexto(chatId, "Deu um erro ao buscar essa informação. Tente de novo em instantes.");
@@ -106,7 +121,7 @@ export async function tratarAtualizacao(a: Atualizacao) {
 }
 
 /** Mensagem de voz: só para quem já está ligado; transcreve e responde como pergunta escrita. */
-async function tratarVoz(chatId: bigint, audio: Audio) {
+async function tratarVoz(chatId: bigint, audio: Audio, respondeA?: number) {
   const ctx = await contextoPorChat(chatId);
   if (ctx === "inativo") { await enviarTexto(chatId, "Seu acesso ao Sales ERP está desativado."); return; }
   if (!ctx) { await enviarTexto(chatId, NAO_VINCULADO); return; }
@@ -130,7 +145,7 @@ async function tratarVoz(chatId: bigint, audio: Audio) {
     const pedido = iaLigada() ? null : interpretar(seguro);
     const resposta = pedido && (pedido.cmd === "sair" || pedido.cmd === "start")
       ? "Por voz eu só respondo perguntas. Para sair, digite /sair."
-      : await responderComando(ctx, seguro, chatId);
+      : await responderComando(ctx, seguro, chatId, respondeA);
     await enviarTexto(chatId, `🎤 <i>Entendi:</i> "${esc(texto)}"\n\n${resposta}`);
   } catch (e) {
     console.warn("[telegram] erro na consulta por voz:", (e as Error).message);
@@ -204,6 +219,8 @@ async function verificarAgenda() {
       await enviarManha(hoje);
       await perguntarAgenda(hoje);
     }
+    const amostras = minutosDe(h.amostras);
+    if (amostras !== null && naJanela(minutos, amostras, amostras + 180)) await cobrarAmostras(hoje);
     if (resumo !== null && naJanela(minutos, resumo, resumo + 180)) await enviarResumo(hoje);
   } catch (e) {
     console.warn("[telegram] agenda de avisos:", (e as Error).message);

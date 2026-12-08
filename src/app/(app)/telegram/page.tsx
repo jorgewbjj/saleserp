@@ -178,6 +178,9 @@ export default async function Telegram({ searchParams }: { searchParams: Promise
             <label className="text-xs font-medium text-slate-600">Resumo do faturado
               <input name="resumo" type="time" defaultValue={horarios.resumo} className="input mt-1 w-36" />
             </label>
+            <label className="text-xs font-medium text-slate-600">Cobrança de amostras
+              <input name="amostras" type="time" defaultValue={horarios.amostras} className="input mt-1 w-36" />
+            </label>
             <button className="btn-sec">Salvar horários</button>
           </form>
           <div className="rounded-lg bg-slate-50 p-3 text-sm">
