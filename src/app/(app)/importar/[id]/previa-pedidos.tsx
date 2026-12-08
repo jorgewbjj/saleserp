@@ -7,7 +7,7 @@ const ACAO: Record<AcaoPedido, [string, string]> = {
   novo: ["Entra no programado", "text-emerald-700"],
   alterado: ["Já gravado: atualiza data/valor", "text-sky-700"],
   igual: ["Já gravado, igual: nada muda", "text-slate-500"],
-  baixado: ["Baixado (já faturado): não entra", "text-slate-500"],
+  baixado: ["Baixado: ficou fora (regra antiga)", "text-slate-500"],
 };
 const dataBR = (iso: string | null) => (iso ? iso.slice(0, 10).split("-").reverse().join("/") : "—");
 
@@ -16,7 +16,7 @@ export function PreviaPedidos({ id, arquivo, status, rel }: {
 }) {
   const comp = rel.comparacao;
   const acao = new Map(comp.acoes.map((a) => [a.numero, a]));
-  const abertos = rel.pedidos.filter((p) => !p.baixado);
+  const abertos = rel.pedidos;
   const programado = abertos.reduce((s, p) => s + p.valor, 0);
   const baixados = rel.pedidos.filter((p) => p.baixado);
   const confere = rel.avisos.length === 0;
@@ -33,7 +33,7 @@ export function PreviaPedidos({ id, arquivo, status, rel }: {
       {!confere && <ul className="list-disc pl-5 text-sm text-amber-800">{rel.avisos.map((a) => <li key={a}>{a}</li>)}</ul>}
       <div className="grid gap-3 sm:grid-cols-3">
         <div className="card"><p className="text-xs text-slate-500">Programado (sem IPI)</p><p className="text-xl font-bold tabular-nums">{brl(programado)}</p><p className="text-xs text-slate-500">{abertos.length} pedidos</p></div>
-        <div className="card"><p className="text-xs text-slate-500">Baixados (já faturados, fora)</p><p className="text-xl font-bold tabular-nums">{brl(baixados.reduce((s, p) => s + p.valor, 0))}</p><p className="text-xs text-slate-500">{baixados.length} pedidos</p></div>
+        <div className="card"><p className="text-xs text-slate-500">Desses, com status baixado</p><p className="text-xl font-bold tabular-nums">{brl(baixados.reduce((s, p) => s + p.valor, 0))}</p><p className="text-xs text-slate-500">{baixados.length} pedidos</p></div>
         <div className="card"><p className="text-xs text-slate-500">Total do relatório</p><p className="text-xl font-bold tabular-nums">{brl(rel.totalGeral?.valor ?? programado)}</p><p className="text-xs text-slate-500">com IPI {brl(rel.totalGeral?.total ?? 0)}</p></div>
       </div>
       {comp.duplicado && (
@@ -69,7 +69,7 @@ export function PreviaPedidos({ id, arquivo, status, rel }: {
               const a = acao.get(p.numero);
               const [txt, cor] = ACAO[a?.acao ?? "novo"];
               return (
-                <tr key={p.numero} className={p.baixado ? "opacity-60" : ""}>
+                <tr key={p.numero}>
                   <td data-label="Data" className="order-2 tabular-nums">{dataBR(p.data)}</td>
                   <td data-label="Pedido" className="order-3 tabular-nums">{p.numero}</td>
                   <td className="principal order-1">{p.cliente}<span className="block text-xs text-slate-500">{p.clienteCodigo} · {p.cidade ?? ""} · {p.itens.length} itens</span></td>
