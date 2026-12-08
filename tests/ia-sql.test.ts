@@ -62,3 +62,17 @@ describe("programação do dia pelo Telegram", () => {
     expect(pareceConsulta("Karsten - apresentar TS 1079")).toBe(false);
   });
 });
+
+import { lerResposta } from "@/lib/telegram/amostras-cobranca";
+describe("resposta da cobrança de amostra (sem IA)", () => {
+  const hoje = new Date(Date.UTC(2026, 11, 8));
+  it("entende situação e data", () => {
+    expect(lerResposta("Aprovou, vai fazer pedido", hoje).status).toBe("APROVADA");
+    expect(lerResposta("não aprovou, ficou manchado", hoje).status).toBe("REPROVADA");
+    expect(lerResposta("cliente sem retorno", hoje).status).toBe("SEM_RETORNO");
+    const r = lerResposta("ainda testando, cobrar dia 20/12", hoje);
+    expect(r.status).toBe("EM_TESTE");
+    expect(r.cobrarEm?.toISOString().slice(0, 10)).toBe("2026-12-20");
+    expect(lerResposta("cobrar 05/01", hoje).cobrarEm?.toISOString().slice(0, 10)).toBe("2027-01-05");
+  });
+});

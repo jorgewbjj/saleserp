@@ -501,9 +501,15 @@ model TelegramEnvio {
   chave        String?  @unique
   enviadoPorId String?  @map("enviado_por_id")
   enviadoPor   Usuario? @relation("enviosRemetente", fields: [enviadoPorId], references: [id], onDelete: SetNull)
+  /// message_id do Telegram (para reconhecer quando a pessoa responde a esta mensagem)
+  mensagemId   BigInt?  @map("mensagem_id")
+  /// Do que trata a mensagem, ex.: "amostra:<id>"
+  referencia   String?
   criadoEm     DateTime @default(now()) @map("criado_em")
 
   @@index([tipo, criadoEm])
+  @@index([usuarioId, mensagemId])
+  @@index([referencia])
   @@map("telegram_envio")
 }
 

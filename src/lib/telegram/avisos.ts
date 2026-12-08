@@ -8,7 +8,7 @@
 import type { Permissao } from "../rbac";
 import { ESCOPO_SISTEMA, comEscopo, prisma } from "../db";
 import { chave } from "../dias-uteis";
-import { enviarTexto } from "./api";
+import { enviarTextoComId } from "./api";
 import { brl, dataBR, esc, listar } from "./formato";
 import { nomeCliente } from "../nome-curto";
 import {
@@ -47,15 +47,16 @@ export async function lerHorarios(): Promise<Horarios> {
 /** Envia e registra. Com `chave`, o mesmo aviso nunca sai duas vezes (ex.: reinício do servidor). */
 export async function enviarRegistrado(
   destino: { usuarioId: string | null; chatId: bigint },
-  tipo: string, html: string, opcoes: { chave?: string; enviadoPorId?: string } = {},
+  tipo: string, html: string, opcoes: { chave?: string; enviadoPorId?: string; referencia?: string } = {},
 ) {
   if (opcoes.chave && await prisma.telegramEnvio.findUnique({ where: { chave: opcoes.chave }, select: { id: true } })) return "repetido";
-  const erro = await enviarTexto(destino.chatId, html);
+  const { erro, mensagemId } = await enviarTextoComId(destino.chatId, html);
   await prisma.telegramEnvio.create({
     data: {
       usuarioId: destino.usuarioId, tipo, texto: html.slice(0, 4000), ok: !erro, erro,
       // Falhou: não grava a chave, para tentar de novo na próxima volta
       chave: erro ? null : opcoes.chave ?? null, enviadoPorId: opcoes.enviadoPorId ?? null,
+      mensagemId: mensagemId === null ? null : BigInt(mensagemId), referencia: opcoes.referencia ?? null,
     },
   }).catch(() => undefined);
   return erro;
