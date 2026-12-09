@@ -2,12 +2,13 @@ import type { Papel } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { exigir } from "@/lib/sessao";
 import { NOME_PAPEL, PERMISSOES, permissoesEfetivas } from "@/lib/rbac";
-import { criarUsuario, redefinirSenha, salvarUsuario } from "./actions";
+import { criarUsuario, excluirUsuario, redefinirSenha, salvarUsuario } from "./actions";
+import { BotaoExcluirUsuario } from "./botao-excluir";
 
 export default async function Usuarios({ searchParams }: { searchParams: Promise<{ ok?: string; erro?: string }> }) {
-  await exigir("usuario.gerenciar");
+  const { usuario: eu } = await exigir("usuario.gerenciar");
   const sp = await searchParams;
-  const usuarios = await prisma.usuario.findMany({ orderBy: [{ papel: "asc" }, { nome: "asc" }], include: { vendedor: true } });
+  const usuarios = await prisma.usuario.findMany({ where: { excluidoEm: null }, orderBy: [{ papel: "asc" }, { nome: "asc" }], include: { vendedor: true } });
   const perms = Object.entries(PERMISSOES);
 
   return (
@@ -58,7 +59,10 @@ export default async function Usuarios({ searchParams }: { searchParams: Promise
                 {(Object.keys(NOME_PAPEL) as Papel[]).map((p) => <option key={p} value={p}>{NOME_PAPEL[p]}</option>)}
               </select>
               <label className="flex items-center gap-1 text-sm"><input type="checkbox" name="ativo" defaultChecked={u.ativo} /> Ativo</label>
-              <button className="btn ml-auto">Salvar</button>
+              <div className="ml-auto flex items-center gap-1">
+                {u.id !== eu.id && <BotaoExcluirUsuario nome={u.nome} acao={excluirUsuario} />}
+                <button className="btn">Salvar</button>
+              </div>
             </div>
             <details>
               <summary className="cursor-pointer text-sm text-slate-600">Permissões ({ef.size})</summary>
