@@ -115,19 +115,13 @@ export default async function Programacao({ searchParams }: { searchParams: Prom
                   <td className="px-2 py-2.5 text-right font-display text-base font-extrabold tabular-nums text-blue-700">{brl(painel.faturado)}</td>
                   <td className="px-3 py-2.5 text-right font-display font-extrabold tabular-nums text-blue-700 sm:px-4">{pctFmt(painel.atingidoPct)}</td>
                 </tr>
-                {painel.separado.length > 0 && (() => {
-                  const parte = painel.separado.reduce((s, x) => s + x.valor, 0);
-                  return (
-                    <tr className="border-b border-blue-100 bg-blue-50/40 text-xs text-blue-900">
-                      <th className="px-3 py-1.5 pl-6 text-left font-semibold sm:px-4 sm:pl-8">
-                        dos quais {painel.separado.map((x) => x.nome).join(", ")}
-                        <span className="block font-normal text-slate-500">sem: {brl(painel.faturado - parte)}{painel.meta > 0 ? ` (${pctFmt((painel.faturado - parte) / painel.meta)})` : ""}</span>
-                      </th>
-                      <td className="px-2 py-1.5 text-right align-top font-semibold tabular-nums">{brl(parte)}</td>
-                      <td className="px-3 py-1.5 text-right align-top tabular-nums sm:px-4">{painel.meta > 0 ? pctFmt(parte / painel.meta) : ""}</td>
-                    </tr>
-                  );
-                })()}
+                {painel.separado.map((x) => (
+                  <tr key={x.nome} className="border-b border-blue-100 bg-blue-50/40 text-xs text-blue-900">
+                    <th className="px-3 py-1.5 pl-6 text-left font-semibold sm:px-4 sm:pl-8">Faturado {x.nome}</th>
+                    <td className="px-2 py-1.5 text-right font-semibold tabular-nums">{brl(x.valor)}</td>
+                    <td className="px-3 py-1.5 text-right tabular-nums sm:px-4">{painel.meta > 0 ? pctFmt(x.valor / painel.meta) : ""}</td>
+                  </tr>
+                ))}
                 <tr className="border-b border-slate-100">
                   <th className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wide text-slate-600 sm:px-4">Prog.</th>
                   <td className="px-2 py-2 text-right font-semibold tabular-nums">{brl(painel.programado)}</td>

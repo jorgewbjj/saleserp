@@ -84,8 +84,8 @@ export async function dadosPainel(escopo: Escopo, ano: number, mes: number, hoje
       manual: escopo.tudo ? hist.manual?.valor ?? null : null,
     });
     const pctMeta = (v: number | null) => (v === null || !metaFinal ? null : v / metaFinal);
-    // Relatório 12 à parte (filial): já está somado no faturado; mostra "dos quais" na Programação
-    const separado = fonte === "relatorio" ? await faturadoSeparadoMes(tx, ano, mes) : [];
+    // Relatório 12 à parte (filial): já está somado no faturado; a Programação mostra numa linha pequena
+    const separado = await faturadoSeparadoMes(tx, ano, mes);
     const painel = {
       ...base,
       separado,
