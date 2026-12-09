@@ -22,6 +22,8 @@ enum Papel {
 enum TipoPessoa {
   VENDEDOR
   TECNICO
+  /// Laboratório: igual ao técnico (só agenda, sem valores), muda só o rótulo
+  LABORATORIO
 }
 
 enum StatusProgramacao {

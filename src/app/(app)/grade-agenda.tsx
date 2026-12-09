@@ -9,6 +9,8 @@ interface Dia { chave: string; nome: string; ddmm: string; util: boolean; feriad
 interface Pessoa { id: string; nome: string; tipo: string; editavel: boolean }
 interface Edicao { pessoaId: string; dias: string[]; item?: ItemAgenda }
 
+/** Rótulo mostrado ao lado do nome (vendedor não tem rótulo) */
+const ROTULO_TIPO: Record<string, string> = { TECNICO: "técnico", LABORATORIO: "laboratório" };
 const OUTRO = "__outro";
 const EXTRAS = [{ id: OUTRO, nome: "Outro (escritório, folga, viagem…)" }];
 /** Faixas de cor por dia, como na foto (tons claros da marca). */
@@ -48,7 +50,7 @@ export function GradeAgenda(p: {
                     <button disabled={!pe.editavel} onClick={() => setEdicao({ pessoaId: pe.id, dias: [primeiroUtil] })}
                       className="w-full break-words px-0.5 py-1.5 font-extrabold uppercase text-slate-900 active:bg-blue-50">
                       {pe.nome.split(" ")[0]}
-                      {pe.tipo === "TECNICO" && <span className="block text-[9px] font-semibold normal-case text-amber-700">técnico</span>}
+                      {ROTULO_TIPO[pe.tipo] && <span className="block text-[9px] font-semibold normal-case text-amber-700">{ROTULO_TIPO[pe.tipo]}</span>}
                     </button>
                   </th>
                 ))}
@@ -105,7 +107,7 @@ export function GradeAgenda(p: {
                       {pe.nome} <span className="text-slate-400">+</span>
                     </button>
                   ) : <span className="px-1.5">{pe.nome}</span>}
-                  {pe.tipo === "TECNICO" && <span className="ml-1.5 rounded bg-amber-100 px-1 text-xs font-normal text-amber-800">técnico</span>}
+                  {ROTULO_TIPO[pe.tipo] && <span className="ml-1.5 rounded bg-amber-100 px-1 text-xs font-normal text-amber-800">{ROTULO_TIPO[pe.tipo]}</span>}
                 </th>
               ))}
             </tr>
@@ -187,7 +189,7 @@ function Dialogo({ edicao, dias, pessoas, clientes, fechar }: {
         <h2 className="text-lg font-bold">{it ? "Editar visita" : "Alocar na agenda"}</h2>
         <label className="block text-sm">Pessoa
           <select value={pessoaId} onChange={(e) => setPessoaId(e.target.value)} className="input mt-1">
-            {pessoas.map((x) => <option key={x.id} value={x.id}>{x.nome}{x.tipo === "TECNICO" ? " (técnico)" : ""}</option>)}
+            {pessoas.map((x) => <option key={x.id} value={x.id}>{x.nome}{ROTULO_TIPO[x.tipo] ? ` (${ROTULO_TIPO[x.tipo]})` : ""}</option>)}
           </select>
         </label>
         <fieldset className="text-sm">

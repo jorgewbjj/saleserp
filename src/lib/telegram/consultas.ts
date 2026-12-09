@@ -50,7 +50,8 @@ function montarContexto(u: Prisma.UsuarioGetPayload<{ select: typeof SELECAO_USU
     return { usuario: u, escopo: { tudo: true }, permissoes, tecnico: false, acessoTotal: true };
   }
   const permissoes = permissoesEfetivas(u);
-  const tecnico = u.vendedor?.tipo === "TECNICO";
+  // Laboratório segue a mesma trava do técnico
+  const tecnico = u.vendedor?.tipo === "TECNICO" || u.vendedor?.tipo === "LABORATORIO";
   if (tecnico) for (const p of PERMISSOES_DE_VALORES) permissoes.delete(p);
   return { usuario: u, escopo, permissoes, tecnico, acessoTotal: false };
 }

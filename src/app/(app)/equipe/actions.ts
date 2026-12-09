@@ -7,7 +7,7 @@ import { prisma } from "@/lib/db";
 import { exigir } from "@/lib/sessao";
 import { normalizarNome } from "@/lib/importacao/texto";
 
-const TIPOS: TipoPessoa[] = ["VENDEDOR", "TECNICO"];
+const TIPOS: TipoPessoa[] = ["VENDEDOR", "TECNICO", "LABORATORIO"];
 
 export async function adicionarPessoa(form: FormData) {
   const { usuario } = await exigir("equipe.gerenciar");
