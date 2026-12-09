@@ -1,8 +1,9 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
+import { Fragment, useActionState, useEffect, useState } from "react";
 import { BuscaEmpresa } from "@/components/busca-empresa";
 import { cancelarProgramado, salvarProgramado, type Retorno } from "./acoes-programacao";
+import { agruparProgramado } from "@/lib/programado-grupos";
 
 export interface ItemProgramado { id: string; cliente: string; vendedor: string | null; data: string; valor: number }
 
@@ -37,7 +38,8 @@ function FormProgramado({ item, clientes, dataPadrao, aoFechar }: { item?: ItemP
 }
 
 /** Tabela do programado a faturar, no formato da foto diária: cliente, data, valor e total.
- *  Toque numa linha para editar ou cancelar. */
+ *  Pedidos do mesmo cliente no mesmo mês viram uma linha só (soma); tocar nela abre os pedidos.
+ *  Toque num pedido para editar ou cancelar. */
 export function ListaProgramado(props: {
   itens: ItemProgramado[]; clientes: string[]; hoje: string; editavel: boolean;
   mesAtual: string; rotuloMes: string;
@@ -46,6 +48,19 @@ export function ListaProgramado(props: {
   const fechar = () => setEditando(null);
   const doMes = props.itens.filter((p) => p.data.slice(0, 7) <= props.mesAtual).reduce((s, p) => s + p.valor, 0);
   const depois = props.itens.filter((p) => p.data.slice(0, 7) > props.mesAtual).reduce((s, p) => s + p.valor, 0);
+  const grupos = agruparProgramado(props.itens);
+  const [abertos, setAbertos] = useState<Set<string>>(new Set());
+  const alternar = (chave: string) => setAbertos((a) => { const n = new Set(a); if (n.has(chave)) n.delete(chave); else n.add(chave); return n; });
+  const linhaEdicao = (p: ItemProgramado, chave: string) => (
+    <tr key={chave}><td colSpan={3} className="space-y-2 border-b border-slate-200 p-2">
+      <FormProgramado item={p} clientes={props.clientes} dataPadrao={props.hoje} aoFechar={fechar} />
+      <form action={cancelarProgramado} className="text-right"
+        onSubmit={(e) => { if (!confirm(`Cancelar o programado de ${p.cliente} (${brl(p.valor)})?`)) e.preventDefault(); }}>
+        <input type="hidden" name="id" value={p.id} />
+        <button className="text-sm font-medium text-red-600 hover:underline">Cancelar este programado</button>
+      </form>
+    </td></tr>
+  );
 
   return (
     <section className="card overflow-hidden p-0">
@@ -61,27 +76,41 @@ export function ListaProgramado(props: {
       <table className="w-full table-fixed border-collapse text-sm">
         <colgroup><col /><col className="w-16 sm:w-24" /><col className="w-[136px] sm:w-44" /></colgroup>
         <tbody>
-          {props.itens.map((p) => editando === p.id ? (
-            <tr key={p.id}><td colSpan={3} className="space-y-2 border-b border-slate-200 p-2">
-              <FormProgramado item={p} clientes={props.clientes} dataPadrao={props.hoje} aoFechar={fechar} />
-              <form action={cancelarProgramado} className="text-right"
-                onSubmit={(e) => { if (!confirm(`Cancelar o programado de ${p.cliente} (${brl(p.valor)})?`)) e.preventDefault(); }}>
-                <input type="hidden" name="id" value={p.id} />
-                <button className="text-sm font-medium text-red-600 hover:underline">Cancelar este programado</button>
-              </form>
-            </td></tr>
-          ) : (
-            <tr key={p.id} onClick={props.editavel ? () => setEditando(p.id) : undefined}
-              className={`border-b border-slate-100 ${props.editavel ? "cursor-pointer active:bg-blue-50 hover:bg-slate-50" : ""}`}>
-              <td className="truncate px-3 py-2 sm:px-4">
-                <span className="font-semibold uppercase text-slate-900">{p.cliente}</span>
-                {p.vendedor && <span className="ml-1.5 text-xs text-slate-400">{p.vendedor}</span>}
-              </td>
-              <td className={`px-1 py-2 text-center tabular-nums ${p.data < props.hoje ? "font-semibold text-red-600" : "text-slate-700"}`}
-                title={p.data < props.hoje ? "Data já passou e ainda não faturou" : undefined}>{ddmm(p.data)}</td>
-              <td className="px-3 py-2 text-right font-semibold tabular-nums sm:px-4">{brl(p.valor)}</td>
-            </tr>
-          ))}
+          {grupos.map((g) => {
+            const varios = g.pedidos.length > 1;
+            const aberto = varios && abertos.has(g.chave);
+            const unico = g.pedidos[0];
+            if (!varios && editando === unico.id) return linhaEdicao(unico, g.chave);
+            const atrasado = g.data < props.hoje;
+            const clicavel = varios || props.editavel;
+            return (
+              <Fragment key={g.chave}>
+                <tr onClick={clicavel ? () => (varios ? alternar(g.chave) : setEditando(unico.id)) : undefined}
+                  aria-expanded={varios ? aberto : undefined}
+                  className={`border-b border-slate-100 ${clicavel ? "cursor-pointer active:bg-blue-50 hover:bg-slate-50" : ""} ${aberto ? "bg-slate-50" : ""}`}>
+                  <td className="truncate px-3 py-2 sm:px-4">
+                    {varios && <span className={`mr-1 inline-block text-[10px] text-slate-400 transition-transform ${aberto ? "rotate-90" : ""}`}>▶</span>}
+                    <span className="font-semibold uppercase text-slate-900">{g.cliente}</span>
+                    {varios && <span className="ml-1.5 rounded-full bg-blue-100 px-1.5 py-0.5 text-[10px] font-semibold text-blue-700">{g.pedidos.length} pedidos</span>}
+                    {g.vendedor && <span className="ml-1.5 text-xs text-slate-400">{g.vendedor}</span>}
+                  </td>
+                  <td className={`px-1 py-2 text-center tabular-nums ${atrasado ? "font-semibold text-red-600" : "text-slate-700"}`}
+                    title={atrasado ? "Data já passou e ainda não faturou" : g.data !== g.dataFinal ? `De ${ddmm(g.data)} a ${ddmm(g.dataFinal)}` : undefined}>
+                    {ddmm(g.data)}{g.data !== g.dataFinal && <span className="text-xs text-slate-400">+</span>}
+                  </td>
+                  <td className="px-3 py-2 text-right font-semibold tabular-nums sm:px-4">{brl(g.valor)}</td>
+                </tr>
+                {aberto && g.pedidos.map((p) => editando === p.id ? linhaEdicao(p, p.id) : (
+                  <tr key={p.id} onClick={props.editavel ? () => setEditando(p.id) : undefined}
+                    className={`border-b border-slate-100 bg-slate-50/60 text-xs ${props.editavel ? "cursor-pointer active:bg-blue-50 hover:bg-slate-100" : ""}`}>
+                    <td className="truncate py-1.5 pl-8 pr-3 text-slate-500 sm:pl-9">{p.vendedor && p.vendedor !== g.vendedor ? p.vendedor : "pedido"}</td>
+                    <td className={`px-1 py-1.5 text-center tabular-nums ${p.data < props.hoje ? "font-semibold text-red-600" : "text-slate-500"}`}>{ddmm(p.data)}</td>
+                    <td className="px-3 py-1.5 text-right tabular-nums text-slate-600 sm:px-4">{brl(p.valor)}</td>
+                  </tr>
+                ))}
+              </Fragment>
+            );
+          })}
           {props.itens.length === 0 && <tr><td colSpan={3} className="px-3 py-3 text-slate-500 sm:px-4">Nada programado.</td></tr>}
         </tbody>
         <tfoot>
@@ -95,7 +124,7 @@ export function ListaProgramado(props: {
           )}
         </tfoot>
       </table>
-      {props.editavel && props.itens.length > 0 && <p className="px-3 py-2 text-xs text-slate-400 sm:px-4">Toque numa linha para editar ou cancelar.</p>}
+      {props.editavel && props.itens.length > 0 && <p className="px-3 py-2 text-xs text-slate-400 sm:px-4">{grupos.some((g) => g.pedidos.length > 1) ? "Toque no cliente com vários pedidos para ver cada um. " : ""}Toque numa linha para editar ou cancelar.</p>}
     </section>
   );
 }
