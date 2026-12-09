@@ -26,13 +26,19 @@ export function PreviaVendas({ id, arquivo, status, rel, clienteAberto }: {
   return (
     <div className="space-y-4">
       <h1 className="break-all text-xl font-extrabold sm:text-[28px]">Prévia: {arquivo}</h1>
+      {rel.chave && (
+        <p className="rounded-xl border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900">
+          <b>Relatório 12 à parte ({rel.filial ?? "filial"}).</b> Soma no faturado, na curva ABC e nos rankings, mas fica gravado
+          separado do Relatório 12 normal: confirmar aqui não apaga nem substitui os meses do outro.
+        </p>
+      )}
       <p className="text-sm text-slate-600">
         {rel.titulo} de {dataBR(rel.periodoInicio)} a {dataBR(rel.periodoFim)} · base {dataBR(rel.base)} ·
-        representante {rel.representante ?? "—"} · dólar {num(rel.dolar, 4)} · {rel.paginas} páginas ·
+        {rel.filial ? `${rel.filial} · ` : ""}representante {rel.representante ?? "—"} · dólar {num(rel.dolar, 4)} · {rel.paginas} páginas ·
         {" "}{rel.clientes.length} clientes · {produtos} linhas de produto
       </p>
       <p className={`text-sm font-medium ${confere ? "text-emerald-700" : "text-amber-700"}`}>
-        {confere ? "As somas de produtos, clientes e total geral conferem com o relatório." : `${rel.avisos.length} aviso(s) na conferência das somas.`}
+        {confere ? "As somas de produtos, clientes e total geral conferem com o relatório." : `${rel.avisos.length} aviso(s): veja abaixo antes de confirmar.`}
       </p>
       {comp && comp.mesmaData.length > 0 && (
         <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">

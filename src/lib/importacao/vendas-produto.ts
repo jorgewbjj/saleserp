@@ -62,6 +62,13 @@ export interface RelatorioVendas {
   geradoEm: string | null;
   dolar: number | null;
   representante: string | null;
+  /** Unidade do cabeçalho ("MATRIZ", "FILIAL 2"...). null quando o PDF não traz. */
+  filial?: string | null;
+  /**
+   * Chave das vendas no banco (venda_mensal.representante / total_relatorio). Relatório 12 normal = representante;
+   * relatório à parte (campo próprio na tela Importar) = "representante · filial", para um não apagar o outro.
+   */
+  chave?: string | null;
   tipoCfop: string | null;
   meses: MesRelatorio[];
   clientes: ClienteRelatorio[];
@@ -311,7 +318,11 @@ export function lerRelatorioVendas(paginasOriginais: LinhaPos[][]): RelatorioVen
           const per = /RELAT[ÓO]RIO DE (.+?) DE (\d{2}\/\d{2}\/\d{4}) A (\d{2}\/\d{2}\/\d{4})/.exec(txt);
           if (per) { rel.titulo = `Relatório de ${per[1].toLowerCase()}`; rel.periodoInicio = dataISO(per[2]); rel.periodoFim = dataISO(per[3]); }
           const base = /BASE:\s*(\d{2}\/\d{2}\/\d{4})/.exec(txt);
-          if (base) rel.base = dataISO(base[1]);
+          if (base) {
+            rel.base = dataISO(base[1]);
+            const fil = /^(MATRIZ|FILIAL\s*\d+)\b/.exec(txt.trim());
+            if (fil && rel.filial == null) rel.filial = fil[1].replace(/\s+/g, " ");
+          }
           const idx = l.findIndex((i) => i.s.startsWith("DOLAR"));
           if (idx >= 0) {
             const val = l.map((i) => lerNumero(i.s)).find((v, k) => v !== null && l[k].x > l[idx].x);

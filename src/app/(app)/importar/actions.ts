@@ -13,6 +13,7 @@ export async function enviarPdf(_: unknown, form: FormData): Promise<{ erro: str
   const { usuario } = await exigir("importacao.executar");
   const arquivo = form.get("arquivo");
   const tipo = String(form.get("tipo")) as TipoImportacao;
+  const separado = form.get("separado") === "1";
   const anoPadrao = new Date().getFullYear();
   if (!(arquivo instanceof File) || arquivo.size === 0) return { erro: "Escolha um arquivo PDF." };
   if (!TIPOS.includes(tipo)) return { erro: "Tipo de relatório inválido." };
@@ -21,7 +22,7 @@ export async function enviarPdf(_: unknown, form: FormData): Promise<{ erro: str
   let id: string;
   try {
     const imp = await gerarPrevia({
-      tipo, anoPadrao, usuarioId: usuario.id, arquivoNome: arquivo.name,
+      tipo, anoPadrao, usuarioId: usuario.id, arquivoNome: arquivo.name, separado: separado && tipo === "VENDAS_PRODUTO",
       buffer: Buffer.from(await arquivo.arrayBuffer()),
     });
     id = imp.id;

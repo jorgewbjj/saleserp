@@ -4,6 +4,7 @@ import { extrairLinhasPdf, extrairTextoPdf } from "./pdf";
 import { confirmarVendasProduto } from "./servico-vendas";
 import { compararComGravado } from "./comparacao-vendas";
 import { lerRelatorioVendas } from "./vendas-produto";
+import { avisosDuplicidade, prepararSeparado } from "./relatorio-separado";
 import { ehRelatorioPedidos, lerPedidosAbertos } from "./pedidos-abertos";
 import { compararPedidos, confirmarPedidosAbertos } from "./servico-pedidos";
 import { lerClientes, lerFaturamento, lerProgramacao, type Resultado } from "./parsers";
@@ -37,6 +38,8 @@ export async function gerarPrevia(params: {
   buffer: Buffer;
   usuarioId: string;
   anoPadrao: number;
+  /** Relatório 12 à parte (campo próprio: outra unidade, cliente tratado de forma diferente) */
+  separado?: boolean;
 }) {
   if (params.tipo === "VENDAS_PRODUTO") {
     const { paginas } = await extrairLinhasPdf(params.buffer);
@@ -45,7 +48,19 @@ export async function gerarPrevia(params: {
       ? "Não achei a linha dos meses (ex.: JAN/25 FEV/25 ...). Confira se é o Relatório de vendas por produto."
       : !rel.clientes.length ? `Achei os meses (${rel.meses.map((m) => m.rotulo).join(", ")}) mas nenhum cliente.` : null;
     if (falha) throw new ErroLeitura(falha, diagnosticoPdf(params.arquivoNome, paginas));
-    const comparacao = await comEscopo(ESCOPO_SISTEMA, (tx) => compararComGravado(tx, rel));
+    // Cada relatório no seu campo: subir o da filial no campo normal apagaria os meses da matriz (e vice-versa)
+    const daFilial = !!rel.filial && rel.filial !== "MATRIZ";
+    if (!params.separado && daFilial) {
+      throw new Error(`este Relatório 12 é da ${rel.filial}. Use o campo “Relatório 12 · Filial 2”.`);
+    }
+    if (params.separado && rel.filial === "MATRIZ") {
+      throw new Error("este Relatório 12 é da MATRIZ. Use o campo “Relatório 12 · Faturado”.");
+    }
+    if (params.separado) prepararSeparado(rel);
+    const comparacao = await comEscopo(ESCOPO_SISTEMA, async (tx) => {
+      rel.avisos.push(...(await avisosDuplicidade(tx, rel)));
+      return compararComGravado(tx, rel);
+    });
     // Igual ao que já está gravado: descarta sozinho (fica registrado no histórico)
     return prisma.importacao.create({
       data: {

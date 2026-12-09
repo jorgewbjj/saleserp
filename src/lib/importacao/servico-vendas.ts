@@ -3,6 +3,7 @@ import { comEscopo, ESCOPO_SISTEMA } from "../db";
 import { normalizarNome } from "./texto";
 import type { RelatorioVendas } from "./vendas-produto";
 import { compararComGravado } from "./comparacao-vendas";
+import { chaveRelatorio, ehChaveSeparada } from "./relatorio-separado";
 
 const data = (iso: string) => new Date(`${iso}T00:00:00Z`);
 
@@ -17,7 +18,9 @@ export async function confirmarVendasProduto(importacaoId: string, conteudo: Pri
   const rel = conteudo as unknown as RelatorioVendas;
   if (!rel.base) throw new Error("Relatório sem data base.");
   const base = data(rel.base);
-  const representante = rel.representante ?? "GERAL";
+  // Chave das vendas: representante (Relatório 12 normal) ou "representante · filial" (relatório à parte)
+  const representante = chaveRelatorio(rel);
+  const separado = ehChaveSeparada(representante);
   return comEscopo(ESCOPO_SISTEMA, async (tx) => {
     // Decide mês a mês na hora de gravar (o banco pode ter mudado desde a prévia):
     // entra mês novo ou de valor maior; mês igual, menor ou parcial fica como está.
@@ -28,14 +31,17 @@ export async function confirmarVendasProduto(importacaoId: string, conteudo: Pri
     // Clientes
     const existentes = await tx.cliente.findMany({ select: { id: true, codigo: true, razaoSocial: true, vendedorId: true } });
     const porCodigo = new Map(existentes.filter((c) => c.codigo).map((c) => [c.codigo!, c]));
-    const porNome = new Map(existentes.filter((c) => !c.codigo).map((c) => [normalizarNome(c.razaoSocial), c]));
+    // Relatório à parte: o código é da unidade (com prefixo), então procura pelo nome em todos os clientes
+    // e não troca o código de quem já veio do Relatório 12 normal.
+    const porNome = new Map(existentes.filter((c) => separado || !c.codigo).map((c) => [normalizarNome(c.razaoSocial), c]));
     const cli = new Map<string, { id: string; vendedorId: string | null }>();
     let clientesNovos = 0;
     for (const c of rel.clientes) {
       const dados = { razaoSocial: c.nome, prazo: c.prazo, prazoMedio: c.prazoMedio, indiceRelatorio: c.indice };
       const achado = porCodigo.get(c.codigo) ?? porNome.get(normalizarNome(c.nome));
       if (achado) {
-        await tx.cliente.update({ where: { id: achado.id }, data: { ...dados, codigo: c.codigo } });
+        const manterCodigo = separado && achado.codigo && achado.codigo !== c.codigo;
+        await tx.cliente.update({ where: { id: achado.id }, data: manterCodigo ? dados : { ...dados, codigo: c.codigo } });
         cli.set(c.codigo, achado);
       } else {
         const novo = await tx.cliente.create({ data: { ...dados, codigo: c.codigo }, select: { id: true, vendedorId: true } });

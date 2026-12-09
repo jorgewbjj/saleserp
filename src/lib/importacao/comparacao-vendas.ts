@@ -1,6 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { normalizarNome } from "./texto";
 import type { RelatorioVendas } from "./vendas-produto";
+import { chaveRelatorio, ehChaveSeparada } from "./relatorio-separado";
 
 type Tx = Prisma.TransactionClient;
 
@@ -30,14 +31,14 @@ export interface Comparacao {
 const cent = (v: number) => Math.round(v * 100);
 
 /** Valores do relatório por mês -> (cliente|produto) */
-function valoresRelatorio(rel: RelatorioVendas) {
+function valoresRelatorio(rel: RelatorioVendas, porNome: boolean) {
   const m = new Map<string, Map<string, number>>();
   rel.meses.forEach((mm, i) => {
     const mapa = new Map<string, number>();
     for (const c of rel.clientes) for (const p of c.produtos) {
       const v = p.valores[i] ?? 0, q = p.quantidades[i] ?? 0;
       if (!v && !q) continue;
-      const k = `${c.codigo}|${normalizarNome(p.produto)}`;
+      const k = `${porNome ? normalizarNome(c.nome) : c.codigo}|${normalizarNome(p.produto)}`;
       mapa.set(k, (mapa.get(k) ?? 0) + v);
     }
     m.set(`${mm.ano}-${mm.mes}`, mapa);
@@ -46,7 +47,9 @@ function valoresRelatorio(rel: RelatorioVendas) {
 }
 
 export async function compararComGravado(tx: Tx, rel: RelatorioVendas, ignorarImportacaoId?: string): Promise<Comparacao> {
-  const representante = rel.representante ?? "GERAL";
+  const representante = chaveRelatorio(rel);
+  // Relatório à parte: o cliente pode ter ficado com o código da matriz, então compara pelo nome
+  const porNome = ehChaveSeparada(representante);
   const parciais = new Set(rel.mesesParciais ?? []);
   const gravadas = rel.meses.length
     ? await tx.vendaMensal.findMany({
@@ -58,11 +61,11 @@ export async function compararComGravado(tx: Tx, rel: RelatorioVendas, ignorarIm
   for (const g of gravadas) {
     const km = `${g.ano}-${g.mes}`;
     const mapa = antigo.get(km) ?? new Map<string, number>();
-    const k = `${g.cliente.codigo ?? normalizarNome(g.cliente.razaoSocial)}|${g.produto.codigo}`;
+    const k = `${porNome ? normalizarNome(g.cliente.razaoSocial) : g.cliente.codigo ?? normalizarNome(g.cliente.razaoSocial)}|${g.produto.codigo}`;
     mapa.set(k, (mapa.get(k) ?? 0) + Number(g.valor));
     antigo.set(km, mapa);
   }
-  const novo = valoresRelatorio(rel);
+  const novo = valoresRelatorio(rel, porNome);
 
   const meses: ComparacaoMes[] = rel.meses.map((m) => {
     const km = `${m.ano}-${m.mes}`;

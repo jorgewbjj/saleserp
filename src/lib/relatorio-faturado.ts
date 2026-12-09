@@ -19,14 +19,36 @@ export async function faturadoMesRelatorio(tx: Tx, ano: number, mes: number) {
   return { valor: Number(soma._sum.valor ?? 0), base };
 }
 
+/**
+ * Soma os acumulados de vários relatórios (Relatório 12 normal + o à parte da filial) por data base.
+ * Cada relatório pode ser importado num dia diferente: numa data em que só um deles veio, o outro entra
+ * com o último acumulado que tinha até ali (senão o faturado do dia daria um salto falso).
+ */
+export function somarPorData(linhas: { data: Date; representante: string; valor: number }[]): { data: Date; valor: number }[] {
+  const ordenadas = [...linhas].sort((a, b) => a.data.getTime() - b.data.getTime());
+  const ultimo = new Map<string, number>();
+  const r: { data: Date; valor: number }[] = [];
+  for (let i = 0; i < ordenadas.length; i++) {
+    const l = ordenadas[i];
+    ultimo.set(l.representante, l.valor);
+    const proxima = ordenadas[i + 1];
+    if (proxima && proxima.data.getTime() === l.data.getTime()) continue;
+    r.push({ data: l.data, valor: [...ultimo.values()].reduce((s, v) => s + v, 0) });
+  }
+  return r;
+}
+
+const linhasTotal = (ls: { data: Date; representante: string; valor: Prisma.Decimal | number }[]) =>
+  ls.map((l) => ({ data: l.data, representante: l.representante, valor: Number(l.valor) }));
+
 /** Acumulado do mês em cada data base (AAAA-MM-DD -> valor). Bases depois do mês contam no último dia do mês. */
 export async function acumuladoRelatorio(tx: Tx, ano: number, mes: number): Promise<Map<string, number>> {
-  const linhas = await tx.totalRelatorio.groupBy({ by: ["data"], _sum: { valor: true }, where: { ano, mes }, orderBy: { data: "asc" } });
+  const linhas = await tx.totalRelatorio.findMany({ where: { ano, mes }, select: { data: true, representante: true, valor: true } });
   const ultimoDia = chave(new Date(Date.UTC(ano, mes, 0)));
   const r = new Map<string, number>();
-  for (const l of linhas) {
+  for (const l of somarPorData(linhasTotal(linhas))) {
     const k = chave(l.data) > ultimoDia ? ultimoDia : chave(l.data);
-    r.set(k, Number(l._sum.valor ?? 0));
+    r.set(k, l.valor);
   }
   return r;
 }
@@ -34,17 +56,23 @@ export async function acumuladoRelatorio(tx: Tx, ano: number, mes: number): Prom
 /** Faturado de cada dia entre `inicio` e `fim` = diferença do acumulado entre duas datas base do mesmo mês. */
 export async function faturadoPorDiaRelatorio(tx: Tx, inicio: Date, fim: Date): Promise<Map<string, number>> {
   const desde = new Date(Date.UTC(inicio.getUTCFullYear(), inicio.getUTCMonth(), 1) - 7 * 86_400_000);
-  const linhas = await tx.totalRelatorio.groupBy({
-    by: ["data", "ano", "mes"], _sum: { valor: true }, where: { data: { gte: desde, lt: fim } }, orderBy: { data: "asc" },
+  const todas = await tx.totalRelatorio.findMany({
+    where: { data: { gte: desde, lt: fim } }, select: { data: true, ano: true, mes: true, representante: true, valor: true },
   });
+  const datas = [...new Set(todas.map((l) => l.data.getTime()))].sort((a, b) => a - b);
+  // Só o mês da própria data base, somando os relatórios por data
+  const porMes = new Map<string, typeof todas>();
+  for (const l of todas) {
+    if (l.data.getUTCFullYear() !== l.ano || l.data.getUTCMonth() + 1 !== l.mes) continue;
+    const k = `${l.ano}-${l.mes}`;
+    porMes.set(k, [...(porMes.get(k) ?? []), l]);
+  }
+  const pontos = [...porMes.entries()]
+    .flatMap(([k, ls]) => somarPorData(linhasTotal(ls)).map((p) => ({ ...p, k })))
+    .sort((a, b) => a.data.getTime() - b.data.getTime());
   const r = new Map<string, number>();
   const anterior = new Map<string, number>(); // "ano-mes" -> último acumulado visto
-  const datas = [...new Set(linhas.map((l) => l.data.getTime()))].sort((a, b) => a - b);
-  for (const l of linhas) {
-    const d = l.data;
-    if (d.getUTCFullYear() !== l.ano || d.getUTCMonth() + 1 !== l.mes) continue; // só o mês da própria data base
-    const k = `${l.ano}-${l.mes}`;
-    const valor = Number(l._sum.valor ?? 0);
+  for (const { data: d, valor, k } of pontos) {
     // Primeira base do mês só vira "faturado do dia" se houve relatório poucos dias antes (virada de mês)
     const prev = anterior.get(k);
     const i = datas.indexOf(d.getTime());
@@ -53,4 +81,15 @@ export async function faturadoPorDiaRelatorio(tx: Tx, inicio: Date, fim: Date): 
     anterior.set(k, valor);
   }
   return r;
+}
+
+/** Parte do faturado do mês que veio de relatórios à parte (filial), por cliente, para mostrar "dos quais". */
+export async function faturadoSeparadoMes(tx: Tx, ano: number, mes: number): Promise<{ nome: string; valor: number }[]> {
+  const linhas = await tx.vendaMensal.groupBy({
+    by: ["clienteId"], _sum: { valor: true }, where: { ano, mes, representante: { contains: " · " } },
+  });
+  if (!linhas.length) return [];
+  const clientes = await tx.cliente.findMany({ where: { id: { in: linhas.map((l) => l.clienteId) } }, select: { id: true, razaoSocial: true, nomeCurto: true } });
+  const nome = new Map(clientes.map((c) => [c.id, c.nomeCurto ?? c.razaoSocial]));
+  return linhas.map((l) => ({ nome: nome.get(l.clienteId) ?? "?", valor: Number(l._sum.valor ?? 0) })).sort((a, b) => b.valor - a.valor);
 }
