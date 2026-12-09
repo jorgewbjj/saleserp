@@ -83,13 +83,20 @@ export async function faturadoPorDiaRelatorio(tx: Tx, inicio: Date, fim: Date): 
   return r;
 }
 
-/** Parte do faturado do mês que veio de relatórios à parte (filial), por cliente, para mostrar "dos quais". */
+/**
+ * Parte do faturado do mês que veio de relatórios à parte (filial), por cliente, para a linha pequena
+ * abaixo do Faturado. Sempre devolve ao menos uma linha: mês sem venda do cliente à parte = R$ 0
+ * (com o nome do cliente dos meses anteriores); nenhum relatório à parte importado ainda = "Filial 2".
+ */
 export async function faturadoSeparadoMes(tx: Tx, ano: number, mes: number): Promise<{ nome: string; valor: number }[]> {
-  const linhas = await tx.vendaMensal.groupBy({
-    by: ["clienteId"], _sum: { valor: true }, where: { ano, mes, representante: { contains: " · " } },
-  });
-  if (!linhas.length) return [];
-  const clientes = await tx.cliente.findMany({ where: { id: { in: linhas.map((l) => l.clienteId) } }, select: { id: true, razaoSocial: true, nomeCurto: true } });
+  const separada = { representante: { contains: " · " } };
+  const linhas = await tx.vendaMensal.groupBy({ by: ["clienteId"], _sum: { valor: true }, where: { ano, mes, ...separada } });
+  const ids = linhas.length
+    ? linhas.map((l) => l.clienteId)
+    : (await tx.vendaMensal.findMany({ where: separada, distinct: ["clienteId"], select: { clienteId: true }, take: 5 })).map((l) => l.clienteId);
+  if (!ids.length) return [{ nome: "Filial 2", valor: 0 }];
+  const clientes = await tx.cliente.findMany({ where: { id: { in: ids } }, select: { id: true, razaoSocial: true, nomeCurto: true } });
   const nome = new Map(clientes.map((c) => [c.id, c.nomeCurto ?? c.razaoSocial]));
-  return linhas.map((l) => ({ nome: nome.get(l.clienteId) ?? "?", valor: Number(l._sum.valor ?? 0) })).sort((a, b) => b.valor - a.valor);
+  const valor = new Map(linhas.map((l) => [l.clienteId, Number(l._sum.valor ?? 0)]));
+  return ids.map((id) => ({ nome: nome.get(id) ?? "?", valor: valor.get(id) ?? 0 })).sort((a, b) => b.valor - a.valor);
 }
