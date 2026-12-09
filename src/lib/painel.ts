@@ -1,7 +1,7 @@
 import { comEscopo, prisma, type Escopo } from "@/lib/db";
 import { diasUteisDoMes, chave } from "@/lib/dias-uteis";
 import { calcularPainel } from "@/lib/indicadores";
-import { faturadoMesRelatorio } from "@/lib/relatorio-faturado";
+import { faturadoMesRelatorio, faturadoSeparadoMes } from "@/lib/relatorio-faturado";
 import { historicoForecast, projetar } from "@/lib/forecast";
 import { nomeCliente } from "@/lib/nome-curto";
 
@@ -84,8 +84,11 @@ export async function dadosPainel(escopo: Escopo, ano: number, mes: number, hoje
       manual: escopo.tudo ? hist.manual?.valor ?? null : null,
     });
     const pctMeta = (v: number | null) => (v === null || !metaFinal ? null : v / metaFinal);
+    // Relatório 12 à parte (filial): já está somado no faturado; mostra "dos quais" na Programação
+    const separado = fonte === "relatorio" ? await faturadoSeparadoMes(tx, ano, mes) : [];
     const painel = {
       ...base,
+      separado,
       forecast: prev.valor,
       forecastPct: pctMeta(prev.valor),
       linear: base.forecast,

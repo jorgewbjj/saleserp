@@ -1,6 +1,7 @@
 import type { Escopo } from "./db";
 import { comEscopo } from "./db";
 import { nomeCliente } from "./nome-curto";
+import { somarPorData } from "./relatorio-faturado";
 
 export const NOME_MES = ["", "jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 export const rotuloMes = (ano: number, mes: number) => `${NOME_MES[mes]}/${String(ano).slice(2)}`;
@@ -93,7 +94,8 @@ export async function dadosVendas(escopo: Escopo, filtro: { ano?: number; mes?: 
     })).sort((a, b) => b.valor - a.valor);
 
     const totais = escopo.tudo
-      ? await tx.totalRelatorio.findMany({ where: { ano: sel.ano, mes: sel.mes }, orderBy: { data: "asc" } })
+      ? somarPorData((await tx.totalRelatorio.findMany({ where: { ano: sel.ano, mes: sel.mes } }))
+          .map((t) => ({ data: t.data, representante: t.representante, valor: Number(t.valor) })))
       : [];
     // Vendido por dia = diferença do acumulado do mês entre duas datas base consecutivas
     const porDia = totais.map((t, i) => ({

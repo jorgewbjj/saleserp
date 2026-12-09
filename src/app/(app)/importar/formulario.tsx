@@ -18,11 +18,12 @@ async function enviarComAviso(anterior: Estado, form: FormData): Promise<Estado>
 }
 
 /** Um campo de envio por relatório: o tipo vai fixo no formulário. */
-function CampoRelatorio({ tipo, titulo, descricao }: { tipo: string; titulo: string; descricao: string }) {
+function CampoRelatorio({ tipo, titulo, descricao, separado }: { tipo: string; titulo: string; descricao: string; separado?: boolean }) {
   const [estado, acao, pendente] = useActionState(enviarComAviso, null);
   return (
     <form action={acao} className="card flex flex-col gap-3">
       <input type="hidden" name="tipo" value={tipo} />
+      {separado && <input type="hidden" name="separado" value="1" />}
       <div>
         <h2 className="font-bold">{titulo}</h2>
         <p className="text-sm text-slate-600">{descricao}</p>
@@ -55,13 +56,16 @@ function CampoRelatorio({ tipo, titulo, descricao }: { tipo: string; titulo: str
   );
 }
 
-export function FormularioImportacao() {
+/** clienteSeparado: nome do cliente do último Relatório 12 à parte gravado (para o campo dizer de quem é) */
+export function FormularioImportacao({ clienteSeparado }: { clienteSeparado?: string | null }) {
   return (
-    <div className="grid gap-4 md:grid-cols-2">
+    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
       <CampoRelatorio tipo="VENDAS_PRODUTO" titulo="Relatório 12 · Faturado"
         descricao="Relatório diário de vendas por produto. É a fonte do faturado do mês; pode subir todo dia, a mesma data não duplica." />
       <CampoRelatorio tipo="PEDIDOS_ABERTOS" titulo="Pedidos em aberto · Programado"
         descricao="Relatório de pedidos em aberto por período. Atualiza a tabela de programado (cliente, data, valor sem IPI); reimportar não duplica." />
+      <CampoRelatorio tipo="VENDAS_PRODUTO" separado titulo={`Relatório 12 · Filial 2${clienteSeparado ? ` (${clienteSeparado})` : ""}`}
+        descricao="Relatório 12 à parte, do cliente tratado de forma diferente. Soma no faturado, na curva ABC e nos rankings, mas fica gravado separado: um relatório não apaga o outro. Pode subir todo dia." />
     </div>
   );
 }
