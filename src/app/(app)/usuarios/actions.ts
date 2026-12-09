@@ -68,3 +68,41 @@ export async function redefinirSenha(form: FormData) {
   await prisma.auditoria.create({ data: { usuarioId: admin.id, acao: "usuario.senha", entidade: "usuario", entidadeId: id } });
   voltar("ok", `Senha de ${u!.nome} alterada.`);
 }
+
+/**
+ * Exclui um usuário. Sem histórico: apaga de vez. Com histórico (importações, amostras, planejamento):
+ * marca como excluído, desativa, solta carteira/Telegram e libera o login, mantendo o registro para a auditoria.
+ */
+export async function excluirUsuario(form: FormData) {
+  const { usuario: admin } = await exigir("usuario.gerenciar");
+  const id = String(form.get("id") ?? "");
+  if (id === admin.id) voltar("erro", "Você não pode excluir o seu próprio usuário.");
+  const u = await prisma.usuario.findUnique({
+    where: { id },
+    select: { nome: true, email: true, papel: true, ativo: true, excluidoEm: true, _count: { select: { importacoes: true, amostras: true, estrategias: true } } },
+  });
+  if (!u || u.excluidoEm) voltar("erro", "Usuário não encontrado.");
+  if (u!.papel === "ADMIN") {
+    const outrosAdmins = await prisma.usuario.count({ where: { papel: "ADMIN", ativo: true, excluidoEm: null, id: { not: id } } });
+    if (outrosAdmins === 0) voltar("erro", "Não é possível excluir o último administrador.");
+  }
+  const temHistorico = u!._count.importacoes + u!._count.amostras + u!._count.estrategias > 0;
+  if (temHistorico) {
+    await prisma.usuario.update({
+      where: { id },
+      data: {
+        ativo: false, excluidoEm: new Date(), vendedorId: null,
+        email: `excluido-${id}@excluido.local`, senhaHash: "!",
+        telegramChatId: null, telegramNome: null, telegramVinculadoEm: null, telegramCodigo: null, telegramCodigoExpira: null,
+        telegramAcessoTotal: false, telegramPerguntaAgenda: false,
+      },
+    });
+  } else {
+    await prisma.usuario.delete({ where: { id } });
+  }
+  await prisma.auditoria.create({
+    data: { usuarioId: admin.id, acao: "usuario.excluir", entidade: "usuario", entidadeId: id, dados: { nome: u!.nome, email: u!.email, papel: u!.papel, manteveHistorico: temHistorico } },
+  });
+  revalidatePath("/usuarios");
+  voltar("ok", `Usuário ${u!.nome} excluído.`);
+}

@@ -56,6 +56,8 @@ model Usuario {
   senhaHash                String          @map("senha_hash")
   papel                    Papel
   ativo                    Boolean         @default(true)
+  /// Excluído pela tela de Usuários mas mantido por ter histórico (fica oculto e sem acesso)
+  excluidoEm               DateTime?       @map("excluido_em")
   /// Vendedor ligado a este usuário (papel VENDEDOR)
   vendedorId               String?         @unique @map("vendedor_id")
   vendedor                 Vendedor?       @relation(fields: [vendedorId], references: [id])
