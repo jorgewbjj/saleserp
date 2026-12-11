@@ -190,6 +190,7 @@ export default async function Programacao({ searchParams }: { searchParams: Prom
       </div>
 
       <GradeAgenda
+        hoje={iso(hoje)}
         dias={d.dias.map((x, i) => ({ chave: x.chave, nome: DIAS_SEMANA[i], ddmm: ddmm(x.data), util: x.util, feriado: x.feriado, hoje: x.hoje }))}
         pessoas={d.pessoas.map((x) => ({ id: x.id, nome: x.nome, tipo: x.tipo, editavel: podeEditar(x.id) }))}
         celulas={d.celulas}
