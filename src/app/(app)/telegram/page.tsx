@@ -192,7 +192,7 @@ export default async function Telegram({ searchParams }: { searchParams: Promise
             <h3 className="font-bold">Grupo da agenda de visitas</h3>
             <p className="text-slate-600">
               Nos dias úteis, às {horarios.grupo}, o bot manda no grupo uma imagem da agenda da semana (como a tela Programação, com o dia de hoje
-              destacado) e as visitas de hoje na legenda. Só empresa e assunto, sem valores. No grupo o bot não responde perguntas.
+              destacado), só a foto, sem texto. Só empresa e assunto, sem valores. No grupo o bot não responde perguntas.
             </p>
             {grupo ? (
               <div className="flex flex-wrap items-center gap-2">

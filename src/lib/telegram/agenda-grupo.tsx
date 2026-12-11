@@ -186,7 +186,7 @@ export async function dadosAgendaSemana(hoje: Date): Promise<DadosGrade> {
 
 const escHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-/** Legenda da foto: as visitas de hoje em texto (até o limite de 1024 caracteres do Telegram). */
+/** Visitas de hoje em texto: vai só para o registro de envios (Jorge pediu a foto sem texto no grupo). */
 export function legendaAgenda(d: DadosGrade) {
   const hoje = d.dias.find((x) => x.hoje);
   const titulo = `📅 <b>Agenda de visitas</b>${hoje ? ` · ${hoje.nome.toLowerCase()}, ${hoje.ddmm}` : ""}`;
@@ -229,7 +229,7 @@ export async function enviarAgendaGrupo(hoje: Date, opcoes: { manual?: boolean; 
   let mensagemId: number | null = null;
   try {
     const png = await imagemAgenda(d);
-    const r = await chamarArquivo<{ message_id?: number }>("sendPhoto", { chat_id: grupo.chatId, caption: legenda, parse_mode: "HTML" }, "photo", png, "agenda.png");
+    const r = await chamarArquivo<{ message_id?: number }>("sendPhoto", { chat_id: grupo.chatId }, "photo", png, "agenda.png");
     mensagemId = r?.message_id ?? null;
   } catch (e) {
     erro = (e as Error).message.slice(0, 300);
