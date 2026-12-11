@@ -6,6 +6,7 @@ import { rotuloMes } from "@/lib/vendas";
 import { Filtros, qs } from "../filtros";
 import { AbasProdutos } from "../abas";
 import { nomeCliente } from "@/lib/nome-curto";
+import { dica } from "@/lib/explicacoes";
 
 type SP = { de?: string; ate?: string; cliente?: string; vendedor?: string; classe?: string };
 type Classe = "A" | "B" | "C";
@@ -16,6 +17,8 @@ const COR: Record<Classe, { barra: string; chip: string }> = {
   B: { barra: "bg-sky-400", chip: "bg-sky-100 text-sky-800" },
   C: { barra: "bg-slate-300", chip: "bg-slate-100 text-slate-600" },
 };
+const ACUM = "Soma do valor deste produto e de todos acima dele no ranking ÷ total vendido no período.";
+const CLASSES = "A: produtos que somam os primeiros 80% do valor vendido (o que cruza os 80% entra na A).\nB: até 95%. C: os últimos 5%.";
 const pct = (v: number, d = 1) => `${(v * 100).toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d })}%`;
 
 export default async function CurvaABC({ searchParams }: { searchParams: Promise<SP> }) {
@@ -61,8 +64,8 @@ export default async function CurvaABC({ searchParams }: { searchParams: Promise
       <section className="card space-y-3">
         <p className="text-sm">
           <b className="font-display text-2xl font-extrabold text-blue-700">{resumo[0].n}</b>{" "}
-          {resumo[0].n === 1 ? "produto faz" : "produtos fazem"} <b>{pct(resumo[0].part)}</b> do faturamento
-          <span className="text-slate-500"> ({pct(resumo[0].partItens)} da lista)</span>.
+          {resumo[0].n === 1 ? "produto faz" : "produtos fazem"} <b {...dica("Soma dos produtos da classe A ÷ total vendido no período.")}>{pct(resumo[0].part)}</b> do faturamento
+          <span className="text-slate-500"> (<span {...dica("Nº de produtos da classe A ÷ nº de produtos vendidos.")}>{pct(resumo[0].partItens)} da lista</span>)</span>.
         </p>
         {/* Barra empilhada: participação no valor */}
         <div className="flex h-4 overflow-hidden rounded-full" aria-hidden>
@@ -75,7 +78,7 @@ export default async function CurvaABC({ searchParams }: { searchParams: Promise
               <div className="flex items-center gap-1.5"><span className={`rounded px-1.5 text-xs font-extrabold ${COR[r.c].chip}`}>{r.c}</span>
                 <span className="text-xs text-slate-500">{r.c === "A" ? "até 80%" : r.c === "B" ? "80–95%" : "95–100%"}</span></div>
               <div className="mt-1 font-display text-lg font-extrabold tabular-nums">{r.n} <span className="text-xs font-normal text-slate-500">{r.n === 1 ? "produto" : "produtos"}</span></div>
-              <div className="text-xs tabular-nums text-slate-600">{pct(r.part)} do valor</div>
+              <div className="text-xs tabular-nums text-slate-600"><span {...dica(`Soma dos produtos da classe ${r.c} ÷ total vendido no período.`)}>{pct(r.part)} do valor</span></div>
               <div className="hidden text-xs tabular-nums text-slate-400 sm:block">{brl(r.valor)}</div>
             </Link>
           ))}
@@ -92,7 +95,7 @@ export default async function CurvaABC({ searchParams }: { searchParams: Promise
           <thead>
             <tr className="text-left text-[11px] uppercase tracking-wide text-slate-500">
               <th className="px-2 py-2 text-center">#</th><th className="py-2">Produto</th><th className="px-1 py-2 text-right sm:px-2">Valor <span className="sm:hidden">R$</span></th>
-              <th className="px-2 py-2 text-right">% acum.</th>
+              <th className="px-2 py-2 text-right"><span {...dica(ACUM)}>% acum.</span></th>
             </tr>
           </thead>
           <tbody>
@@ -100,15 +103,15 @@ export default async function CurvaABC({ searchParams }: { searchParams: Promise
               const corte = !filtro && i > 0 && mostrar[i - 1].classe !== l.classe;
               return (
                 <tr key={l.id} className={`border-t ${corte ? "border-t-2 border-slate-300" : "border-slate-100"}`}>
-                  <td className="px-2 py-2 text-center"><span className={`inline-block w-5 rounded text-center text-[11px] font-extrabold ${COR[l.classe].chip}`}>{l.classe}</span>
+                  <td className="px-2 py-2 text-center"><span {...dica(CLASSES, true)} className={`inline-block w-5 rounded text-center text-[11px] font-extrabold ${COR[l.classe].chip}`}>{l.classe}</span>
                     <span className="block text-[10px] tabular-nums text-slate-400">{l.pos}º</span></td>
                   <td className="truncate py-2 pr-1">
                     <Link href={`/produtos/${l.id}${qs(sp)}`} className="font-semibold hover:underline">{l.nome}</Link>
                     {/* Participação individual como barrinha */}
                     <div className="mt-1 h-1 rounded-full bg-slate-100"><div className={`h-1 rounded-full ${COR[l.classe].barra}`} style={{ width: `${Math.max(2, l.part / (linhas[0]?.part || 1) * 100)}%` }} /></div>
                   </td>
-                  <td className="px-1 py-2 text-right text-[13px] tabular-nums sm:px-2 sm:text-sm"><span className="sm:hidden">{l.valor.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span><span className="hidden sm:inline">{brl(l.valor)}</span><span className="block text-[11px] text-slate-400">{pct(l.part)}</span></td>
-                  <td className="py-2 pl-1 pr-2 text-right text-[13px] font-semibold tabular-nums sm:text-sm">{pct(l.acum)}</td>
+                  <td className="px-1 py-2 text-right text-[13px] tabular-nums sm:px-2 sm:text-sm"><span className="sm:hidden">{l.valor.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span><span className="hidden sm:inline">{brl(l.valor)}</span><span className="block text-[11px] text-slate-400" {...dica("Valor do produto ÷ total vendido no período.", true)}>{pct(l.part)}</span></td>
+                  <td className="py-2 pl-1 pr-2 text-right text-[13px] font-semibold tabular-nums sm:text-sm" {...dica(ACUM, true)}>{pct(l.acum)}</td>
                 </tr>
               );
             })}

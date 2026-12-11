@@ -8,6 +8,7 @@ import { rotuloMes } from "@/lib/vendas";
 import { GraficoLinhaPreco, GraficoSerieMensal } from "@/components/graficos";
 import { corCalor, Mini } from "@/components/mini";
 import { Filtros, qs, Variacao } from "../filtros";
+import { dica, EXPLICA } from "@/lib/explicacoes";
 
 const num = (v: number | null | undefined, d = 0) => (v === null || v === undefined ? "—" : v.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d }));
 const ddmmaa = (d: Date) => d.toISOString().slice(0, 10).split("-").reverse().join("/");
@@ -50,11 +51,11 @@ export default async function DetalheProduto({ params, searchParams }: { params:
       <Filtros per={per} sp={sp} clientes={[]} vendedores={vendedores} acao={`/produtos/${id}`} busca={false} mostrarCliente={false} />
 
       <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-5">
-        <Kpi rotulo="Vendido" valor={brl(tot.valor)} sub={<>vs anterior: <Variacao atual={tot.valor} anterior={tot.anterior} /></>} />
-        <Kpi rotulo="Quantidade" valor={num(tot.quantidade)} sub={`preço médio ${tot.quantidade ? num(tot.valor / tot.quantidade, 2) : "—"}`} />
-        <Kpi rotulo="Clientes que compraram" valor={String(compradores.length)} sub={`${d.perdidos.length} pararam de comprar`} />
-        <Kpi rotulo="Maior cliente" valor={compradores[0] ? `${num((compradores[0].valor / (tot.valor || 1)) * 100, 1)}%` : "—"} sub={compradores[0]?.nome ?? "—"} />
-        {verMargem && <Kpi rotulo="MLR médio" valor={d.mlr === null ? "—" : `${num(d.mlr, 2)}%`} sub={d.base ? `preços de ${ddmmaa(d.base)}` : "sem preço"} />}
+        <Kpi rotulo="Vendido" d="Soma do valor vendido deste produto no período (Relatório 12, sem IPI)." valor={brl(tot.valor)} sub={<>vs anterior: <Variacao atual={tot.valor} anterior={tot.anterior} /></>} />
+        <Kpi rotulo="Quantidade" d="Soma das quantidades vendidas no período." valor={num(tot.quantidade)} sub={<span {...dica(EXPLICA.precoMedio)}>preço médio {tot.quantidade ? num(tot.valor / tot.quantidade, 2) : "—"}</span>} />
+        <Kpi rotulo="Clientes que compraram" d="Clientes com venda deste produto no período." valor={String(compradores.length)} sub={<span {...dica("Compraram no período anterior de mesmo tamanho e não compraram neste.")}>{d.perdidos.length} pararam de comprar</span>} />
+        <Kpi rotulo="Maior cliente" d="Valor do maior cliente ÷ total vendido do produto no período." valor={compradores[0] ? `${num((compradores[0].valor / (tot.valor || 1)) * 100, 1)}%` : "—"} sub={compradores[0]?.nome ?? "—"} />
+        {verMargem && <Kpi rotulo="MLR médio" d={EXPLICA.mlrPonderado} valor={d.mlr === null ? "—" : `${num(d.mlr, 2)}%`} sub={d.base ? `preços de ${ddmmaa(d.base)}` : "sem preço"} />}
       </div>
 
       <div className={`grid gap-4 sm:gap-5 ${verMargem && d.histPreco.length > 1 ? "lg:grid-cols-[2fr_1fr]" : ""}`}>
@@ -76,8 +77,8 @@ export default async function DetalheProduto({ params, searchParams }: { params:
         <h2 className="mb-2 font-bold">Clientes deste produto ({linhas.length})</h2>
         <table className="tabela tabela-cards text-sm">
           <thead>
-            <tr><th>Cliente</th><th className="text-right">Valor</th><th className="text-right">Qtd</th><th className="text-right">Preço méd.</th><th className="text-right">vs ant.</th><th>Última compra</th><th>Evolução</th>
-              {verMargem && <><th className="text-right">Preço atual</th><th className="text-right">MLR</th><th className="text-right">Mín.</th><th className="text-right">Ideal</th><th>Mudou em</th></>}</tr>
+            <tr><th>Cliente</th><th className="text-right">Valor</th><th className="text-right">Qtd</th><th className="text-right"><span {...dica(EXPLICA.precoMedio)}>Preço méd.</span></th><th className="text-right"><span {...dica(EXPLICA.variacaoPeriodo)}>vs ant.</span></th><th>Última compra</th><th><span {...dica("Barras = valor vendido em cada mês do período.")}>Evolução</span></th>
+              {verMargem && <><th className="text-right"><span {...dica("Preço atual do cliente na última data base do relatório.")}>Preço atual</span></th><th className="text-right"><span {...dica(EXPLICA.mlrItem)}>MLR</span></th><th className="text-right">Mín.</th><th className="text-right">Ideal</th><th>Mudou em</th></>}</tr>
           </thead>
           <tbody>
             {linhas.map((l) => (
@@ -90,13 +91,13 @@ export default async function DetalheProduto({ params, searchParams }: { params:
                 </td>
                 <td className="text-right font-medium tabular-nums whitespace-nowrap sm:font-normal">{brl(l.valor)}</td>
                 <td data-label="Qtd" className="text-right tabular-nums">{num(l.quantidade)}</td>
-                <td data-label="Preço" className="text-right tabular-nums">{l.quantidade ? num(l.valor / l.quantidade, 2) : "—"}</td>
+                <td data-label="Preço" {...dica(EXPLICA.precoMedio, true)} className="text-right tabular-nums">{l.quantidade ? num(l.valor / l.quantidade, 2) : "—"}</td>
                 <td data-label="vs ant." className="text-right tabular-nums"><Variacao atual={l.valor} anterior={l.anterior} /></td>
                 <td data-label="Última">{l.ultima === null ? "—" : rot(l.ultima)}</td>
                 <td className="direita"><Mini valores={l.porMes} /></td>
                 {verMargem && <>
                   <td data-label="Preço atual" className="text-right tabular-nums">{num(l.preco?.preco, 3)}</td>
-                  <td data-label="MLR" className={`text-right tabular-nums ${l.preco?.mlr != null && l.preco.mlr < 0 ? "text-red-600" : ""}`}>{num(l.preco?.mlr, 2)}</td>
+                  <td data-label="MLR" {...dica(EXPLICA.mlrItem, true)} className={`text-right tabular-nums ${l.preco?.mlr != null && l.preco.mlr < 0 ? "text-red-600" : ""}`}>{num(l.preco?.mlr, 2)}</td>
                   <td data-label="Mín." className="text-right tabular-nums">{num(l.preco?.minimo, 2)}</td>
                   <td data-label="Ideal" className="text-right tabular-nums">{num(l.preco?.ideal, 2)}</td>
                   <td data-label="Mudou em">{l.preco?.dataRef ? ddmmaa(l.preco.dataRef) : "—"}</td>
@@ -149,11 +150,11 @@ export default async function DetalheProduto({ params, searchParams }: { params:
   );
 }
 
-function Kpi({ rotulo, valor, sub }: { rotulo: string; valor: string; sub: React.ReactNode }) {
+function Kpi({ rotulo, valor, sub, d }: { rotulo: string; valor: string; sub: React.ReactNode; d?: string }) {
   return (
     <div className="card">
       <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{rotulo}</div>
-      <div className="mt-1 text-[15px] leading-tight font-display font-extrabold tracking-tight tabular-nums sm:text-xl">{valor}</div>
+      <div className="mt-1 text-[15px] leading-tight font-display font-extrabold tracking-tight tabular-nums sm:text-xl">{d ? <span {...dica(d)}>{valor}</span> : valor}</div>
       <div className="mt-0.5 truncate text-xs text-slate-500">{sub}</div>
     </div>
   );

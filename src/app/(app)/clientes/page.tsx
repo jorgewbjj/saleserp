@@ -9,6 +9,7 @@ import { FiltroSemVendedor } from "./filtro-sem-vendedor";
 import Link from "next/link";
 import { nomeCliente } from "@/lib/nome-curto";
 import { normalizarNome } from "@/lib/importacao/texto";
+import { dica } from "@/lib/explicacoes";
 
 export default async function Clientes({ searchParams }: { searchParams: Promise<{ q?: string; sem?: string; ok?: string }> }) {
   const { escopo, permissoes } = await exigir("cliente.ver");
@@ -77,7 +78,7 @@ export default async function Clientes({ searchParams }: { searchParams: Promise
         <input type="hidden" name="voltar" value={voltar} />
         <div className="card overflow-x-auto">
           <table className="tabela tabela-cards text-sm">
-            <thead><tr><th>Código</th><th>Cliente</th><th>Prazo</th><th className="text-right">Vendas 12 meses</th><th>Última compra</th><th>Vendedor</th></tr></thead>
+            <thead><tr><th>Código</th><th>Cliente</th><th>Prazo</th><th className="text-right"><span {...dica("Soma das compras do cliente nos últimos 12 meses (Relatório 12, sem IPI).")}>Vendas 12 meses</span></th><th>Última compra</th><th>Vendedor</th></tr></thead>
             <tbody>
               {clientes.map((c) => (
                 <tr key={c.id}>
@@ -85,7 +86,7 @@ export default async function Clientes({ searchParams }: { searchParams: Promise
                   <td className="principal"><Link href={`/clientes/${c.id}`} className="text-blue-800 hover:underline"><span className="text-slate-400 sm:hidden">{c.codigo} </span>{nomeCliente(c)}</Link>
                     {normalizarNome(nomeCliente(c)) !== normalizarNome(c.razaoSocial) && <span className="block text-xs font-normal text-slate-400">{c.razaoSocial}</span>}</td>
                   <td data-label="Prazo" className="whitespace-nowrap">{c.prazo ? `${c.prazo}${c.prazoMedio ? ` (${c.prazoMedio}d)` : ""}` : c.prazoMedio === 0 ? "à vista" : "—"}</td>
-                  <td data-label="12 meses" className="text-right tabular-nums whitespace-nowrap">{brl(c.vendas12m)}</td>
+                  <td data-label="12 meses" {...dica("Soma das compras do cliente nos últimos 12 meses (Relatório 12, sem IPI).", true)} className="text-right tabular-nums whitespace-nowrap">{brl(c.vendas12m)}</td>
                   <td data-label="Última">{c.ultimoMes ? rotuloMes(c.ultimoMes.ano, c.ultimoMes.mes) : "—"}</td>
                   <td className="cheia">
                     {podeAlocar ? (

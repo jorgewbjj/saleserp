@@ -5,6 +5,7 @@ import { hojeBR } from "@/lib/datas";
 import { dadosPrevisao, deIdx, type Par } from "@/lib/previsao";
 import { rotuloMes } from "@/lib/vendas";
 import { AbasVendas } from "../abas";
+import { dica } from "@/lib/explicacoes";
 
 export const dynamic = "force-dynamic";
 
@@ -48,6 +49,7 @@ export default async function PaginaPrevisao({ searchParams }: { searchParams: P
   const cab = "px-2 py-1.5 text-right font-semibold whitespace-nowrap";
   const cel = "px-2 py-1 text-right tabular-nums whitespace-nowrap";
   const fixa = "sticky left-0 z-10 bg-white";
+  const MED = `Previsão do mês = soma de ${d.mesesBase.length ? d.mesesBase.map(rot).join(", ") : "—"} ÷ ${d.base} (média dos últimos meses completos, Relatório 12 sem IPI). Programado não entra.`;
 
   return (
     <div className="space-y-4">
@@ -81,12 +83,12 @@ export default async function PaginaPrevisao({ searchParams }: { searchParams: P
       )}
 
       <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
-        <div className="card"><p className="text-xs text-slate-500">Clientes</p><p className="text-[15px] font-semibold tabular-nums sm:text-xl">{d.lista.length}</p></div>
-        <div className="card"><p className="text-xs text-slate-500">Média mensal da base</p><p className="text-[15px] font-semibold tabular-nums sm:text-xl">{fmt(d.total.media)}</p></div>
-        <div className="card"><p className="text-xs text-slate-500">Realizado em {rot(d.mesAtual)} até agora</p><p className="text-[15px] font-semibold tabular-nums sm:text-xl">{fmt(d.total.atual)}</p>
-          {d.total.media[emValor ? "valor" : "quantidade"] > 0 && <p className="text-xs text-slate-500">{Math.round((d.total.atual[emValor ? "valor" : "quantidade"] / d.total.media[emValor ? "valor" : "quantidade"]) * 100)}% da previsão do mês</p>}</div>
+        <div className="card"><p className="text-xs text-slate-500">Clientes</p><p className="text-[15px] font-semibold tabular-nums sm:text-xl"><span {...dica("Clientes desta aba (carteira do vendedor) que aparecem na previsão.")}>{d.lista.length}</span></p></div>
+        <div className="card"><p className="text-xs text-slate-500">Média mensal da base</p><p className="text-[15px] font-semibold tabular-nums sm:text-xl"><span {...dica(MED)}>{fmt(d.total.media)}</span></p></div>
+        <div className="card"><p className="text-xs text-slate-500">Realizado em {rot(d.mesAtual)} até agora</p><p className="text-[15px] font-semibold tabular-nums sm:text-xl"><span {...dica("Vendido no mês atual até a última data base do Relatório 12.")}>{fmt(d.total.atual)}</span></p>
+          {d.total.media[emValor ? "valor" : "quantidade"] > 0 && <p className="text-xs text-slate-500" {...dica("Realizado no mês até agora ÷ previsão do mês (média da base).")}>{Math.round((d.total.atual[emValor ? "valor" : "quantidade"] / d.total.media[emValor ? "valor" : "quantidade"]) * 100)}% da previsão do mês</p>}</div>
         <div className="card"><p className="text-xs text-slate-500">Previsão {rot(d.mesesPrevisao[0])} a {rot(d.mesesPrevisao.at(-1)!)}</p>
-          <p className="text-[15px] font-semibold tabular-nums sm:text-xl">{fmt({ valor: d.total.media.valor * colsPrev, quantidade: d.total.media.quantidade * colsPrev })}</p></div>
+          <p className="text-[15px] font-semibold tabular-nums sm:text-xl"><span {...dica(`Média mensal da base × ${colsPrev} meses de previsão.`)}>{fmt({ valor: d.total.media.valor * colsPrev, quantidade: d.total.media.quantidade * colsPrev })}</span></p></div>
       </div>
 
       <form className="flex gap-2" action="/vendas/previsao">
@@ -107,8 +109,8 @@ export default async function PaginaPrevisao({ searchParams }: { searchParams: P
               <th rowSpan={2} className="hidden px-2 py-1.5 text-left font-semibold sm:table-cell">Código</th>
               <th colSpan={colsReal} className="border-l border-slate-200 px-2 py-1 text-center font-bold tracking-wide">REALIZADO</th>
               <th rowSpan={2} className={`${cab} border-l border-slate-200 bg-amber-50`}>{rot(d.mesAtual)}<br /><span className="font-normal">até agora</span></th>
-              <th colSpan={colsPrev} className="border-l border-slate-200 bg-blue-50 px-2 py-1 text-center font-bold tracking-wide text-blue-800">PREVISÃO</th>
-              <th rowSpan={2} className={`${cab} border-l border-slate-200`}>Base</th>
+              <th colSpan={colsPrev} className="border-l border-slate-200 bg-blue-50 px-2 py-1 text-center font-bold tracking-wide text-blue-800"><span {...dica(MED)}>PREVISÃO</span></th>
+              <th rowSpan={2} className={`${cab} border-l border-slate-200`}><span {...dica("Em quantos meses da base o cliente comprou o produto.")}>Base</span></th>
             </tr>
             <tr>
               {d.mesesReal.map((m, i) => <th key={m} className={`${cab} ${i === 0 ? "border-l border-slate-200" : ""}`}>{rot(m)}</th>)}
@@ -134,7 +136,7 @@ export default async function PaginaPrevisao({ searchParams }: { searchParams: P
                       <td className="hidden px-2 py-1 text-xs text-slate-400 sm:table-cell">{p.codigo}</td>
                       {p.realizado.map((r, i) => <td key={i} className={`${cel} ${i === 0 ? "border-l border-slate-100" : ""}`}>{fmt(r)}</td>)}
                       <td className={`${cel} border-l border-slate-100 bg-amber-50/50`}>{fmt(p.atual)}</td>
-                      {d.mesesPrevisao.map((m, i) => <td key={m} className={`${cel} bg-blue-50/40 font-medium ${i === 0 ? "border-l border-slate-100" : ""}`}>{fmt(p.media)}</td>)}
+                      {d.mesesPrevisao.map((m, i) => <td key={m} {...dica(MED, true)} className={`${cel} bg-blue-50/40 font-medium ${i === 0 ? "border-l border-slate-100" : ""}`}>{fmt(p.media)}</td>)}
                       <td className={`${cel} border-l border-slate-100 text-xs text-slate-500`} title="Meses da base com compra">{p.mesesComCompra}/{d.mesesBase.length}</td>
                     </tr>
                   );

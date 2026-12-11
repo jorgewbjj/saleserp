@@ -8,9 +8,12 @@ import { Mini } from "@/components/mini";
 import { Filtros, qs, Variacao } from "./filtros";
 import { AbasProdutos } from "./abas";
 import { nomeCliente } from "@/lib/nome-curto";
+import { dica, EXPLICA } from "@/lib/explicacoes";
 
 const num = (v: number, d = 0) => v.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });
 
+
+const PART = "Valor do produto ÷ total vendido no período (com os filtros).";
 
 type SP = { de?: string; ate?: string; cliente?: string; vendedor?: string; q?: string };
 
@@ -52,16 +55,16 @@ export default async function Produtos({ searchParams }: { searchParams: Promise
       <Filtros per={per} sp={sp} clientes={d.clientes} vendedores={d.vendedores} acao="/produtos" />
 
       <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-5">
-        <Kpi rotulo="Vendido" valor={brl(tot.valor)} sub={<>vs anterior: <Variacao atual={tot.valor} anterior={tot.ant} /></>} />
-        <Kpi rotulo="Quantidade" valor={num(tot.qtd)} sub={`preço médio ${tot.qtd ? num(tot.valor / tot.qtd, 2) : "—"}`} />
-        <Kpi rotulo="Produtos vendidos" valor={String(lista.length)} sub={`${lista.filter((p) => p.anterior === 0).length} novos no período`} />
-        <Kpi rotulo="Top 10 produtos" valor={`${num((lista.slice(0, 10).reduce((s, p) => s + p.valor, 0) / (tot.valor || 1)) * 100, 1)}%`} sub="do valor vendido" />
-        {verMargem && <Kpi rotulo="MLR médio" valor={mW ? `${num(mP / mW, 2)}%` : "—"} sub="ponderado pelo valor" />}
+        <Kpi rotulo="Vendido" d="Soma do valor vendido no período (Relatório 12, sem IPI), com os filtros aplicados." valor={brl(tot.valor)} sub={<>vs anterior: <Variacao atual={tot.valor} anterior={tot.ant} /></>} />
+        <Kpi rotulo="Quantidade" d="Soma das quantidades vendidas no período." valor={num(tot.qtd)} sub={<span {...dica(EXPLICA.precoMedio)}>preço médio {tot.qtd ? num(tot.valor / tot.qtd, 2) : "—"}</span>} />
+        <Kpi rotulo="Produtos vendidos" d="Produtos com venda no período." valor={String(lista.length)} sub={<span {...dica("Novos = produtos sem venda no período anterior de mesmo tamanho.")}>{lista.filter((p) => p.anterior === 0).length} novos no período</span>} />
+        <Kpi rotulo="Top 10 produtos" d="Soma dos 10 produtos que mais venderam ÷ total vendido no período." valor={`${num((lista.slice(0, 10).reduce((s, p) => s + p.valor, 0) / (tot.valor || 1)) * 100, 1)}%`} sub="do valor vendido" />
+        {verMargem && <Kpi rotulo="MLR médio" d={EXPLICA.mlrPonderado} valor={mW ? `${num(mP / mW, 2)}%` : "—"} sub="ponderado pelo valor" />}
       </div>
 
       {per.meses.length > 1 && (
         <section className="card">
-          <h2 className="mb-2 font-bold">Vendido por mês</h2>
+          <h2 className="mb-2 font-bold"><span {...dica("Soma do valor vendido em cada mês do período (Relatório 12), com os filtros aplicados.")}>Vendido por mês</span></h2>
           <GraficoSerieMensal pontos={per.meses.map((i, k) => ({ rotulo: rot(i), valor: d.porMes[k] }))} />
         </section>
       )}
@@ -76,7 +79,7 @@ export default async function Produtos({ searchParams }: { searchParams: Promise
       <section className="card overflow-x-auto">
         <h2 className="mb-2 font-bold">Ranking de produtos ({lista.length})</h2>
         <table className="tabela tabela-cards text-sm">
-          <thead><tr><th>Produto</th><th className="text-right">Valor</th><th className="text-right">%</th><th className="text-right">Qtd</th><th className="text-right">Preço méd.</th><th className="text-right">Clientes</th><th className="text-right">vs ant.</th><th>Evolução</th>{verMargem && <th className="text-right">MLR</th>}</tr></thead>
+          <thead><tr><th>Produto</th><th className="text-right">Valor</th><th className="text-right"><span {...dica(PART)}>%</span></th><th className="text-right">Qtd</th><th className="text-right"><span {...dica(EXPLICA.precoMedio)}>Preço méd.</span></th><th className="text-right"><span {...dica("Clientes distintos que compraram o produto no período.")}>Clientes</span></th><th className="text-right"><span {...dica(EXPLICA.variacaoPeriodo)}>vs ant.</span></th><th><span {...dica("Barras = valor vendido em cada mês do período.")}>Evolução</span></th>{verMargem && <th className="text-right"><span {...dica(EXPLICA.mlrPonderado)}>MLR</span></th>}</tr></thead>
           <tbody>
             {lista.map((p) => (
               <tr key={p.id}>
@@ -85,13 +88,13 @@ export default async function Produtos({ searchParams }: { searchParams: Promise
                   {!p.ativo && <span className="ml-1 text-xs text-slate-400">inativo</span>}
                 </td>
                 <td className="text-right font-medium tabular-nums whitespace-nowrap sm:font-normal">{brl(p.valor)}</td>
-                <td data-label="%" className="text-right tabular-nums">{num(p.participacao * 100, 1)}</td>
+                <td data-label="%" {...dica(PART, true)} className="text-right tabular-nums">{num(p.participacao * 100, 1)}</td>
                 <td data-label="Qtd" className="text-right tabular-nums">{num(p.quantidade)}</td>
-                <td data-label="Preço" className="text-right tabular-nums">{p.quantidade ? num(p.valor / p.quantidade, 2) : "—"}</td>
+                <td data-label="Preço" {...dica(EXPLICA.precoMedio, true)} className="text-right tabular-nums">{p.quantidade ? num(p.valor / p.quantidade, 2) : "—"}</td>
                 <td data-label="Clientes" className="text-right tabular-nums">{p.clientes}</td>
                 <td data-label="vs ant." className="text-right tabular-nums"><Variacao atual={p.valor} anterior={p.anterior} /></td>
-                <td className="direita"><Mini valores={p.porMes} /></td>
-                {verMargem && <td data-label="MLR" className={`text-right tabular-nums ${p.mlr !== null && p.mlr < 0 ? "text-red-600" : ""}`}>{p.mlr === null ? "—" : num(p.mlr, 2)}</td>}
+                <td className="direita" {...dica("Barras = valor vendido em cada mês do período (último em azul forte).", true)}><Mini valores={p.porMes} /></td>
+                {verMargem && <td data-label="MLR" {...dica(EXPLICA.mlrPonderado, true)} className={`text-right tabular-nums ${p.mlr !== null && p.mlr < 0 ? "text-red-600" : ""}`}>{p.mlr === null ? "—" : num(p.mlr, 2)}</td>}
               </tr>
             ))}
             {lista.length === 0 && <tr><td colSpan={9} className="text-slate-500">Nenhum produto com esses filtros.</td></tr>}
@@ -102,11 +105,11 @@ export default async function Produtos({ searchParams }: { searchParams: Promise
   );
 }
 
-function Kpi({ rotulo, valor, sub }: { rotulo: string; valor: string; sub: React.ReactNode }) {
+function Kpi({ rotulo, valor, sub, d }: { rotulo: string; valor: string; sub: React.ReactNode; d?: string }) {
   return (
     <div className="card">
       <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{rotulo}</div>
-      <div className="mt-1 text-[15px] leading-tight font-display font-extrabold tracking-tight tabular-nums sm:text-xl">{valor}</div>
+      <div className="mt-1 text-[15px] leading-tight font-display font-extrabold tracking-tight tabular-nums sm:text-xl">{d ? <span {...dica(d)}>{valor}</span> : valor}</div>
       <div className="mt-0.5 text-xs text-slate-500">{sub}</div>
     </div>
   );
@@ -120,7 +123,7 @@ function Destaques({ titulo, itens, sp }: { titulo: string; itens: { id: string;
         {itens.map((p) => (
           <li key={p.id} className="flex items-center justify-between gap-2 py-1.5">
             <Link href={`/produtos/${p.id}${qs(sp)}`} className="truncate hover:underline">{p.nome}</Link>
-            <span className={`shrink-0 tabular-nums ${p.valor >= p.anterior ? "text-emerald-700" : "text-red-600"}`}>
+            <span {...dica("Valor do período − valor do período anterior de mesmo tamanho.", true)} className={`shrink-0 tabular-nums ${p.valor >= p.anterior ? "text-emerald-700" : "text-red-600"}`}>
               {p.valor >= p.anterior ? "+" : "−"}{brl(Math.abs(p.valor - p.anterior))}
             </span>
           </li>

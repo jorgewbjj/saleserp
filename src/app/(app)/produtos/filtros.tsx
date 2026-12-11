@@ -2,6 +2,7 @@ import { chaveMes, deIdx, type Periodo } from "@/lib/produtos";
 import { rotuloMes } from "@/lib/vendas";
 import { BuscaEmpresa } from "@/components/busca-empresa";
 import { nomeCliente } from "@/lib/nome-curto";
+import { dica, EXPLICA } from "@/lib/explicacoes";
 
 /** Formulário de filtros (GET): período, cliente, vendedor e busca. */
 export function Filtros({ per, sp, clientes, vendedores, acao, busca = true, mostrarCliente = true, manter = {} }: {
@@ -55,11 +56,12 @@ export function qs(sp: Record<string, string | undefined>, extra: Record<string,
   return s ? `?${s}` : "";
 }
 
-export function Variacao({ atual, anterior }: { atual: number; anterior: number }) {
-  if (!anterior) return atual > 0 ? <span className="text-slate-400">novo</span> : <span className="text-slate-300">—</span>;
+/** Selo ▲/▼ de variação; `explica` troca o texto da dica (padrão: período vs período anterior). */
+export function Variacao({ atual, anterior, explica = EXPLICA.variacaoPeriodo }: { atual: number; anterior: number; explica?: string }) {
+  if (!anterior) return atual > 0 ? <span className="text-slate-400" {...dica(explica, true)}>novo</span> : <span className="text-slate-300">—</span>;
   const v = (atual / anterior - 1) * 100;
   return (
-    <span className={`inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-xs font-semibold tabular-nums ${v >= 0 ? "bg-green-50 text-green-700" : "bg-red-50 text-red-600"}`}>
+    <span {...dica(explica, true)} className={`inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-xs font-semibold tabular-nums ${v >= 0 ? "bg-green-50 text-green-700" : "bg-red-50 text-red-600"}`}>
       {v >= 0 ? "▲ +" : "▼ −"}{Math.abs(v).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%
     </span>
   );
