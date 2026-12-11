@@ -24,9 +24,20 @@ const grupos = <T,>(xs: T[], max: number) => {
 /** Grade da semana: clique no nome, no dia ou numa visita para alocar/editar. */
 export function GradeAgenda(p: {
   dias: Dia[]; pessoas: Pessoa[]; celulas: Record<string, ItemAgenda[]>;
-  clientes: { id: string; nome: string }[];
+  clientes: { id: string; nome: string }[]; hoje: string;
 }) {
   const [edicao, setEdicao] = useState<Edicao | null>(null);
+  const [semanaInteira, setSemanaInteira] = useState(false);
+  /** Dias que já passaram (antes de hoje). Se a semana inteira já passou, mostra tudo. */
+  const passados = p.dias.filter((d) => d.chave < p.hoje).length;
+  const ocultar = !semanaInteira && passados > 0 && passados < p.dias.length;
+  const diasVisiveis = ocultar ? p.dias.filter((d) => d.chave >= p.hoje) : p.dias;
+  const alternar = passados > 0 && passados < p.dias.length && (
+    <button type="button" onClick={() => setSemanaInteira(!semanaInteira)}
+      className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-blue-700 hover:bg-blue-50 active:bg-blue-100">
+      {semanaInteira ? "Esconder dias passados" : `Ver semana inteira (+${passados} ${passados === 1 ? "dia" : "dias"})`}
+    </button>
+  );
   const primeiroUtil = p.dias.find((d) => d.hoje && d.util)?.chave ?? p.dias.find((d) => d.util)?.chave ?? p.dias[0].chave;
 
   const editaveis = p.pessoas.filter((x) => x.editavel);
@@ -38,6 +49,8 @@ export function GradeAgenda(p: {
         <div className="flex items-baseline justify-between px-1">
           <h2 className="font-bold">Agenda da semana</h2>
           {editaveis.length > 0 && <span className="text-xs text-slate-500">Toque no nome ou na célula</span>}
+        </div>
+        <div className="flex justify-end px-1 empty:hidden">{alternar}
         </div>
         {grupos(p.pessoas, 5).map((grupo, gi) => (
           <table key={gi} className="w-full table-fixed border-collapse text-[11px] leading-tight sm:text-xs">
@@ -57,8 +70,8 @@ export function GradeAgenda(p: {
               </tr>
             </thead>
             <tbody>
-              {p.dias.map((dia, di) => (
-                <tr key={dia.chave} className={dia.hoje ? "bg-blue-100/60" : dia.util ? TONS[di % TONS.length] : "bg-slate-100 text-slate-400"}>
+              {diasVisiveis.map((dia) => (
+                <tr key={dia.chave} className={dia.hoje ? "bg-blue-100/60" : dia.util ? TONS[p.dias.indexOf(dia) % TONS.length] : "bg-slate-100 text-slate-400"}>
                   <th className={`border border-slate-200 px-0.5 py-1 text-center font-bold ${dia.hoje ? "bg-blue-600 text-white" : "text-slate-700"}`}>
                     {dia.nome.slice(0, 3)}
                     <span className={`block text-[9px] font-normal ${dia.hoje ? "text-blue-100" : "text-slate-500"}`}>{dia.ddmm.slice(0, 2)}</span>
@@ -92,6 +105,7 @@ export function GradeAgenda(p: {
 
       {/* Computador: grade dias x pessoas */}
       <section className="card hidden overflow-x-auto p-0 lg:block">
+        {alternar && <div className="flex justify-end border-b border-slate-200 px-2 py-1.5">{alternar}</div>}
         <table className="w-full min-w-[900px] border-collapse text-sm">
           <thead>
             <tr className="bg-slate-100 text-left">
@@ -113,7 +127,7 @@ export function GradeAgenda(p: {
             </tr>
           </thead>
           <tbody>
-            {p.dias.map((dia) => (
+            {diasVisiveis.map((dia) => (
               <tr key={dia.chave} className={`border-t border-slate-200 align-top ${dia.hoje ? "bg-sky-50" : ""} ${dia.util ? "" : "bg-slate-50 text-slate-400"}`}>
                 <td className={`sticky left-0 z-10 px-2 py-2 font-medium ${dia.hoje ? "bg-sky-50" : dia.util ? "bg-white" : "bg-slate-50"}`}>
                   {dia.nome}
