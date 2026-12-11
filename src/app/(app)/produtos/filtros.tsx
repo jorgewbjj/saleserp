@@ -2,7 +2,14 @@ import { chaveMes, deIdx, type Periodo } from "@/lib/produtos";
 import { rotuloMes } from "@/lib/vendas";
 import { BuscaEmpresa } from "@/components/busca-empresa";
 import { nomeCliente } from "@/lib/nome-curto";
-import { dica, EXPLICA } from "@/lib/explicacoes";
+import { dica } from "@/lib/explicacoes";
+
+/** Textos do período escolhido e do período anterior de mesmo tamanho (ex.: "set/26 a nov/26"). */
+export function textosPeriodo(per: Periodo) {
+  const r = (i: number) => rotuloMes(deIdx(i).ano, deIdx(i).mes);
+  const faixa = (ms: number[]) => (ms.length === 1 ? r(ms[0]) : `${r(ms[0])} a ${r(ms.at(-1)!)}`);
+  return { per: faixa(per.meses), ant: faixa(per.anteriores) };
+}
 
 /** Formulário de filtros (GET): período, cliente, vendedor e busca. */
 export function Filtros({ per, sp, clientes, vendedores, acao, busca = true, mostrarCliente = true, manter = {} }: {
@@ -56,8 +63,8 @@ export function qs(sp: Record<string, string | undefined>, extra: Record<string,
   return s ? `?${s}` : "";
 }
 
-/** Selo ▲/▼ de variação; `explica` troca o texto da dica (padrão: período vs período anterior). */
-export function Variacao({ atual, anterior, explica = EXPLICA.variacaoPeriodo }: { atual: number; anterior: number; explica?: string }) {
+/** Selo ▲/▼ de variação; `explica` = texto da dica, com os meses comparados. */
+export function Variacao({ atual, anterior, explica }: { atual: number; anterior: number; explica: string }) {
   if (!anterior) return atual > 0 ? <span className="text-slate-400" {...dica(explica, true)}>novo</span> : <span className="text-slate-300">—</span>;
   const v = (atual / anterior - 1) * 100;
   return (
