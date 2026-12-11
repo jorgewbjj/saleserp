@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { lerValorBR } from "@/lib/importacao/texto";
 import { campoMeta, valorCampo } from "@/lib/metas";
+import { dica } from "@/lib/explicacoes";
 
 const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 const num = (s: string | undefined) => (s ? lerValorBR(s.trim()) ?? 0 : 0);
@@ -52,7 +53,7 @@ export function GradeMetas({ ano, iniciais, editavel, acao }: {
             })}
             <tr className="font-semibold">
               <td>Total {ano}</td>
-              <td className="px-3 text-right tabular-nums">{curto(total)}</td>
+              <td className="px-3 text-right tabular-nums"><span {...dica("Soma das metas da empresa dos 12 meses.")}>{curto(total)}</span></td>
             </tr>
           </tbody>
         </table>

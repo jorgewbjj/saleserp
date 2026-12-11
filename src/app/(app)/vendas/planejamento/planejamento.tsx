@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { LinhaEstrategia } from "@/lib/planejamento";
 import { BuscaEmpresa, type OpcaoEmpresa } from "@/components/busca-empresa";
 import { FECHADAS, FILTRO_PADRAO, filtroParaQuery, passaFiltro, type FiltroPlanejamento } from "@/lib/planejamento-filtro";
+import { dica } from "@/lib/explicacoes";
 
 type Campo = "titulo" | "produto" | "descricao" | "status" | "prioridade" | "responsaveis" | "prazo" | "potencial";
 type Valores = Partial<Pick<LinhaEstrategia, Campo>>;
@@ -478,8 +479,8 @@ export function Planejamento({ ano, inicial, clientes: clientesIniciais, equipe,
 
       <div className="grid grid-cols-3 gap-2 text-center">
         <div className="card p-2"><div className="font-display text-lg font-extrabold tabular-nums">{total}</div><div className="text-[11px] text-slate-500">estratégias</div></div>
-        <div className="card p-2"><div className="font-display text-lg font-extrabold tabular-nums">{total ? Math.round((concluidas / total) * 100) : 0}%</div><div className="text-[11px] text-slate-500">concluídas</div></div>
-        <div className="card p-2"><div className="truncate font-display text-lg font-extrabold tabular-nums">{brl0(potencial)}</div><div className="text-[11px] text-slate-500">potencial</div></div>
+        <div className="card p-2"><div className="font-display text-lg font-extrabold tabular-nums"><span {...dica("Estratégias concluídas ÷ total de estratégias na lista (com os filtros).")}>{total ? Math.round((concluidas / total) * 100) : 0}%</span></div><div className="text-[11px] text-slate-500">concluídas</div></div>
+        <div className="card p-2"><div className="truncate font-display text-lg font-extrabold tabular-nums"><span {...dica("Soma do potencial (R$) informado nas estratégias da lista, menos as canceladas.")}>{brl0(potencial)}</span></div><div className="text-[11px] text-slate-500">potencial</div></div>
       </div>
 
       <div className="flex items-center gap-2 text-xs">

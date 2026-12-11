@@ -4,6 +4,7 @@ import { GestaoEquipe } from "../equipe/gestao";
 import { brl, pctFmt } from "@/lib/indicadores";
 import { dadosPainel } from "@/lib/painel";
 import { hojeBR } from "@/lib/datas";
+import { dica, EXPLICA } from "@/lib/explicacoes";
 
 export default async function Painel({ searchParams }: { searchParams: Promise<{ mes?: string; msg?: string }> }) {
   const { escopo, usuario } = await exigir("painel.ver");
@@ -15,10 +16,10 @@ export default async function Painel({ searchParams }: { searchParams: Promise<{
   const { painel: p, ranking, programado } = await dadosPainel(escopo, ano, mes, hoje);
 
   const kpis = [
-    { rotulo: "Meta", valor: brl(p.meta), sub: `${p.diasUteisDecorridos} de ${p.diasUteisTotal} dias úteis` },
-    { rotulo: "Faturado (atingido)", valor: brl(p.faturado), sub: pctFmt(p.atingidoPct) + " da meta", destaque: true },
-    { rotulo: "Programado", valor: brl(p.programado), sub: "não conta como atingido" },
-    { rotulo: "Forecast", valor: p.forecast === null ? "—" : brl(p.forecast), sub: pctFmt(p.forecastPct) + " da meta" },
+    { rotulo: "Meta", valor: brl(p.meta), sub: `${p.diasUteisDecorridos} de ${p.diasUteisTotal} dias úteis`, dv: EXPLICA.meta, ds: EXPLICA.diasUteis },
+    { rotulo: "Faturado (atingido)", valor: brl(p.faturado), sub: pctFmt(p.atingidoPct) + " da meta", destaque: true, dv: EXPLICA.faturado, ds: EXPLICA.atingido },
+    { rotulo: "Programado", valor: brl(p.programado), sub: "não conta como atingido", dv: EXPLICA.programado, ds: null },
+    { rotulo: "Forecast", valor: p.forecast === null ? "—" : brl(p.forecast), sub: pctFmt(p.forecastPct) + " da meta", dv: EXPLICA.forecastAuto, ds: EXPLICA.forecastPct },
   ];
 
   return (
@@ -36,30 +37,30 @@ export default async function Painel({ searchParams }: { searchParams: Promise<{
         {kpis.map((k) => (
           <div key={k.rotulo} className={`card ${k.destaque ? "border-slate-900 ring-1 ring-slate-900" : ""}`}>
             <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{k.rotulo}</div>
-            <div className="mt-1 text-[15px] leading-tight font-display font-extrabold tracking-tight tabular-nums sm:text-xl">{k.valor}</div>
-            <div className="text-xs text-slate-500">{k.sub}</div>
+            <div className="mt-1 text-[15px] leading-tight font-display font-extrabold tracking-tight tabular-nums sm:text-xl"><span {...dica(k.dv)}>{k.valor}</span></div>
+            <div className="text-xs text-slate-500">{k.ds ? <span {...dica(k.ds)}>{k.sub}</span> : k.sub}</div>
           </div>
         ))}
       </div>
 
       <div className="card text-sm text-slate-700">
-        Faltam <b>{brl(p.faltaParaMeta)}</b> para a meta
-        {p.necessarioPorDiaUtil !== null && <> · necessário <b>{brl(p.necessarioPorDiaUtil)}</b> por dia útil restante</>}
-        {" "}· Faturado + programado: {brl(p.total)} ({pctFmt(p.totalPct)}), só como visão.
+        Faltam <b {...dica(EXPLICA.falta)}>{brl(p.faltaParaMeta)}</b> para a meta
+        {p.necessarioPorDiaUtil !== null && <> · necessário <b {...dica(EXPLICA.necessario)}>{brl(p.necessarioPorDiaUtil)}</b> por dia útil restante</>}
+        {" "}· <span {...dica(EXPLICA.total + "\n" + EXPLICA.totalPct)}>Faturado + programado: {brl(p.total)} ({pctFmt(p.totalPct)})</span>, só como visão.
       </div>
 
       <div className="grid gap-4 sm:gap-6 lg:grid-cols-2">
         <section className="card">
           <h2 className="mb-2 font-bold">Ranking de vendedores</h2>
           <table className="tabela tabela-cards">
-            <thead><tr><th>Vendedor</th><th className="text-right">Faturado</th><th className="text-right">Meta</th><th className="text-right">%</th></tr></thead>
+            <thead><tr><th>Vendedor</th><th className="text-right"><span {...dica("Faturado do vendedor no mês: soma do Relatório 12 da carteira dele.")}>Faturado</span></th><th className="text-right"><span {...dica("Meta do vendedor no mês (tela Metas).")}>Meta</span></th><th className="text-right"><span {...dica("Faturado do vendedor ÷ meta do vendedor.")}>%</span></th></tr></thead>
             <tbody>
               {ranking.map((r) => (
                 <tr key={r.nome}>
                   <td className="principal">{r.nome}</td>
-                  <td data-label="Fat." className="text-right tabular-nums">{brl(r.faturado)}</td>
+                  <td data-label="Fat." {...dica("Faturado do vendedor no mês: soma do Relatório 12 da carteira dele.", true)} className="text-right tabular-nums">{brl(r.faturado)}</td>
                   <td data-label="Meta" className="text-right tabular-nums">{r.meta ? brl(r.meta) : "—"}</td>
-                  <td className="direita text-right font-medium tabular-nums sm:font-normal">{pctFmt(r.pct)}</td>
+                  <td className="direita text-right font-medium tabular-nums sm:font-normal" {...dica("Faturado do vendedor ÷ meta do vendedor.", true)}>{pctFmt(r.pct)}</td>
                 </tr>
               ))}
               {ranking.length === 0 && <tr><td colSpan={4} className="text-slate-500">Sem faturamento no mês.</td></tr>}

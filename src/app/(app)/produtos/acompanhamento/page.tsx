@@ -8,6 +8,7 @@ import { NOME_MES, rotuloMes } from "@/lib/vendas";
 import { Filtros, qs } from "../filtros";
 import { AbasProdutos } from "../abas";
 import { nomeCliente } from "@/lib/nome-curto";
+import { dica } from "@/lib/explicacoes";
 
 type SP = { de?: string; ate?: string; cliente?: string; vendedor?: string; seq?: string; ver?: string };
 const SEQS = [2, 3, 4, 6];
@@ -61,7 +62,7 @@ export default async function Acompanhamento({ searchParams }: { searchParams: P
         <p className="text-sm">
           <b className="font-display text-2xl font-extrabold text-red-600">{parados.length}</b>{" "}
           {parados.length === 1 ? "compra recorrente parou" : "compras recorrentes pararam"} em {plural(clientesParados, "cliente", "clientes")}
-          {emRisco > 0 && <> · <b>{brl(emRisco)}</b>/mês que deixou de entrar</>}.
+          {emRisco > 0 && <> · <b {...dica("Soma das médias mensais dos produtos que pararam (média dos meses seguidos de compra antes da falta).")}>{brl(emRisco)}</b>/mês que deixou de entrar</>}.
           {voltaram.length > 0 && <span className="text-slate-500"> Outras {voltaram.length} falharam um mês e voltaram.</span>}
         </p>
         <div className="flex flex-wrap items-center gap-1.5 text-xs">
@@ -100,7 +101,7 @@ export default async function Acompanhamento({ searchParams }: { searchParams: P
                   </div>
                   <div className="flex shrink-0 items-start gap-2 text-right">
                     <div>
-                      <div className={`font-display font-extrabold tabular-nums ${parados.length ? "text-red-600" : "text-amber-700"}`}>{brl(valor)}</div>
+                      <div className={`font-display font-extrabold tabular-nums ${parados.length ? "text-red-600" : "text-amber-700"}`}><span {...dica("Soma das médias mensais dos produtos parados deste cliente (se nenhum está parado, dos que falharam e voltaram).")}>{brl(valor)}</span></div>
                       <div className="text-[11px] text-slate-500">{parados.length ? "por mês parado" : "média/mês"}</div>
                     </div>
                     <span aria-hidden className="mt-1 text-slate-400 transition group-open:rotate-180">▾</span>
@@ -116,7 +117,7 @@ export default async function Acompanhamento({ searchParams }: { searchParams: P
                             {l.codigoProduto && !l.produto.includes(l.codigoProduto) && <span className="text-slate-400">{l.codigoProduto} </span>}{l.produto}
                           </Link>
                           <div className="shrink-0 text-right">
-                            <div className="text-sm font-bold tabular-nums">{brl(l.mediaValor)}</div>
+                            <div className="text-sm font-bold tabular-nums"><span {...dica("Média mensal que o cliente comprava deste produto nos meses seguidos antes da falta (até os 12 últimos).")}>{brl(l.mediaValor)}</span></div>
                             <div className="text-[11px] text-slate-500">{num(l.mediaQtd, l.mediaQtd < 10 ? 1 : 0)} qtd/mês</div>
                           </div>
                         </div>

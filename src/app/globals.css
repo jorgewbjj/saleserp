@@ -92,6 +92,9 @@ textarea.celula { @apply resize-y; }
 .pb-seguro { padding-bottom: calc(5rem + env(safe-area-inset-bottom)); }
 .safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
 .safe-top { padding-top: env(safe-area-inset-top); }
+/* Valores com explicação do cálculo (data-dica): sublinhado pontilhado discreto; data-dica-leve = sem sublinhado (células de tabela) */
+[data-dica] { cursor: help; }
+[data-dica]:not([data-dica-leve]) { text-decoration-line: underline; text-decoration-style: dotted; text-decoration-color: rgb(148 163 184 / .8); text-decoration-thickness: 1px; text-underline-offset: 3px; }
 }
 
 /*

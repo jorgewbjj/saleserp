@@ -9,6 +9,11 @@ import { nomeCliente } from "@/lib/nome-curto";
 import { normalizarNome } from "@/lib/importacao/texto";
 import { GraficoLinhaPreco, GraficoSerieMensal } from "@/components/graficos";
 import { Variacao } from "../../produtos/filtros";
+import { dica, EXPLICA } from "@/lib/explicacoes";
+
+const X12 = "Soma dos últimos 12 meses (até o último mês com relatório) ÷ soma dos 12 meses antes deles − 1.";
+const XANO = "Preço médio da última compra ÷ preço médio da última compra feita 12 meses ou mais antes dela − 1.";
+const PM = "Preço médio = valor ÷ quantidade do mês (Relatório 12, sem IPI).";
 
 const num = (v: number | null | undefined, d = 0) => (v === null || v === undefined ? "—" : v.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d }));
 const ddmmaa = (d: Date) => d.toISOString().slice(0, 10).split("-").reverse().join("/");
@@ -54,9 +59,9 @@ export default async function PaginaCliente({ params, searchParams }: { params: 
       </div>
 
       <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
-        <Kpi rotulo="Comprou em 12 meses" valor={brl(total12)} sub={<>vs 12 anteriores: <Variacao atual={total12} anterior={ant12} /></>} />
-        <Kpi rotulo="Produtos em 12 meses" valor={String(ativos.length)} sub={`${produtos.filter((p) => p.ultima !== null).length} já comprados`} />
-        <Kpi rotulo="Última compra" valor={ultima === null ? "—" : rot(ultima)} sub={ultima !== null && ultimoIdx - ultima >= 2 ? `há ${ultimoIdx - ultima} meses` : "em dia"} />
+        <Kpi rotulo="Comprou em 12 meses" d="Soma das compras dos últimos 12 meses (Relatório 12, sem IPI, inclui Elian)." valor={brl(total12)} sub={<>vs 12 anteriores: <Variacao atual={total12} anterior={ant12} explica={X12} /></>} />
+        <Kpi rotulo="Produtos em 12 meses" d="Produtos diferentes comprados nos últimos 12 meses." valor={String(ativos.length)} sub={<span {...dica("Produtos que o cliente já comprou alguma vez nos relatórios importados.")}>{produtos.filter((p) => p.ultima !== null).length} já comprados</span>} />
+        <Kpi rotulo="Última compra" d="Último mês com compra nos relatórios. Alerta a partir de 2 meses sem comprar (contando até o último mês importado)." valor={ultima === null ? "—" : rot(ultima)} sub={ultima !== null && ultimoIdx - ultima >= 2 ? `há ${ultimoIdx - ultima} meses` : "em dia"} />
         <Kpi rotulo="Cliente desde" valor={primeira === null ? "—" : rot(primeira)} sub="pelos relatórios importados" />
       </div>
 
@@ -80,9 +85,9 @@ export default async function PaginaCliente({ params, searchParams }: { params: 
         <p className="mb-2 text-xs text-slate-500">Preço médio = valor ÷ quantidade no mês. Toque num produto para ver a evolução do preço.</p>
         <table className="tabela tabela-cards text-sm">
           <thead>
-            <tr><th>Produto</th><th className="text-right">12 meses</th><th className="text-right">Qtd 12m</th><th className="text-right">Último preço</th>
-              <th className="text-right">vs 1 ano antes</th><th>Última compra</th><th className="text-right">Tabela atual</th>
-              {verMargem && <th className="text-right">MLR</th>}</tr>
+            <tr><th>Produto</th><th className="text-right"><span {...dica("Valor comprado deste produto nos últimos 12 meses.")}>12 meses</span></th><th className="text-right">Qtd 12m</th><th className="text-right"><span {...dica("Preço médio (valor ÷ quantidade) do último mês em que comprou.")}>Último preço</span></th>
+              <th className="text-right"><span {...dica(XANO)}>vs 1 ano antes</span></th><th>Última compra</th><th className="text-right"><span {...dica("Preço atual do cliente na tabela da última data base do relatório.")}>Tabela atual</span></th>
+              {verMargem && <th className="text-right"><span {...dica(EXPLICA.mlrItem)}>MLR</span></th>}</tr>
           </thead>
           <tbody>
             {visiveis.map((p) => (
@@ -94,11 +99,11 @@ export default async function PaginaCliente({ params, searchParams }: { params: 
                 </td>
                 <td data-label="12 meses" className="text-right tabular-nums whitespace-nowrap">{brl(p.valor12)}</td>
                 <td data-label="Qtd 12m" className="text-right tabular-nums">{num(p.qtd12)}</td>
-                <td data-label="Último preço" className="text-right font-medium tabular-nums">{num(p.ultimoPreco, 2)}</td>
-                <td data-label="vs 1 ano" className="text-right tabular-nums">{p.ultimoPreco !== null && p.precoAnoAntes !== null ? <Variacao atual={p.ultimoPreco} anterior={p.precoAnoAntes} /> : <span className="text-slate-300">—</span>}</td>
+                <td data-label="Último preço" {...dica("Preço médio (valor ÷ quantidade) do último mês em que comprou.", true)} className="text-right font-medium tabular-nums">{num(p.ultimoPreco, 2)}</td>
+                <td data-label="vs 1 ano" className="text-right tabular-nums">{p.ultimoPreco !== null && p.precoAnoAntes !== null ? <Variacao atual={p.ultimoPreco} anterior={p.precoAnoAntes} explica={XANO} /> : <span className="text-slate-300">—</span>}</td>
                 <td data-label="Última">{p.ultima === null ? "nunca" : rot(p.ultima)}</td>
                 <td data-label="Tabela" className="text-right tabular-nums">{p.atual?.preco != null ? num(p.atual.preco, 3) : "—"}{p.atual?.inativo && <span className="ml-1 text-xs text-slate-400">inativo</span>}</td>
-                {verMargem && <td data-label="MLR" className={`text-right tabular-nums ${p.atual?.mlr != null && p.atual.mlr < 0 ? "text-red-600" : ""}`}>{num(p.atual?.mlr, 2)}</td>}
+                {verMargem && <td data-label="MLR" {...dica(EXPLICA.mlrItem, true)} className={`text-right tabular-nums ${p.atual?.mlr != null && p.atual.mlr < 0 ? "text-red-600" : ""}`}>{num(p.atual?.mlr, 2)}</td>}
               </tr>
             ))}
             {visiveis.length === 0 && <tr><td colSpan={8} className="text-slate-500">Nenhuma compra nos relatórios importados.</td></tr>}
@@ -119,10 +124,10 @@ function DetalheProduto({ p, verMargem }: { p: ProdutoCliente; verMargem: boolea
       <div>
         <h2 className="font-bold"><span className="font-normal text-slate-400">{p.codigo}</span> {p.descricao}</h2>
         <p className="text-sm text-slate-600">
-          Último preço <strong className="tabular-nums">{num(p.ultimoPreco, 2)}</strong>
+          Último preço <strong className="tabular-nums" {...dica(PM)}>{num(p.ultimoPreco, 2)}</strong>
           {p.ultima !== null && <> em {rot(p.ultima)}</>}
-          {p.precoAnoAntes !== null && p.ultimoPreco !== null && <> · vs 1 ano antes <Variacao atual={p.ultimoPreco} anterior={p.precoAnoAntes} /></>}
-          {variacaoTotal !== null && p.primeira !== p.ultima && p.primeira !== null && <> · desde {rot(p.primeira)}: {variacaoTotal >= 0 ? "+" : "−"}{num(Math.abs(variacaoTotal), 1)}%</>}
+          {p.precoAnoAntes !== null && p.ultimoPreco !== null && <> · vs 1 ano antes <Variacao atual={p.ultimoPreco} anterior={p.precoAnoAntes} explica={XANO} /></>}
+          {variacaoTotal !== null && p.primeira !== p.ultima && p.primeira !== null && <> · <span {...dica("Último preço médio ÷ preço médio da primeira compra − 1.")}>desde {rot(p.primeira)}: {variacaoTotal >= 0 ? "+" : "−"}{num(Math.abs(variacaoTotal), 1)}%</span></>}
         </p>
         {p.atual && (
           <p className="text-xs text-slate-500">
@@ -135,7 +140,7 @@ function DetalheProduto({ p, verMargem }: { p: ProdutoCliente; verMargem: boolea
 
       {pontos.length > 1 ? (
         <div>
-          <h3 className="mb-1 text-sm font-semibold">Preço médio por mês</h3>
+          <h3 className="mb-1 text-sm font-semibold"><span {...dica(PM)}>Preço médio por mês</span></h3>
           <GraficoLinhaPreco pontos={pontos} />
         </div>
       ) : pontos.length === 0 ? <p className="text-sm text-slate-500">Sem compras deste produto nos relatórios importados.</p> : null}
@@ -149,8 +154,8 @@ function DetalheProduto({ p, verMargem }: { p: ProdutoCliente; verMargem: boolea
               <thead>
                 <tr className="text-slate-500">
                   <th className="sticky left-0 z-10 bg-white px-2 py-1 text-left font-medium">Ano</th>
-                  <th className="px-2 py-1 text-right font-medium">Média</th>
-                  <th className="px-2 py-1 text-right font-medium">vs ano ant.</th>
+                  <th className="px-2 py-1 text-right font-medium"><span {...dica("Preço médio do ano = valor do ano ÷ quantidade do ano.")}>Média</span></th>
+                  <th className="px-2 py-1 text-right font-medium"><span {...dica("Preço médio do ano ÷ preço médio do ano anterior − 1.")}>vs ano ant.</span></th>
                   {MESES.map((m) => <th key={m} className="px-2 py-1 text-right font-medium">{m}</th>)}
                 </tr>
               </thead>
@@ -161,7 +166,7 @@ function DetalheProduto({ p, verMargem }: { p: ProdutoCliente; verMargem: boolea
                     <tr key={a.ano} className="border-t border-slate-100">
                       <td className="sticky left-0 z-10 bg-white px-2 py-1.5 font-semibold">{a.ano}</td>
                       <td className="px-2 py-1.5 text-right font-semibold tabular-nums">{num(a.preco, 2)}</td>
-                      <td className="px-2 py-1.5 text-right">{a.preco !== null && ant?.preco ? <Variacao atual={a.preco} anterior={ant.preco} /> : <span className="text-slate-300">—</span>}</td>
+                      <td className="px-2 py-1.5 text-right">{a.preco !== null && ant?.preco ? <Variacao atual={a.preco} anterior={ant.preco} explica="Preço médio do ano ÷ preço médio do ano anterior − 1." /> : <span className="text-slate-300">—</span>}</td>
                       {a.meses.map((m, i) => (
                         <td key={i} className="px-2 py-1.5 text-right tabular-nums whitespace-nowrap">
                           {m && m.preco !== null ? <>{num(m.preco, 2)}<span className="block text-[10px] text-slate-400">{num(m.quantidade)}</span></> : <span className="text-slate-300">·</span>}
@@ -188,11 +193,11 @@ function DetalheProduto({ p, verMargem }: { p: ProdutoCliente; verMargem: boolea
   );
 }
 
-function Kpi({ rotulo, valor, sub }: { rotulo: string; valor: string; sub: React.ReactNode }) {
+function Kpi({ rotulo, valor, sub, d }: { rotulo: string; valor: string; sub: React.ReactNode; d?: string }) {
   return (
     <div className="card">
       <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{rotulo}</div>
-      <div className="mt-1 text-[15px] leading-tight font-display font-extrabold tracking-tight tabular-nums sm:text-xl">{valor}</div>
+      <div className="mt-1 text-[15px] leading-tight font-display font-extrabold tracking-tight tabular-nums sm:text-xl">{d ? <span {...dica(d)}>{valor}</span> : valor}</div>
       <div className="mt-0.5 text-xs text-slate-500">{sub}</div>
     </div>
   );
