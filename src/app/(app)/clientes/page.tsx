@@ -62,7 +62,7 @@ export default async function Clientes({ searchParams }: { searchParams: Promise
         <div>
           <h1 className="text-xl font-extrabold sm:text-[28px]">Clientes</h1>
           <p className="text-sm text-slate-600">
-            {clientes.length} cliente(s){escopo.tudo && totalSem > 0 && <> · <strong>{totalSem} sem vendedor</strong></>}. Os clientes novos entram sozinhos pelo relatório diário.
+            {clientes.length} cliente(s){escopo.tudo && totalSem > 0 && <> · <strong>{totalSem} sem vendedor</strong></>}. Toque no nome para ver os produtos e a evolução de preço. Os clientes novos entram sozinhos pelo relatório diário.
           </p>
         </div>
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
@@ -82,7 +82,7 @@ export default async function Clientes({ searchParams }: { searchParams: Promise
               {clientes.map((c) => (
                 <tr key={c.id}>
                   <td className="hidden tabular-nums text-slate-500 sm:table-cell">{c.codigo ?? "—"}</td>
-                  <td className="principal"><span className="text-slate-400 sm:hidden">{c.codigo} </span>{nomeCliente(c)}
+                  <td className="principal"><Link href={`/clientes/${c.id}`} className="text-blue-800 hover:underline"><span className="text-slate-400 sm:hidden">{c.codigo} </span>{nomeCliente(c)}</Link>
                     {normalizarNome(nomeCliente(c)) !== normalizarNome(c.razaoSocial) && <span className="block text-xs font-normal text-slate-400">{c.razaoSocial}</span>}</td>
                   <td data-label="Prazo" className="whitespace-nowrap">{c.prazo ? `${c.prazo}${c.prazoMedio ? ` (${c.prazoMedio}d)` : ""}` : c.prazoMedio === 0 ? "à vista" : "—"}</td>
                   <td data-label="12 meses" className="text-right tabular-nums whitespace-nowrap">{brl(c.vendas12m)}</td>
