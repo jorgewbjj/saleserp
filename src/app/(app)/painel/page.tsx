@@ -15,10 +15,11 @@ export default async function Painel({ searchParams }: { searchParams: Promise<{
     : [hoje.getUTCFullYear(), hoje.getUTCMonth() + 1];
   const { painel: p, ranking, programado } = await dadosPainel(escopo, ano, mes, hoje);
 
+  const mesTxt = `${String(mes).padStart(2, "0")}/${ano}`;
   const kpis = [
-    { rotulo: "Meta", valor: brl(p.meta), sub: `${p.diasUteisDecorridos} de ${p.diasUteisTotal} dias úteis`, dv: EXPLICA.meta, ds: EXPLICA.diasUteis },
-    { rotulo: "Faturado (atingido)", valor: brl(p.faturado), sub: pctFmt(p.atingidoPct) + " da meta", destaque: true, dv: EXPLICA.faturado, ds: EXPLICA.atingido },
-    { rotulo: "Programado", valor: brl(p.programado), sub: "não conta como atingido", dv: EXPLICA.programado, ds: null },
+    { rotulo: "Meta", valor: brl(p.meta), sub: `${p.diasUteisDecorridos} de ${p.diasUteisTotal} dias úteis`, dv: EXPLICA.meta(mesTxt), ds: EXPLICA.diasUteis },
+    { rotulo: "Faturado (atingido)", valor: brl(p.faturado), sub: pctFmt(p.atingidoPct) + " da meta", destaque: true, dv: EXPLICA.faturado(mesTxt), ds: EXPLICA.atingido },
+    { rotulo: "Programado", valor: brl(p.programado), sub: "não conta como atingido", dv: EXPLICA.programado(mesTxt), ds: null },
     { rotulo: "Forecast", valor: p.forecast === null ? "—" : brl(p.forecast), sub: pctFmt(p.forecastPct) + " da meta", dv: EXPLICA.forecastAuto, ds: EXPLICA.forecastPct },
   ];
 
@@ -45,7 +46,7 @@ export default async function Painel({ searchParams }: { searchParams: Promise<{
 
       <div className="card text-sm text-slate-700">
         Faltam <b {...dica(EXPLICA.falta)}>{brl(p.faltaParaMeta)}</b> para a meta
-        {p.necessarioPorDiaUtil !== null && <> · necessário <b {...dica(EXPLICA.necessario)}>{brl(p.necessarioPorDiaUtil)}</b> por dia útil restante</>}
+        {p.necessarioPorDiaUtil !== null && <> · necessário <b {...dica(EXPLICA.necessario(mesTxt))}>{brl(p.necessarioPorDiaUtil)}</b> por dia útil restante</>}
         {" "}· <span {...dica(EXPLICA.total + "\n" + EXPLICA.totalPct)}>Faturado + programado: {brl(p.total)} ({pctFmt(p.totalPct)})</span>, só como visão.
       </div>
 
@@ -53,14 +54,14 @@ export default async function Painel({ searchParams }: { searchParams: Promise<{
         <section className="card">
           <h2 className="mb-2 font-bold">Ranking de vendedores</h2>
           <table className="tabela tabela-cards">
-            <thead><tr><th>Vendedor</th><th className="text-right"><span {...dica("Faturado do vendedor no mês: soma do Relatório 12 da carteira dele.")}>Faturado</span></th><th className="text-right"><span {...dica("Meta do vendedor no mês (tela Metas).")}>Meta</span></th><th className="text-right"><span {...dica("Faturado do vendedor ÷ meta do vendedor.")}>%</span></th></tr></thead>
+            <thead><tr><th>Vendedor</th><th className="text-right"><span {...dica(`Faturado do vendedor em ${mesTxt}, do dia 1 até a última data base: soma do Relatório 12 da carteira dele.`)}>Faturado</span></th><th className="text-right"><span {...dica(`Meta do vendedor para ${mesTxt} (tela Metas).`)}>Meta</span></th><th className="text-right"><span {...dica(`Faturado do vendedor em ${mesTxt} ÷ meta dele para ${mesTxt}.`)}>%</span></th></tr></thead>
             <tbody>
               {ranking.map((r) => (
                 <tr key={r.nome}>
                   <td className="principal">{r.nome}</td>
-                  <td data-label="Fat." {...dica("Faturado do vendedor no mês: soma do Relatório 12 da carteira dele.", true)} className="text-right tabular-nums">{brl(r.faturado)}</td>
+                  <td data-label="Fat." {...dica(`Faturado do vendedor em ${mesTxt}, do dia 1 até a última data base: soma do Relatório 12 da carteira dele.`, true)} className="text-right tabular-nums">{brl(r.faturado)}</td>
                   <td data-label="Meta" className="text-right tabular-nums">{r.meta ? brl(r.meta) : "—"}</td>
-                  <td className="direita text-right font-medium tabular-nums sm:font-normal" {...dica("Faturado do vendedor ÷ meta do vendedor.", true)}>{pctFmt(r.pct)}</td>
+                  <td className="direita text-right font-medium tabular-nums sm:font-normal" {...dica(`Faturado do vendedor em ${mesTxt} ÷ meta dele para ${mesTxt}.`, true)}>{pctFmt(r.pct)}</td>
                 </tr>
               ))}
               {ranking.length === 0 && <tr><td colSpan={4} className="text-slate-500">Sem faturamento no mês.</td></tr>}

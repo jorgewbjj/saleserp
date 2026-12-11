@@ -58,6 +58,7 @@ export default async function Programacao({ searchParams }: { searchParams: Prom
     }
   }
 
+  const mesTxt = `${NOMES_MES[mes - 1]}/${ano}`;
   const editaTodos = pode(usuario, "agenda.editar");
   const editaPropria = pode(usuario, "agenda.editar_propria");
   const podeEditar = (pessoaId: string) => editaTodos || (editaPropria && pessoaId === usuario.vendedorId);
@@ -121,12 +122,12 @@ export default async function Programacao({ searchParams }: { searchParams: Prom
               <tbody>
                 <tr className="bg-[#0B1B33] text-white">
                   <th className="px-3 py-2.5 text-left text-xs font-extrabold uppercase tracking-wide sm:px-4">Meta · {NOMES_MES[mes - 1]}</th>
-                  <td className="px-2 py-2.5 text-right font-display text-base font-extrabold tabular-nums"><span {...dica(EXPLICA.meta)}>{brl(painel.meta)}</span></td>
+                  <td className="px-2 py-2.5 text-right font-display text-base font-extrabold tabular-nums"><span {...dica(EXPLICA.meta(mesTxt))}>{brl(painel.meta)}</span></td>
                   <td className="whitespace-nowrap px-3 py-2.5 text-right text-xs text-slate-300 sm:px-4"><span {...dica(EXPLICA.diasUteis)}>{painel.diasUteisDecorridos}/{painel.diasUteisTotal} d.u.</span></td>
                 </tr>
                 <tr className="border-b border-slate-100">
                   <th className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wide text-slate-600 sm:px-4">Faturado</th>
-                  <td className="px-2 py-2 text-right font-semibold tabular-nums"><span {...dica(EXPLICA.faturado)}>{brl(painel.faturado)}</span></td>
+                  <td className="px-2 py-2 text-right font-semibold tabular-nums"><span {...dica(EXPLICA.faturado(mesTxt))}>{brl(painel.faturado)}</span></td>
                   <td className="px-3 py-2 text-right tabular-nums text-slate-600 sm:px-4"><span {...dica(EXPLICA.atingido)}>{pctFmt(painel.atingidoPct)}</span></td>
                 </tr>
                 {painel.separado.map((x) => (
@@ -138,7 +139,7 @@ export default async function Programacao({ searchParams }: { searchParams: Prom
                 ))}
                 <tr className="border-b border-slate-100">
                   <th className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wide text-slate-600 sm:px-4">Prog.</th>
-                  <td className="px-2 py-2 text-right font-semibold tabular-nums"><span {...dica(EXPLICA.programado)}>{brl(painel.programado)}</span></td>
+                  <td className="px-2 py-2 text-right font-semibold tabular-nums"><span {...dica(EXPLICA.programado(mesTxt))}>{brl(painel.programado)}</span></td>
                   <td className="whitespace-nowrap px-3 py-2 text-right text-xs text-slate-400 sm:px-4">não conta</td>
                 </tr>
                 <tr className="border-y border-blue-100 bg-blue-50">
@@ -154,7 +155,7 @@ export default async function Programacao({ searchParams }: { searchParams: Prom
                 {painel.forecastManual !== null && (
                   <>
                     <tr className="border-b border-slate-100">
-                      <th className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wide text-slate-600 sm:px-4"><span {...dica(EXPLICA.forecastManual)}>Forecast</span> <span className="font-normal normal-case text-slate-400">manual{painel.forecastManualData && ` ${ddmm(painel.forecastManualData)}`}</span></th>
+                      <th className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wide text-slate-600 sm:px-4"><span {...dica(EXPLICA.forecastManual(mesTxt))}>Forecast</span> <span className="font-normal normal-case text-slate-400">manual{painel.forecastManualData && ` ${ddmm(painel.forecastManualData)}`}</span></th>
                       <td className="px-2 py-2 text-right font-semibold tabular-nums">{brl(painel.forecastManual)}</td>
                       <td className="px-3 py-2 text-right tabular-nums text-slate-600 sm:px-4"><span {...dica("Forecast manual ÷ Meta.")}>{pctFmt(painel.forecastManualPct)}</span></td>
                     </tr>
@@ -222,7 +223,7 @@ export default async function Programacao({ searchParams }: { searchParams: Prom
         <div className="grid gap-4 sm:gap-5 lg:grid-cols-[1fr_2fr]">
           <section className="card space-y-5">
             <div>
-              <h2 className="mb-3 font-bold"><span {...dica("Barra azul = Faturado ÷ Meta.\nTraço preto = ritmo esperado = dias úteis passados ÷ dias úteis do mês.")}>Atingimento da meta</span></h2>
+              <h2 className="mb-3 font-bold"><span {...dica(`Barra azul = faturado de ${mesTxt} até hoje ÷ meta de ${mesTxt}.\nTraço preto = ritmo esperado = dias úteis passados ÷ dias úteis de ${mesTxt}.`)}>Atingimento da meta</span></h2>
               <BarraMeta atingido={painel.atingidoPct} esperado={painel.diasUteisTotal ? painel.diasUteisDecorridos / painel.diasUteisTotal : 0} />
             </div>
             <div className="border-t border-slate-100 pt-4">
@@ -230,7 +231,7 @@ export default async function Programacao({ searchParams }: { searchParams: Prom
               {comparativo ? (
                 <>
                   <div className="mt-1 flex items-baseline gap-2">
-                    <span {...dica("Faturado acumulado até este dia útil ÷ acumulado do mesmo mês do ano anterior até o mesmo nº de dia útil − 1.")} className={`text-2xl font-semibold tabular-nums ${comparativo.variacao !== null && comparativo.variacao < 0 ? "text-red-600" : "text-green-700"}`}>
+                    <span {...dica(comparativo ? `Faturado de ${NOMES_MES[mes - 1]}/${ano} do 1º ao ${comparativo.diaUtil}º dia útil ÷ faturado de ${NOMES_MES[mes - 1]}/${ano - 1} do 1º ao ${comparativo.diaUtil}º dia útil − 1.` : "")} className={`text-2xl font-semibold tabular-nums ${comparativo.variacao !== null && comparativo.variacao < 0 ? "text-red-600" : "text-green-700"}`}>
                       {comparativo.variacao === null ? "—" : `${comparativo.variacao >= 0 ? "▲ +" : "▼ "}${pctFmt(comparativo.variacao)}`}
                     </span>
                   </div>
@@ -247,7 +248,7 @@ export default async function Programacao({ searchParams }: { searchParams: Prom
             </p>
           </section>
           <section className="card">
-            <h2 className="mb-2 font-bold"><span {...dica("Soma do faturado dia útil a dia útil (Relatório 12 / fotos diárias), comparada com o mesmo mês do ano anterior e com a meta.")}>Faturado acumulado no mês</span></h2>
+            <h2 className="mb-2 font-bold"><span {...dica(`Faturado acumulado de ${NOMES_MES[mes - 1]}/${ano} a cada dia útil, do dia 1 até hoje (Relatório 12 / fotos diárias), comparado com ${NOMES_MES[mes - 1]}/${ano - 1} inteiro e com a meta de ${NOMES_MES[mes - 1]}.`)}>Faturado acumulado no mês</span></h2>
             <GraficoAcumulado
               rotuloAtual={`${MESES[mes - 1]}/${String(ano).slice(2)}`}
               rotuloAnterior={`${MESES[mes - 1]}/${String(ano - 1).slice(2)}`}
@@ -258,7 +259,7 @@ export default async function Programacao({ searchParams }: { searchParams: Prom
             />
           </section>
           <section className="card lg:col-span-2">
-            <h2 className="mb-2 font-bold"><span {...dica("Faturado fechado de cada mês (Relatório 12; antes dele, fotos diárias) x meta do mês. Mês atual ainda parcial.")}>Faturado x meta, últimos 13 meses</span></h2>
+            <h2 className="mb-2 font-bold"><span {...dica(`Faturado de cada mês, de ${MESES[mes - 1]}/${String(ano - 1).slice(2)} a ${MESES[mes - 1]}/${String(ano).slice(2)} (Relatório 12; antes dele, fotos diárias) x meta do mesmo mês. ${NOMES_MES[mes - 1]} ainda parcial, até hoje.`)}>Faturado x meta, últimos 13 meses</span></h2>
             <GraficoMeses pontos={meses.map((m) => ({ rotulo: `${MESES[m.mes - 1]}/${String(m.ano).slice(2)}`, faturado: m.faturado, meta: m.meta, parcial: m.parcial }))} />
           </section>
         </div>

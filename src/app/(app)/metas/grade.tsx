@@ -53,7 +53,7 @@ export function GradeMetas({ ano, iniciais, editavel, acao }: {
             })}
             <tr className="font-semibold">
               <td>Total {ano}</td>
-              <td className="px-3 text-right tabular-nums"><span {...dica("Soma das metas da empresa dos 12 meses.")}>{curto(total)}</span></td>
+              <td className="px-3 text-right tabular-nums"><span {...dica(`Soma das metas da empresa de janeiro a dezembro de ${ano}.`)}>{curto(total)}</span></td>
             </tr>
           </tbody>
         </table>
