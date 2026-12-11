@@ -510,17 +510,17 @@ export function Planejamento({ ano, inicial, clientes: clientesIniciais, equipe,
           <div key={chave} className="space-y-2">
             <button type="button" aria-expanded={!fechado}
               onClick={() => setFechados((f) => { const n = new Set(f); if (n.has(chave)) n.delete(chave); else n.add(chave); return n; })}
-              className="flex w-full items-center gap-3 rounded-2xl bg-[#0B1B33] px-3 py-2.5 text-left text-white">
-              <span className={`text-xs text-slate-400 transition ${fechado ? "" : "rotate-90"}`}>▶</span>
-              <span className={`flex size-8 shrink-0 items-center justify-center rounded-full text-sm font-extrabold ${v.chave === "sem" ? "bg-slate-600" : "bg-indigo-500"}`}>{v.nome.slice(0, 1).toUpperCase()}</span>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate font-extrabold">{v.nome}</span>
-                <span className="block text-[11px] text-slate-300">
+              className="group flex w-full items-center gap-2.5 border-b border-slate-200 px-1 pb-2 pt-3 text-left">
+              <span className={`text-[10px] text-slate-400 transition ${fechado ? "" : "rotate-90"}`}>▶</span>
+              <span className={`flex size-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${v.chave === "sem" ? "bg-slate-100 text-slate-500" : "bg-blue-50 text-blue-600"}`}>{v.nome.slice(0, 1).toUpperCase()}</span>
+              <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3">
+                <span className="truncate text-[15px] font-bold text-slate-800 group-hover:text-blue-600">{v.nome}</span>
+                <span className="text-xs text-slate-500">
                   {v.clientes.length} {v.clientes.length === 1 ? "cliente" : "clientes"} · {todas.length} {todas.length === 1 ? "estratégia" : "estratégias"} · {feitas}/{todas.length} concluídas{pot > 0 && <> · {brl0(pot)}</>}
                 </span>
               </span>
-              <span className="hidden h-1.5 w-24 overflow-hidden rounded-full bg-white/20 sm:block" aria-hidden>
-                <span className="block h-full bg-green-400" style={{ width: `${todas.length ? (feitas / todas.length) * 100 : 0}%` }} />
+              <span className="hidden h-1 w-20 overflow-hidden rounded-full bg-slate-200 sm:block" aria-hidden>
+                <span className="block h-full bg-green-500" style={{ width: `${todas.length ? (feitas / todas.length) * 100 : 0}%` }} />
               </span>
             </button>
             {!fechado && <div className="space-y-2 sm:pl-3">{v.clientes.map(cartaoCliente)}</div>}
