@@ -658,7 +658,9 @@ const liberada = (ctx: Contexto, f: Ferramenta) => (f.permissao === "acesso_tota
 
 /** Ferramentas liberadas para o usuário (só as que o papel dele permite). */
 export function ferramentasDo(ctx: Contexto): Anthropic.Beta.BetaTool[] {
-  return FERRAMENTAS.filter((f) => liberada(ctx, f)).map((f) => ({ ...f.definicao, strict: true }));
+  // Sem "strict": a API limita a 24 parâmetros opcionais somando todas as ferramentas (temos ~34).
+  // As ferramentas já tratam argumentos ausentes ou inválidos (texto(), números com padrão).
+  return FERRAMENTAS.filter((f) => liberada(ctx, f)).map((f) => f.definicao);
 }
 
 /** Executa uma ferramenta pedida pelo Claude. Erros voltam como texto, sem derrubar a conversa. */
