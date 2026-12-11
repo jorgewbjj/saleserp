@@ -227,6 +227,7 @@ async function rodarAnthropic(ctx: Contexto, m: string, contexto: string, hist: 
   const ferramentas = ferramentasDo(ctx);
   const usadas: string[] = [];
   let voltas = 0;
+  let insistiu = false;
   try {
     for (; voltas < maxVoltas(ctx); voltas++) {
       const r = await apiAnthropic().beta.messages.create({
@@ -240,8 +241,9 @@ async function rodarAnthropic(ctx: Contexto, m: string, contexto: string, hist: 
           { type: "text", text: contexto },
         ],
         tools: ferramentas,
-        // 1ª volta: obriga a consultar antes de responder (evita "não tenho acesso" sem olhar os dados)
-        tool_choice: voltas === 0 ? { type: "any" } : { type: "auto" },
+        // Os modelos Claude atuais (Sonnet 5.5, Opus 5.5, Fable 5.1+) recusam tool_choice "any"/"tool" com erro 400.
+        // Usamos "auto" e, se a 1ª resposta vier sem consultar nada, pedimos uma vez que consulte (abaixo).
+        tool_choice: { type: "auto" },
         messages: mensagens,
       });
       uso.entrada += r.usage.input_tokens; uso.saida += r.usage.output_tokens;
@@ -260,6 +262,13 @@ async function rodarAnthropic(ctx: Contexto, m: string, contexto: string, hist: 
         continue;
       }
       if (r.stop_reason === "pause_turn") { mensagens.push({ role: "assistant", content: r.content }); continue; }
+      // Respondeu sem consultar nenhuma ferramenta: pede uma vez que consulte (evita "não tenho acesso" sem olhar os dados)
+      if (!usadas.length && !insistiu && r.stop_reason === "end_turn") {
+        insistiu = true;
+        mensagens.push({ role: "assistant", content: r.content });
+        mensagens.push({ role: "user", content: "Antes de responder, consulte os dados com uma ferramenta. Se a pergunta não for sobre dados da empresa, repita sua resposta." });
+        continue;
+      }
       let texto = r.content.filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === "text").map((b) => b.text).join("\n").trim();
       if (r.stop_reason === "max_tokens") texto += "\n\n(resposta cortada)";
       return { texto, voltas: voltas + 1, uso, ferramentas: usadas };
