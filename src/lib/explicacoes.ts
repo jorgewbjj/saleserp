@@ -16,7 +16,7 @@ export const EXPLICA = {
   atingido: "Atingido = Faturado ÷ Meta.\nProgramado não conta.",
   separado: (nome: string) => `Parte do faturado que veio do Relatório 12 da ${nome}. Já está somada no Faturado acima.`,
   separadoPct: (nome: string) => `Faturado ${nome} ÷ Meta.`,
-  programado: (mes: string) => `Soma dos pedidos em aberto com data prevista em ${mes}, incluindo os atrasados de dias anteriores de ${mes} (sem IPI; BAIXADO fica de fora).\nNão conta como atingido.`,
+  programado: (mes: string) => `Soma dos pedidos em aberto com data prevista em ${mes}, incluindo os atrasados de dias anteriores de ${mes} (valor sem IPI; todos os pedidos do relatório de pedidos em aberto, inclusive os BAIXADO).\nNão conta como atingido.`,
   total: "Total = Faturado + Programado.\nSó visão: o atingido continua sendo só o faturado.",
   totalPct: "Total (faturado + programado) ÷ Meta.",
   forecastAuto: "Faturado do mês até hoje ÷ fração do mês que costuma estar faturada com os mesmos dias úteis passados (curva das fotos diárias de 2022 até o último mês fechado).\nNo começo do mês mistura com o ritmo por dia útil dos 12 últimos meses fechados (sem dezembro) × sazonalidade do mês. Nunca fica abaixo do faturado.",
