@@ -4,7 +4,9 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { exigir } from "@/lib/sessao";
-import { token } from "@/lib/telegram/api";
+import { enviarTexto, token } from "@/lib/telegram/api";
+import { enviarAgendaGrupo, gravarGrupo, lerGrupo } from "@/lib/telegram/agenda-grupo";
+import { hojeBR } from "@/lib/datas";
 import { AVISOS, enviarRegistrado } from "@/lib/telegram/avisos";
 import { esc, minutosDe } from "@/lib/telegram/formato";
 import { desvincular, gerarCodigo } from "@/lib/telegram/vinculo";
@@ -66,13 +68,14 @@ export async function salvarHorarios(form: FormData) {
   const manha = String(form.get("manha") ?? "").trim();
   const resumo = String(form.get("resumo") ?? "").trim();
   const amostras = String(form.get("amostras") ?? "").trim() || "14:00";
-  if (minutosDe(manha) === null || minutosDe(resumo) === null || minutosDe(amostras) === null) voltar("erro", "Horário inválido. Use HH:MM, ex.: 07:30.");
+  const grupo = String(form.get("grupo") ?? "").trim() || "08:30";
+  if (minutosDe(manha) === null || minutosDe(resumo) === null || minutosDe(amostras) === null || minutosDe(grupo) === null) voltar("erro", "Horário inválido. Use HH:MM, ex.: 07:30.");
   await prisma.configuracao.upsert({
     where: { chave: "telegram.horarios" },
-    create: { chave: "telegram.horarios", valor: { manha, resumo, amostras } },
-    update: { valor: { manha, resumo, amostras } },
+    create: { chave: "telegram.horarios", valor: { manha, resumo, amostras, grupo } },
+    update: { valor: { manha, resumo, amostras, grupo } },
   });
-  await prisma.auditoria.create({ data: { usuarioId: usuario.id, acao: "telegram.horarios", entidade: "configuracao", entidadeId: "telegram.horarios", dados: { manha, resumo, amostras } } });
+  await prisma.auditoria.create({ data: { usuarioId: usuario.id, acao: "telegram.horarios", entidade: "configuracao", entidadeId: "telegram.horarios", dados: { manha, resumo, amostras, grupo } } });
   revalidatePath("/telegram");
   voltar("ok", "Horários salvos.");
 }
@@ -107,4 +110,36 @@ export async function definirPerguntaAgenda(form: FormData) {
   revalidatePath("/telegram");
   if (ligar && !u.vendedorId) voltar("erro", `${u.nome} não está ligado a uma pessoa da Equipe: ligue em Usuários para a resposta ir para a agenda.`);
   voltar("ok", ligar ? `${u.nome} vai receber a pergunta da programação do dia.` : `Pergunta da programação desligada para ${u.nome}.`);
+}
+
+// ---------- Grupo que recebe a agenda de visitas ----------
+
+export async function confirmarGrupo() {
+  const { usuario } = await exigir("usuario.gerenciar");
+  const pendente = await lerGrupo("pendente");
+  if (!pendente) voltar("erro", "Nenhum pedido de grupo. Mande /grupo no grupo do Telegram primeiro.");
+  await gravarGrupo("confirmado", pendente);
+  await gravarGrupo("pendente", null);
+  await prisma.auditoria.create({ data: { usuarioId: usuario.id, acao: "telegram.grupo.confirmar", entidade: "configuracao", entidadeId: "telegram.grupo", dados: { ...pendente! } } });
+  await enviarTexto(pendente!.chatId, "✅ Confirmado: este grupo vai receber a agenda de visitas nos dias úteis.").catch(() => undefined);
+  revalidatePath("/telegram");
+  voltar("ok", `Grupo "${pendente!.titulo}" confirmado.`);
+}
+
+export async function removerGrupo(form: FormData) {
+  const { usuario } = await exigir("usuario.gerenciar");
+  const qual = form.get("qual") === "pendente" ? "pendente" : "confirmado";
+  const g = await lerGrupo(qual);
+  await gravarGrupo(qual, null);
+  await prisma.auditoria.create({ data: { usuarioId: usuario.id, acao: `telegram.grupo.remover.${qual}`, entidade: "configuracao", entidadeId: "telegram.grupo", dados: g ? { ...g } : {} } });
+  revalidatePath("/telegram");
+  voltar("ok", qual === "pendente" ? "Pedido recusado." : "O grupo não recebe mais a agenda.");
+}
+
+export async function enviarAgendaAgora() {
+  const { usuario } = await exigir("usuario.gerenciar");
+  const erro = await enviarAgendaGrupo(hojeBR(), { manual: true, enviadoPorId: usuario.id });
+  revalidatePath("/telegram");
+  if (erro) voltar("erro", `Não enviou: ${erro}`);
+  voltar("ok", "Agenda enviada ao grupo.");
 }

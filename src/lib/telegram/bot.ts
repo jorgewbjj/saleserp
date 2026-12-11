@@ -19,6 +19,7 @@ import {
   SEM_PERMISSAO, contextoPorChat, podeComando, textoAgenda, textoAmostras, textoAniversariantes, textoCliente,
   textoAjuda, textoFaturado, textoProgramado, textoTarefas, type Contexto,
 } from "./consultas";
+import { ehComandoGrupo, enviarAgendaGrupo, gravarGrupo, lerGrupo } from "./agenda-grupo";
 import { AVISOS, avisarProgramadosNovos, avisoLigado, enviarManha, enviarResumo, lerHorarios } from "./avisos";
 
 const NAO_VINCULADO =
@@ -84,6 +85,7 @@ async function responderComando(ctx: Contexto, texto: string, chatId: bigint, re
 export async function tratarAtualizacao(a: Atualizacao) {
   const m = a.message;
   if (!m || m.from?.is_bot) return;
+  if (m.chat.type === "group" || m.chat.type === "supergroup") { await tratarGrupo(m); return; }
   if (m.chat.type !== "private") return; // só conversa direta: dados de carteira não vão para grupos
   const chatId = BigInt(m.chat.id);
   const audio = m.voice ?? m.audio;
@@ -118,6 +120,32 @@ export async function tratarAtualizacao(a: Atualizacao) {
     console.warn("[telegram] erro na consulta:", (e as Error).message);
     await enviarTexto(chatId, "Deu um erro ao buscar essa informação. Tente de novo em instantes.");
   }
+}
+
+/**
+ * No grupo o bot não responde perguntas (dados de carteira não vão para grupos).
+ * Só entende /grupo (pede para receber a agenda de visitas; um administrador confirma na tela Telegram)
+ * e a troca de id quando o grupo vira supergrupo.
+ */
+async function tratarGrupo(m: NonNullable<Atualizacao["message"]>) {
+  const chatId = String(m.chat.id);
+  if (m.migrate_to_chat_id) {
+    for (const qual of ["confirmado", "pendente"] as const) {
+      const g = await lerGrupo(qual);
+      if (g && g.chatId === chatId) await gravarGrupo(qual, { ...g, chatId: String(m.migrate_to_chat_id) });
+    }
+    return;
+  }
+  if (!m.text || !ehComandoGrupo(m.text)) return;
+  const atual = await lerGrupo();
+  if (atual?.chatId === chatId) {
+    await enviarTexto(chatId, "✅ Este grupo já recebe a agenda de visitas do Sales ERP.");
+    return;
+  }
+  const quem = [m.from?.first_name, m.from?.last_name].filter(Boolean).join(" ") + (m.from?.username ? ` (@${m.from.username})` : "");
+  await gravarGrupo("pendente", { chatId, titulo: m.chat.title ?? "grupo", pedidoEm: new Date().toISOString(), pedidoPor: quem || null });
+  await enviarTexto(chatId,
+    "📅 Pedido recebido. Para este grupo receber a <b>agenda de visitas</b> nos dias úteis, um administrador precisa confirmar no Sales ERP, menu <b>Telegram</b>.");
 }
 
 /** Nomes curtos dos clientes da carteira (os que mais compram primeiro), para o Whisper acertar a grafia. */
@@ -209,6 +237,11 @@ async function prepararBot() {
     language_code: "pt",
   }).catch(() => undefined);
   await chamar("setMyCommands", { commands: COMANDOS.map((c) => ({ command: c.cmd, description: c.descricao.slice(0, 256) })) }).catch(() => undefined);
+  // Nos grupos o menu mostra só o /grupo
+  await chamar("setMyCommands", {
+    commands: [{ command: "grupo", description: "Receber a agenda de visitas neste grupo" }],
+    scope: { type: "all_group_chats" },
+  }).catch(() => undefined);
 }
 
 // ---------- Agenda dos avisos ----------
@@ -233,6 +266,8 @@ async function verificarAgenda() {
     const amostras = minutosDe(h.amostras);
     if (amostras !== null && naJanela(minutos, amostras, amostras + 180)) await cobrarAmostras(hoje);
     if (resumo !== null && naJanela(minutos, resumo, resumo + 180)) await enviarResumo(hoje);
+    const grupo = minutosDe(h.grupo);
+    if (grupo !== null && naJanela(minutos, grupo, grupo + 180)) await enviarAgendaGrupo(hoje);
   } catch (e) {
     console.warn("[telegram] agenda de avisos:", (e as Error).message);
   } finally {

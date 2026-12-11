@@ -5,9 +5,10 @@ import { token } from "@/lib/telegram/api";
 import { estadoBot } from "@/lib/telegram/estado";
 import { AVISOS, lerHorarios } from "@/lib/telegram/avisos";
 import { COMANDOS } from "@/lib/telegram/formato";
+import { lerGrupo } from "@/lib/telegram/agenda-grupo";
 import { iaLigada, limiteDiario, modeloAtual, provedor } from "@/lib/telegram/ia";
 import {
-  definirAcessoTotal, definirPerguntaAgenda, desligarMeuTelegram, desligarTelegramDe, enviarAvisoManual, gerarMeuCodigo, salvarHorarios, salvarMeusAvisos,
+  confirmarGrupo, definirAcessoTotal, definirPerguntaAgenda, enviarAgendaAgora, removerGrupo, desligarMeuTelegram, desligarTelegramDe, enviarAvisoManual, gerarMeuCodigo, salvarHorarios, salvarMeusAvisos,
 } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -28,6 +29,7 @@ export default async function Telegram({ searchParams }: { searchParams: Promise
   const codigoValido = eu.telegramCodigo && eu.telegramCodigoExpira && eu.telegramCodigoExpira > new Date() ? eu.telegramCodigo : null;
   const linkBot = estadoBot.usuarioBot ? `https://t.me/${estadoBot.usuarioBot}` : null;
 
+  const [grupo, grupoPendente] = admin ? await Promise.all([lerGrupo("confirmado"), lerGrupo("pendente")]) : [null, null];
   const [pessoas, horarios, ultimos] = await Promise.all([
     avisa || admin
       ? prisma.usuario.findMany({
@@ -181,8 +183,40 @@ export default async function Telegram({ searchParams }: { searchParams: Promise
             <label className="text-xs font-medium text-slate-600">Cobrança de amostras
               <input name="amostras" type="time" defaultValue={horarios.amostras} className="input mt-1 w-36" />
             </label>
+            <label className="text-xs font-medium text-slate-600">Agenda no grupo
+              <input name="grupo" type="time" defaultValue={horarios.grupo} className="input mt-1 w-36" />
+            </label>
             <button className="btn-sec">Salvar horários</button>
           </form>
+          <div className="space-y-2 rounded-lg border border-slate-200 p-3 text-sm">
+            <h3 className="font-bold">Grupo da agenda de visitas</h3>
+            <p className="text-slate-600">
+              Nos dias úteis, às {horarios.grupo}, o bot manda no grupo uma imagem da agenda da semana (como a tela Programação, com o dia de hoje
+              destacado) e as visitas de hoje na legenda. Só empresa e assunto, sem valores. No grupo o bot não responde perguntas.
+            </p>
+            {grupo ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <span>✅ Enviando para <b>{grupo.titulo}</b></span>
+                <form action={enviarAgendaAgora}><button className="btn-sec min-h-9 px-2 py-1">Enviar agora</button></form>
+                <form action={removerGrupo}><input type="hidden" name="qual" value="confirmado" /><button className="text-sm text-red-600 hover:underline">Parar de enviar</button></form>
+              </div>
+            ) : (
+              <p className="text-slate-500">Nenhum grupo cadastrado.</p>
+            )}
+            {grupoPendente && (
+              <div className="flex flex-wrap items-center gap-2 rounded bg-amber-50 p-2">
+                <span>Pedido do grupo <b>{grupoPendente.titulo}</b>{grupoPendente.pedidoPor ? ` (por ${grupoPendente.pedidoPor})` : ""}{grupoPendente.pedidoEm ? ` em ${dataHora(new Date(grupoPendente.pedidoEm))}` : ""}{grupo ? ". Confirmar troca o grupo atual." : "."}</span>
+                <form action={confirmarGrupo}><button className="btn min-h-9 px-2 py-1">Confirmar</button></form>
+                <form action={removerGrupo}><input type="hidden" name="qual" value="pendente" /><button className="text-sm text-red-600 hover:underline">Recusar</button></form>
+              </div>
+            )}
+            {!grupo && !grupoPendente && (
+              <p className="text-xs text-slate-500">
+                Para cadastrar: no Telegram, adicione o bot{estadoBot.usuarioBot ? <> <b>@{estadoBot.usuarioBot}</b></> : ""} ao grupo, mande no grupo{" "}
+                <code>/grupo{estadoBot.usuarioBot ? `@${estadoBot.usuarioBot}` : ""}</code> e depois recarregue esta página e toque em Confirmar.
+              </p>
+            )}
+          </div>
           <div className="rounded-lg bg-slate-50 p-3 text-sm">
             <b>Perguntas livres (IA):</b>{" "}
             {ia ? (

@@ -26,6 +26,21 @@ export async function chamar<T = unknown>(metodo: string, params: Record<string,
   return j.result as T;
 }
 
+/** Chamada com arquivo (multipart), ex.: sendPhoto com uma imagem gerada no servidor. */
+export async function chamarArquivo<T = unknown>(
+  metodo: string, params: Record<string, string>, campo: string, dados: Buffer, nomeArquivo: string, timeoutMs = 60_000,
+): Promise<T> {
+  const t = token();
+  if (!t) throw new ErroTelegram(0, "TELEGRAM_BOT_TOKEN não configurado");
+  const form = new FormData();
+  for (const [k, v] of Object.entries(params)) form.append(k, v);
+  form.append(campo, new Blob([new Uint8Array(dados)], { type: "image/png" }), nomeArquivo);
+  const r = await fetch(`${base()}/bot${t}/${metodo}`, { method: "POST", body: form, signal: AbortSignal.timeout(timeoutMs), cache: "no-store" });
+  const j = (await r.json().catch(() => null)) as { ok: boolean; result?: T; description?: string; error_code?: number } | null;
+  if (!j?.ok) throw new ErroTelegram(j?.error_code ?? r.status, j?.description ?? `HTTP ${r.status}`);
+  return j.result as T;
+}
+
 /** Envia texto em HTML (já escapado). Retorna null se deu certo ou a mensagem de erro. */
 export async function enviarTexto(chatId: bigint | number | string, html: string): Promise<string | null> {
   return (await enviarTextoComId(chatId, html)).erro;
@@ -72,7 +87,9 @@ export interface Atualizacao {
     voice?: { file_id: string; duration?: number; mime_type?: string; file_size?: number };
     /** Arquivo de áudio enviado */
     audio?: { file_id: string; duration?: number; mime_type?: string; file_size?: number };
-    chat: { id: number; type: string };
+    chat: { id: number; type: string; title?: string };
+    /** O grupo virou supergrupo e mudou de id */
+    migrate_to_chat_id?: number;
     from?: { id: number; first_name?: string; last_name?: string; username?: string; is_bot?: boolean };
   };
 }

@@ -33,13 +33,13 @@ export const avisoLigado = (ctx: Contexto, tipo: TipoAviso) => {
 
 // ---------- Horários ----------
 
-export interface Horarios { manha: string; resumo: string; amostras: string }
-export const HORARIOS_PADRAO: Horarios = { manha: "07:30", resumo: "18:00", amostras: "14:00" };
+export interface Horarios { manha: string; resumo: string; amostras: string; /** agenda de visitas no grupo */ grupo: string }
+export const HORARIOS_PADRAO: Horarios = { manha: "07:30", resumo: "18:00", amostras: "14:00", grupo: "08:30" };
 
 export async function lerHorarios(): Promise<Horarios> {
   const c = await prisma.configuracao.findUnique({ where: { chave: "telegram.horarios" } });
   const v = (c?.valor ?? {}) as Partial<Horarios>;
-  return { manha: v.manha ?? HORARIOS_PADRAO.manha, resumo: v.resumo ?? HORARIOS_PADRAO.resumo, amostras: v.amostras ?? HORARIOS_PADRAO.amostras };
+  return { manha: v.manha ?? HORARIOS_PADRAO.manha, resumo: v.resumo ?? HORARIOS_PADRAO.resumo, amostras: v.amostras ?? HORARIOS_PADRAO.amostras, grupo: v.grupo ?? HORARIOS_PADRAO.grupo };
 }
 
 // ---------- Envio com registro ----------
