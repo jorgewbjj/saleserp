@@ -25,7 +25,7 @@ export default async function PaginaPlanejamento({ searchParams }: { searchParam
   ]);
 
   return (
-    <div className="space-y-4">
+    <div className="tela-cheia space-y-4">
       <AbasVendas atual="planejamento" />
       <div className="flex items-center justify-between gap-3">
         <div>

@@ -40,7 +40,7 @@ export function MenuLateral({ itens }: { itens: ItemMenu[] }) {
         const a = ativo(path, m.href);
         return (
           <Link key={m.href} href={m.href} aria-current={a ? "page" : undefined}
-            className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] transition ${a ? "bg-blue-50 font-semibold text-blue-600" : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"}`}>
+            className={`flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-sm transition ${a ? "bg-blue-50 font-semibold text-blue-600" : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"}`}>
             <Icone nome={m.icone} className="h-5 w-5" />
             {m.rotulo}
           </Link>

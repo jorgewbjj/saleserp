@@ -29,10 +29,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const itens = MENU.filter((m) => !m.permissao || permissoes.has(m.permissao)).map(({ href, rotulo, icone }) => ({ href, rotulo, icone }));
   const inicial = usuario.nome.trim().charAt(0).toUpperCase() || "?";
   return (
-    <div className="min-h-dvh lg:pl-64">
+    <div className="min-h-dvh lg:pl-52">
       {/* Computador: menu lateral como no brand book */}
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-slate-200 bg-white px-4 py-6 lg:flex">
-        <Link href="/" className="mb-8 px-2"><Logo className="h-9" /></Link>
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-52 flex-col border-r border-slate-200 bg-white px-3 py-6 lg:flex">
+        <Link href="/" className="mb-8 px-2"><Logo className="h-8" /></Link>
         <MenuLateral itens={itens} />
         <div className="mt-auto flex items-center gap-3 border-t border-slate-100 px-2 pt-4">
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-900 text-sm font-semibold text-white">{inicial}</span>
