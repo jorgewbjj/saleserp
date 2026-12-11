@@ -69,7 +69,19 @@ export default async function Programacao({ searchParams }: { searchParams: Prom
       <div className="flex items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-extrabold sm:text-[28px]">Programação</h1>
-          <p className="text-sm text-slate-500">Semana de {ddmm(segunda)} a {ddmm(somarDias(segunda, 4))}</p>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <p className="text-sm text-slate-500">Semana de {ddmm(segunda)} a {ddmm(somarDias(segunda, 4))}</p>
+            {d.dolar && (
+              <span
+                className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-slate-200 bg-white px-2 py-0.5 text-xs text-slate-600"
+                title={dolarHoje ? `Dólar: ${NOME_FONTE_DOLAR[d.dolar.fonte ?? ""] ?? "atualizado"}` : `Última cotação: ${ddmm(d.dolar.data)}`}
+              >
+                <span className="font-semibold text-slate-500">Dólar</span>
+                <span className="font-bold tabular-nums text-slate-800">R$ {d.dolar.valor.toLocaleString("pt-BR", { minimumFractionDigits: 4 })}</span>
+                <span className="text-slate-400">· {dolarHoje ? horaDolar : ddmm(d.dolar.data)}</span>
+              </span>
+            )}
+          </div>
         </div>
         <div className="flex gap-1.5 sm:gap-2">
           <Link className="btn-sec px-3" href={`/?semana=${iso(somarDias(segunda, -7))}`} aria-label="Semana anterior">←<span className="hidden sm:inline">&nbsp;Anterior</span></Link>
@@ -101,6 +113,7 @@ export default async function Programacao({ searchParams }: { searchParams: Prom
 
       <div className="grid items-start gap-4 sm:gap-5 lg:grid-cols-2">
         {/* Bloco do mês no formato da foto diária. Atingido = só o faturado. */}
+        {(painel || (editaTodos && !dolarHoje)) && (
         <section className="card overflow-hidden p-0">
           {painel ? (
             <table className="w-full border-collapse text-sm">
@@ -151,19 +164,9 @@ export default async function Programacao({ searchParams }: { searchParams: Prom
                     </tr>
                   </>
                 )}
-                <tr>
-                  <th className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wide text-slate-600 sm:px-4">Dólar</th>
-                  <td className="px-2 py-2 text-right font-semibold tabular-nums">{d.dolar ? `R$ ${d.dolar.valor.toLocaleString("pt-BR", { minimumFractionDigits: 4 })}` : "—"}</td>
-                  <td className="px-3 py-2 text-right text-xs text-slate-400 sm:px-4">{!d.dolar ? "" : dolarHoje ? horaDolar : ddmm(d.dolar.data)}</td>
-                </tr>
               </tbody>
             </table>
-          ) : (
-            <div className="flex items-baseline justify-between p-3">
-              <span className="text-xs font-bold uppercase tracking-wide text-slate-600">Dólar</span>
-              <span className="font-semibold tabular-nums">{d.dolar ? `R$ ${d.dolar.valor.toLocaleString("pt-BR", { minimumFractionDigits: 4 })}` : "—"}</span>
-            </div>
-          )}
+          ) : null}
           {editaTodos && !dolarHoje && (
             <form action={salvarDolar} className="flex items-center gap-1 border-t border-slate-100 px-3 py-2 sm:px-4">
               <span className="mr-auto text-xs text-slate-500">{d.dolar ? "Fonte do dólar fora do ar." : "Dólar ainda não atualizado."} Informar:</span>
@@ -172,8 +175,9 @@ export default async function Programacao({ searchParams }: { searchParams: Prom
               <button className="btn-sec min-h-9 px-2 py-1">OK</button>
             </form>
           )}
-          {painel && <p className="border-t border-slate-100 px-3 py-2 text-[11px] text-slate-400 sm:px-4">% do faturado é o atingido. Total e programado são só visão. Forecast auto: faturado projetado pela curva histórica dos dias úteis (recalcula a cada atualização).{d.dolar && dolarHoje ? ` Dólar: ${NOME_FONTE_DOLAR[d.dolar.fonte ?? ""] ?? "atualizado"}.` : ""}</p>}
+          {painel && <p className="border-t border-slate-100 px-3 py-2 text-[11px] text-slate-400 sm:px-4">% do faturado é o atingido. Total e programado são só visão. Forecast auto: faturado projetado pela curva histórica dos dias úteis (recalcula a cada atualização).</p>}
         </section>
+        )}
 
         <ListaProgramado
           itens={d.programado.map((p) => ({ id: p.id, cliente: p.cliente, vendedor: p.vendedor, data: iso(p.data), valor: p.valor }))}
