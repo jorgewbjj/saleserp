@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ehComandoGrupo, gruposDe, legendaAgenda, type DadosGrade } from "../src/lib/telegram/agenda-grupo";
+import { ehComandoGrupo, gruposDe, tabelasDe, legendaAgenda, type DadosGrade } from "../src/lib/telegram/agenda-grupo";
 
 const dias = ["Segunda", "Terça", "Quarta", "Quinta", "Sexta"].map((nome, i) => ({
   chave: `2026-12-${String(7 + i).padStart(2, "0")}`, nome, ddmm: `${String(7 + i).padStart(2, "0")}/12`, util: true, feriado: null, hoje: i === 3,
@@ -17,6 +17,14 @@ describe("agenda no grupo", () => {
   it("divide as pessoas em tabelas equilibradas", () => {
     expect(gruposDe([...Array(11).keys()], 6).map((g) => g.length)).toEqual([6, 5]);
     expect(gruposDe([...Array(4).keys()], 6).map((g) => g.length)).toEqual([4]);
+  });
+
+  it("vendedores em cima, técnicos e laboratório na tabela de baixo", () => {
+    const ps = [
+      { nome: "Mauro", tipo: "VENDEDOR" }, { nome: "Daniel", tipo: "TECNICO" }, { nome: "Sandro", tipo: "VENDEDOR" },
+      { nome: "Andreza", tipo: "LABORATORIO" }, { nome: "Beto", tipo: "VENDEDOR" },
+    ];
+    expect(tabelasDe(ps).map((t) => t.map((p) => p.nome))).toEqual([["Mauro", "Sandro", "Beto"], ["Daniel", "Andreza"]]);
   });
 
   it("legenda lista só as visitas de hoje, sem valores, e escapa HTML", () => {

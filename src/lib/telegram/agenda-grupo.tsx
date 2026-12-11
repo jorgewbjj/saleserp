@@ -54,13 +54,20 @@ export interface DadosGrade { dias: Dia[]; pessoas: Pessoa[]; celulas: Record<st
 const ROTULO_TIPO: Record<string, string> = { TECNICO: "técnico", LABORATORIO: "laboratório" };
 const LARGURA = 1280;
 const COL_DIA = 120;
-const MAX_POR_TABELA = 6;
+/** Todos os vendedores numa tabela só (até 10); acima disso divide. */
+const MAX_POR_TABELA = 10;
 
 /** Divide as pessoas em tabelas de até `max` colunas, equilibradas (11 = 6 + 5), como na tela. */
 export const gruposDe = <T,>(xs: T[], max: number) => {
   const k = Math.max(1, Math.ceil(xs.length / max)), n = Math.ceil(xs.length / k);
   return Array.from({ length: k }, (_, i) => xs.slice(i * n, i * n + n)).filter((g) => g.length);
 };
+
+/** Vendedores em cima; técnicos e laboratório numa tabela à parte embaixo (pedido do Jorge, 2026-12-11). */
+export const tabelasDe = <T extends { tipo: string }>(pessoas: T[]) => [
+  ...gruposDe(pessoas.filter((p) => p.tipo === "VENDEDOR"), MAX_POR_TABELA),
+  ...gruposDe(pessoas.filter((p) => p.tipo !== "VENDEDOR"), MAX_POR_TABELA),
+];
 
 /** Linhas que um texto ocupa numa coluna (estimativa: largura média de letra da Inter). */
 const linhas = (texto: string, largura: number, fonte: number, fator = 0.58) =>
@@ -80,7 +87,7 @@ function alturaLinha(dia: Dia, grupo: Pessoa[], celulas: DadosGrade["celulas"], 
 }
 
 export function alturaImagem(d: DadosGrade) {
-  const tabelas = gruposDe(d.pessoas, MAX_POR_TABELA);
+  const tabelas = tabelasDe(d.pessoas);
   let h = ALT_CAB + RODAPE;
   for (const g of tabelas) {
     const larg = (LARGURA - 32 - COL_DIA) / g.length;
@@ -90,7 +97,7 @@ export function alturaImagem(d: DadosGrade) {
 }
 
 function Grade({ d }: { d: DadosGrade }) {
-  const tabelas = gruposDe(d.pessoas, MAX_POR_TABELA);
+  const tabelas = tabelasDe(d.pessoas);
   const borda = "1px solid #cbd5e1";
   return (
     <div style={{ display: "flex", flexDirection: "column", width: "100%", height: "100%", background: "#f1f5f9", fontFamily: "Inter", color: "#0f172a", padding: "0 16px" }}>
