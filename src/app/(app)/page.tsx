@@ -123,13 +123,13 @@ export default async function Programacao({ searchParams }: { searchParams: Prom
                   <td className="px-2 py-2.5 text-right font-display text-base font-extrabold tabular-nums">{brl(painel.meta)}</td>
                   <td className="whitespace-nowrap px-3 py-2.5 text-right text-xs text-slate-300 sm:px-4">{painel.diasUteisDecorridos}/{painel.diasUteisTotal} d.u.</td>
                 </tr>
-                <tr className="border-b border-blue-100 bg-blue-50">
-                  <th className="px-3 py-2.5 text-left text-xs font-extrabold uppercase tracking-wide text-blue-800 sm:px-4">Faturado</th>
-                  <td className="px-2 py-2.5 text-right font-display text-base font-extrabold tabular-nums text-blue-700">{brl(painel.faturado)}</td>
-                  <td className="px-3 py-2.5 text-right font-display font-extrabold tabular-nums text-blue-700 sm:px-4">{pctFmt(painel.atingidoPct)}</td>
+                <tr className="border-b border-slate-100">
+                  <th className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wide text-slate-600 sm:px-4">Faturado</th>
+                  <td className="px-2 py-2 text-right font-semibold tabular-nums">{brl(painel.faturado)}</td>
+                  <td className="px-3 py-2 text-right tabular-nums text-slate-600 sm:px-4">{pctFmt(painel.atingidoPct)}</td>
                 </tr>
                 {painel.separado.map((x) => (
-                  <tr key={x.nome} className="border-b border-blue-100 bg-blue-50/40 text-xs text-blue-900">
+                  <tr key={x.nome} className="border-b border-slate-100 text-xs text-slate-500">
                     <th className="px-3 py-1.5 pl-6 text-left font-semibold sm:px-4 sm:pl-8">Faturado {x.nome}</th>
                     <td className="px-2 py-1.5 text-right font-semibold tabular-nums">{brl(x.valor)}</td>
                     <td className="px-3 py-1.5 text-right tabular-nums sm:px-4">{painel.meta > 0 ? pctFmt(x.valor / painel.meta) : ""}</td>
@@ -140,10 +140,10 @@ export default async function Programacao({ searchParams }: { searchParams: Prom
                   <td className="px-2 py-2 text-right font-semibold tabular-nums">{brl(painel.programado)}</td>
                   <td className="whitespace-nowrap px-3 py-2 text-right text-xs text-slate-400 sm:px-4">não conta</td>
                 </tr>
-                <tr className="border-b border-slate-100">
-                  <th className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wide text-slate-600 sm:px-4">Total <span className="font-normal normal-case text-slate-400">(fat. + prog.)</span></th>
-                  <td className="px-2 py-2 text-right font-semibold tabular-nums">{brl(painel.total)}</td>
-                  <td className="px-3 py-2 text-right tabular-nums text-slate-600 sm:px-4">{pctFmt(painel.totalPct)}</td>
+                <tr className="border-y border-blue-100 bg-blue-50">
+                  <th className="px-3 py-2.5 text-left text-xs font-extrabold uppercase tracking-wide text-blue-800 sm:px-4">Total <span className="font-normal normal-case text-blue-600/70">(fat. + prog.)</span></th>
+                  <td className="px-2 py-2.5 text-right font-display text-base font-extrabold tabular-nums text-blue-700">{brl(painel.total)}</td>
+                  <td className="px-3 py-2.5 text-right font-display font-extrabold tabular-nums text-blue-700 sm:px-4">{pctFmt(painel.totalPct)}</td>
                 </tr>
                 <tr className="border-b border-slate-100">
                   <th className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wide text-slate-600 sm:px-4">Forecast <span className="rounded bg-emerald-100 px-1 text-[10px] font-bold normal-case tracking-normal text-emerald-800">auto</span></th>
