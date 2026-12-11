@@ -110,3 +110,11 @@ textarea.celula { @apply resize-y; }
   .tabela-cards td.cheia { flex-basis: 100%; }
   .tabela-cards td:empty { display: none; }
 }
+
+/*
+ * Telas largas (ex.: Planejamento): no computador o conteúdo usa a largura toda
+ * do monitor, sem o limite max-w-7xl do <main>. Fora de @layer para vencer o utilitário.
+ */
+@media (min-width: 1024px) {
+  main:has(> .tela-cheia) { max-width: none; }
+}
