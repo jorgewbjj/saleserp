@@ -18,6 +18,7 @@ import { aniversariantes, amostrasACobrar, type Contexto } from "./consultas";
 import { esquemaLivre, rodarSql } from "./ia-sql";
 import { melhores, notaBusca } from "./busca";
 import { nomeCliente } from "../nome-curto";
+import { FERRAMENTAS_PROIBIDAS, PERMISSOES_DE_VALORES, tirarValores } from "./sigilo";
 
 const nomeDe = (c: { razaoSocial: string; nomeCurto: string | null } | undefined) => (c ? nomeCliente(c) : "?");
 
@@ -654,7 +655,14 @@ FERRAMENTAS.push(
   },
 );
 
-const liberada = (ctx: Contexto, f: Ferramenta) => (f.permissao === "acesso_total" ? ctx.acessoTotal : ctx.permissoes.has(f.permissao));
+export function ferramentaLiberada(ctx: Pick<Contexto, "tecnico" | "acessoTotal" | "permissoes">, f: { definicao: { name: string }; permissao: Permissao | "acesso_total" }) {
+  if (ctx.tecnico) {
+    // Técnico/laboratório: nada de ferramenta de valores ou SQL livre, mesmo que uma permissão escape
+    if (f.permissao === "acesso_total" || FERRAMENTAS_PROIBIDAS.has(f.definicao.name) || PERMISSOES_DE_VALORES.includes(f.permissao)) return false;
+  }
+  return f.permissao === "acesso_total" ? ctx.acessoTotal : ctx.permissoes.has(f.permissao);
+}
+const liberada = ferramentaLiberada;
 
 /** Ferramentas liberadas para o usuário (só as que o papel dele permite). */
 export function ferramentasDo(ctx: Contexto): Anthropic.Beta.BetaTool[] {
@@ -669,12 +677,17 @@ export async function executarFerramenta(ctx: Contexto, nome: string, entrada: u
   if (!f || !liberada(ctx, f)) return { texto: "Ferramenta não disponível para este usuário.", erro: true };
   const args = entrada && typeof entrada === "object" ? (entrada as Args) : {};
   try {
-    const r = await f.executar(ctx, args, hoje);
+    const bruto = await f.executar(ctx, args, hoje);
+    // Técnico/laboratório: tira do resultado qualquer campo de valor antes de a IA ver
+    const r = ctx.tecnico ? tirarValores(bruto) : bruto;
     return { texto: JSON.stringify(r).slice(0, 60_000), erro: false };
   } catch (e) {
     console.warn(`[ia] ferramenta ${nome} falhou:`, (e as Error).message);
     return { texto: "Erro ao consultar o banco.", erro: true };
   }
 }
+
+/** Para testes: definição + permissão de cada ferramenta. */
+export const LISTA_FERRAMENTAS = FERRAMENTAS.map((f) => ({ definicao: f.definicao, permissao: f.permissao }));
 
 export const NOMES_FERRAMENTAS = FERRAMENTAS.map((f) => f.definicao.name);
