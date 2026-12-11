@@ -12,6 +12,7 @@ import { chave } from "../dias-uteis";
 import { segundaDaSemana, somarDias } from "../datas";
 import { COMANDOS, MESES, brl, dataBR, esc, listar, normalizar, pct, type Comando } from "./formato";
 import { nomeCliente } from "../nome-curto";
+import { PERMISSOES_DE_VALORES, semValoresPorTipo } from "./sigilo";
 
 export interface Contexto {
   usuario: {
@@ -20,7 +21,7 @@ export interface Contexto {
   };
   escopo: Escopo;
   permissoes: Set<Permissao>;
-  /** Técnico: sem nenhum valor (faturado, preço, margem) no Telegram */
+  /** Técnico ou laboratório: sem nenhum valor (faturado, preço, margem) no Telegram */
   tecnico: boolean;
   /** Acesso total no bot (opção ligada pelo admin na tela Telegram) */
   acessoTotal: boolean;
@@ -33,27 +34,29 @@ const SELECAO_USUARIO = {
 } as const;
 
 /**
- * Técnico (pessoa da Equipe com tipo TECNICO) nunca vê valores no Telegram:
- * faturado, metas, programado, preços médios ou margem. O corte é aqui, no servidor,
- * então vale para comandos fixos, avisos e perguntas ao Claude, seja qual for o papel do usuário.
+ * Técnico e laboratório (pessoa da Equipe com tipo TECNICO ou LABORATORIO) nunca veem valores no Telegram:
+ * faturado, metas, programado, preços, valores médios ou margem. O corte é aqui, no servidor,
+ * então vale para comandos fixos, avisos e perguntas à IA, seja qual for o papel do usuário.
+ * O acesso total NÃO desfaz essa trava (veja sigilo.ts).
  */
-export const PERMISSOES_DE_VALORES: Permissao[] = ["painel.ver", "faturamento.ver", "programacao.ver", "meta.ver", "margem.ver", "financeiro.ver"];
+export { PERMISSOES_DE_VALORES };
 
 /** No bot só existe leitura: com acesso total, a pessoa recebe todas as permissões de ver. */
 const PERMISSOES_DE_LEITURA = (Object.keys(PERMISSOES) as Permissao[]).filter((p) => p.endsWith(".ver"));
 
-function montarContexto(u: Prisma.UsuarioGetPayload<{ select: typeof SELECAO_USUARIO }>, escopo: Escopo): Contexto {
-  // Acesso total (ligado pelo admin): empresa toda e todos os assuntos, inclusive para técnico
-  if (u.telegramAcessoTotal) {
-    const permissoes = permissoesEfetivas(u);
-    for (const p of PERMISSOES_DE_LEITURA) permissoes.add(p);
-    return { usuario: u, escopo: { tudo: true }, permissoes, tecnico: false, acessoTotal: true };
-  }
+export type UsuarioDoContexto = Prisma.UsuarioGetPayload<{ select: typeof SELECAO_USUARIO }>;
+
+export function montarContexto(u: UsuarioDoContexto, escopo: Escopo): Contexto {
+  const tecnico = semValoresPorTipo(u.vendedor?.tipo);
   const permissoes = permissoesEfetivas(u);
-  // Laboratório segue a mesma trava do técnico
-  const tecnico = u.vendedor?.tipo === "TECNICO" || u.vendedor?.tipo === "LABORATORIO";
-  if (tecnico) for (const p of PERMISSOES_DE_VALORES) permissoes.delete(p);
-  return { usuario: u, escopo, permissoes, tecnico, acessoTotal: false };
+  if (u.telegramAcessoTotal) for (const p of PERMISSOES_DE_LEITURA) permissoes.add(p);
+  if (tecnico) {
+    // Técnico/laboratório: tira valores SEMPRE, mesmo com acesso total; sem SQL livre nem "acesso total".
+    for (const p of PERMISSOES_DE_VALORES) permissoes.delete(p);
+    return { usuario: u, escopo: u.telegramAcessoTotal ? { tudo: true } : escopo, permissoes, tecnico: true, acessoTotal: false };
+  }
+  if (u.telegramAcessoTotal) return { usuario: u, escopo: { tudo: true }, permissoes, tecnico: false, acessoTotal: true };
+  return { usuario: u, escopo, permissoes, tecnico: false, acessoTotal: false };
 }
 
 /** Lê o usuário de novo a cada mensagem: desativar ou trocar o papel vale na hora. */

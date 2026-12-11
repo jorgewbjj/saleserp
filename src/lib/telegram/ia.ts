@@ -9,6 +9,7 @@ import { prisma } from "../db";
 import { NOME_PAPEL } from "../rbac";
 import { esc } from "./formato";
 import { executarFerramenta, ferramentasDo } from "./ia-ferramentas";
+import { respostaSemValores } from "./sigilo";
 import type { Contexto } from "./consultas";
 
 export type Provedor = "groq" | "anthropic";
@@ -134,8 +135,10 @@ export async function perguntarIA(ctx: Contexto, pergunta: string, hoje: Date): 
   const visao = ctx.acessoTotal ? "a empresa toda, com ACESSO TOTAL" : ctx.escopo.tudo ? "a empresa toda" : "apenas a própria carteira de clientes";
   const contexto = [
     `Hoje é ${hoje.toISOString().slice(0, 10)} (horário de Brasília). Mês atual = ${hoje.toISOString().slice(0, 7)}; mês passado = ${new Date(Date.UTC(hoje.getUTCFullYear(), hoje.getUTCMonth() - 1, 1)).toISOString().slice(0, 7)}.`,
-    `Usuário: ${ctx.usuario.nome}, papel ${NOME_PAPEL[ctx.usuario.papel]}${ctx.tecnico ? " (técnico)" : ""}. Enxerga ${visao}.`,
-    ctx.tecnico || !ctx.permissoes.has("faturamento.ver")
+    `Usuário: ${ctx.usuario.nome}, papel ${NOME_PAPEL[ctx.usuario.papel]}${ctx.tecnico ? " (técnico/laboratório)" : ""}. Enxerga ${visao}.`,
+    ctx.tecnico
+      ? "Este usuário é TÉCNICO/LABORATÓRIO: NUNCA informe preços, valores de produtos, faturamento de clientes, margens, MLR, metas, programado em R$, custos, comissões ou qualquer número em dinheiro, nem estimativas ou comparações em %. Se perguntarem, responda em uma linha, com educação, que essa informação não pode ser passada para técnicos e laboratório, e ofereça ajuda com agenda, amostras, clientes, contatos e produtos (sem valores). Não chame ferramentas para esses assuntos."
+      : !ctx.permissoes.has("faturamento.ver")
       ? "Este usuário NÃO pode ver faturado, metas, preços, valores médios, margens nem qualquer valor em R$. Recuse esses assuntos educadamente."
       : ctx.permissoes.has("margem.ver") ? "Pode ver margem (MLR)." : "Não pode ver margem (MLR): nunca fale de margem ou custo.",
     ...(ctx.acessoTotal ? ["Este usuário tem acesso total aos dados comerciais (só leitura). Responda qualquer pergunta sobre a empresa: se as ferramentas fixas não bastarem, chame esquema_banco e depois consulta_sql com um SELECT agregado."] : []),
@@ -149,6 +152,8 @@ export async function perguntarIA(ctx: Contexto, pergunta: string, hoje: Date): 
   try {
     r = p === "groq" ? await rodarGroq(ctx, m, contexto, hist, pergunta, hoje) : await rodarAnthropic(ctx, m, contexto, hist, pergunta, hoje);
     resposta = r.texto || "Não consegui concluir a análise. Tente perguntar de forma mais específica.";
+    // Última trava: técnico/laboratório nunca recebe valor em dinheiro, mesmo que a IA escreva um
+    if (ctx.tecnico) resposta = respostaSemValores(resposta);
   } catch (e) {
     const x = e as ErroIA;
     erro = (x.message ?? String(e)).slice(0, 300);
