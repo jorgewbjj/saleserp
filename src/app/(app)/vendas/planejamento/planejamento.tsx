@@ -6,6 +6,8 @@ import { BuscaEmpresa, type OpcaoEmpresa } from "@/components/busca-empresa";
 import { FECHADAS, FILTRO_PADRAO, filtroParaQuery, normalizar, passaFiltro, type FiltroPlanejamento } from "@/lib/planejamento-filtro";
 import { dica, EXPLICA } from "@/lib/explicacoes";
 import { chaveCliente } from "@/lib/grupos-cliente";
+import { crescimento } from "@/lib/clientes-abc";
+import { SetaCrescimento } from "@/components/seta-crescimento";
 
 type Campo = "titulo" | "produto" | "descricao" | "status" | "prioridade" | "responsaveis" | "prazo" | "potencial";
 type Valores = Partial<Pick<LinhaEstrategia, Campo>>;
@@ -154,13 +156,17 @@ function Responsaveis({ ids, equipe, aoMudar, desabilitado }: {
 /** Cartão de um cliente (ou de um grupo de clientes) no Planejamento. */
 interface CartaoCli {
   chave: string; cliente: string; nomes: string[]; principalId: string; vendedorId: string | null; vendedor: string | null;
-  fat: Record<number, number>; maior: number; itens: LinhaEstrategia[]; todos: LinhaEstrategia[];
+  fat: Record<number, number>; comp: [number, number]; grupo: string | null; maior: number; itens: LinhaEstrategia[]; todos: LinhaEstrategia[];
 }
 
-export function Planejamento({ ano, inicial, clientes: clientesIniciais, base, verValores, equipe, produtos: produtosIniciais, podeEditar, eu, filtroInicial }: {
+const MES_CURTO = ["", "jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+
+export function Planejamento({ ano, ateMes, inicial, clientes: clientesIniciais, base, verValores, equipe, produtos: produtosIniciais, podeEditar, eu, filtroInicial }: {
   ano: number; inicial: LinhaEstrategia[]; clientes: OpcaoEmpresa[]; equipe: { id: string; nome: string }[];
   /** Clientes do Relatório 12 nos 2 anos antes do plano (aparecem mesmo sem estratégia). */
   base: ClienteBase[]; verValores: boolean;
+  /** Crescimento compara jan até este mês nos dois anos (0 = sem comparação). */
+  ateMes: number;
   produtos: OpcaoEmpresa[]; filtroInicial: FiltroPlanejamento;
   podeEditar: boolean; eu: string;
 }) {
@@ -320,12 +326,14 @@ export function Planejamento({ ano, inicial, clientes: clientesIniciais, base, v
   const grupos = useMemo(() => {
     const m = new Map<string, CartaoCli>();
     const novoCartao = (chave: string, nome: string): CartaoCli =>
-      ({ chave, cliente: nome, nomes: [], principalId: "", vendedorId: null, vendedor: null, fat: {}, maior: -1, itens: [], todos: [] });
+      ({ chave, cliente: nome, nomes: [], principalId: "", vendedorId: null, vendedor: null, fat: {}, comp: [0, 0], grupo: null, maior: -1, itens: [], todos: [] });
     // Todos os clientes do Relatório 12 dos 2 anos anteriores; os do mesmo grupo viram um cartão só
     for (const c of base) {
       const chave = chaveCliente(c);
       const g = m.get(chave) ?? novoCartao(chave, c.grupo ?? c.nome);
       g.nomes.push(c.nome);
+      if (c.grupo) g.grupo = c.grupo;
+      g.comp = [g.comp[0] + c.comp[0], g.comp[1] + c.comp[1]];
       for (const [a, v] of Object.entries(c.fat)) g.fat[Number(a)] = (g.fat[Number(a)] ?? 0) + v;
       // O cliente que mais comprou é o "principal": vendedor do cartão e quem recebe as estratégias novas
       const soma = Object.values(c.fat).reduce((x, y) => x + y, 0);
@@ -445,6 +453,10 @@ export function Planejamento({ ano, inicial, clientes: clientesIniciais, base, v
                     {verValores && [ano - 2, ano - 1].map((a) => (
                       <span key={a}> · {a}: <span {...dica(EXPLICA.fatPlanejamento(a, a >= anoAtual), true)} className="font-semibold tabular-nums text-slate-700">{brl0(g.fat[a] ?? 0)}</span></span>
                     ))}
+                    {verValores && ateMes > 0 && (
+                      <> · <SetaCrescimento c={crescimento(g.comp[0], g.comp[1])}
+                        dica={dica(EXPLICA.crescPlanejamento(ateMes === 1 ? "jan" : `jan–${MES_CURTO[ateMes]}`, ano - 1, ano - 2, g.nomes.length > 1 ? g.grupo ?? g.cliente : null), true)} /></>
+                    )}
                   </span>
                 </span>
               </button>
