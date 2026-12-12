@@ -71,7 +71,7 @@ export default async function Vendas({ searchParams }: { searchParams: Promise<{
           {emAndamento && <p className="text-xs text-slate-500">mês em andamento até {dataBR(d.base!)}</p>}</div>
         <div className="card"><p className="text-xs text-slate-500">Quantidade</p><p className="text-[15px] font-semibold tabular-nums sm:text-xl"><span {...dica(`Soma das quantidades vendidas em ${mesSel} (Relatório 12).`)}>{num(sel.quantidade)}</span></p>
           <p className="text-xs text-slate-500"><span {...dica(EXPLICA.precoMedio(mesSel))}>preço médio {sel.quantidade ? num(sel.valor / sel.quantidade, 2) : "—"}</span></p></div>
-        <div className="card"><p className="text-xs text-slate-500">Clientes que compraram</p><p className="text-[15px] font-semibold tabular-nums sm:text-xl"><span {...dica(`Clientes distintos com venda em ${mesSel} no Relatório 12.`)}>{d.rankingClientes.length}</span></p>
+        <div className="card"><p className="text-xs text-slate-500">Clientes que compraram</p><p className="text-[15px] font-semibold tabular-nums sm:text-xl"><span {...dica(`Clientes distintos com venda em ${mesSel} no Relatório 12 (um grupo de clientes, em Clientes > Grupos, conta como 1).`)}>{d.rankingClientes.length}</span></p>
           <p className="text-xs text-slate-500">{d.rankingProdutos.length} produtos vendidos</p></div>
         {verMargem && (
           <div className="card"><p className="text-xs text-slate-500">MLR médio (ponderado)</p>
