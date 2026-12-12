@@ -6,6 +6,7 @@ import { hojeBR } from "@/lib/datas";
 import { campoMeta } from "@/lib/metas";
 import { copiarAnoAnterior, salvarMetas } from "./actions";
 import { GradeMetas } from "./grade";
+import { carregarSugestao } from "@/lib/metas-sugestao-dados";
 
 export default async function Metas({ searchParams }: { searchParams: Promise<{ ano?: string; msg?: string; erro?: string }> }) {
   const { usuario, escopo } = await exigir("meta.ver");
@@ -19,6 +20,7 @@ export default async function Metas({ searchParams }: { searchParams: Promise<{ 
     anos: (await tx.meta.groupBy({ by: ["ano"], where: { vendedorId: null } })).map((a) => a.ano),
   }));
 
+  const sugestao = editavel ? await carregarSugestao(ano, hojeBR()) : null;
   const iniciais = Object.fromEntries(metas.map((m) => [campoMeta(m.mes, m.vendedorId), Number(m.valor)]));
   // Atalhos: ano passado, este e os dois próximos (anos antigos pelas setas)
   const listaAnos = [...new Set([atual - 1, atual, atual + 1, atual + 2, ano, ...anos.filter((a) => a > atual)])].sort((a, b) => a - b);
@@ -45,7 +47,7 @@ export default async function Metas({ searchParams }: { searchParams: Promise<{ 
       {sp.msg && <p role="status" className="rounded-md border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-800">{sp.msg.slice(0, 300)}</p>}
       {sp.erro && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{sp.erro.slice(0, 300)}</p>}
 
-      <GradeMetas key={`${ano}:${JSON.stringify(iniciais)}`} ano={ano} iniciais={iniciais} editavel={editavel} acao={salvarMetas} />
+      <GradeMetas key={`${ano}:${JSON.stringify(iniciais)}`} ano={ano} iniciais={iniciais} editavel={editavel} acao={salvarMetas} sugestao={sugestao} />
 
       {editavel && (
         <form action={copiarAnoAnterior} className="text-sm text-slate-600">

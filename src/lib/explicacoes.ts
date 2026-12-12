@@ -10,6 +10,9 @@ export const dica = (texto: string, leve = false) =>
   leve ? { "data-dica": texto, "data-dica-leve": "" } : { "data-dica": texto };
 
 export const EXPLICA = {
+  sugestaoMeta: (b: number, a: number) => `Meta sugerida do mês = faturado do mês em ${b} ÷ dias úteis do mês em ${b} × dias úteis do mesmo mês em ${a} × (1 + crescimento).\nMantém o ritmo diário de ${b}; só o calendário muda, mais o crescimento. Arredondada ao milhar.`,
+  sugestaoBase: (b: number) => `Faturado do mês em ${b}: Relatório 12 (sem IPI, matriz + Filial 2).\nSem relatório no mês: fechamento das fotos diárias.\nMês ainda em andamento: forecast do mês (o mesmo da Programação).`,
+  sugestaoDU: "Dias úteis: seg–sex, menos feriados nacionais, Carnaval, Corpus Christi, 20/11 (desde 2026) e dias marcados como não úteis.\nMês do ano que vem sem dias não úteis lançados repete os do mesmo mês do ano anterior (ex.: férias coletivas de dezembro).",
   meta: (mes: string) => `Meta da empresa para ${mes} (tela Metas). Quem vê só parte da carteira: soma das metas dos seus vendedores para ${mes}.`,
   diasUteis: "Dias úteis passados no mês (do dia 1 até a última data base do relatório) / dias úteis do mês inteiro.\nSeg–sex, menos feriados nacionais, Carnaval, Corpus Christi e dias marcados como não úteis.",
   faturado: (mes: string) => `Soma de ${mes}, do dia 1 até a última data base importada do Relatório 12 (vendas por produto, sem IPI), já com a Filial 2 (Elian).\nSem relatório em ${mes}: valor da última foto diária de ${mes}.`,
