@@ -71,6 +71,7 @@ export default async function Clientes({ searchParams }: { searchParams: Promise
           <BuscaAoVivo placeholder="Nome, código ou CNPJ" className="basis-full sm:basis-auto sm:w-72" />
           <FiltroSemVendedor marcado={semVendedor} />
           {podeAlocar && <Link href="/clientes/nomes" className="btn-sec whitespace-nowrap">Nomes curtos{semNomeCurto > 0 ? ` (${semNomeCurto} sem)` : ""}</Link>}
+          {podeAlocar && <Link href="/clientes/grupos" className="btn-sec whitespace-nowrap">Grupos</Link>}
         </div>
       </div>
       {sp.ok !== undefined && <p className="text-sm text-emerald-700">Vendedor salvo em {sp.ok} cliente(s).</p>}
@@ -85,7 +86,8 @@ export default async function Clientes({ searchParams }: { searchParams: Promise
                 <tr key={c.id}>
                   <td className="hidden tabular-nums text-slate-500 sm:table-cell">{c.codigo ?? "—"}</td>
                   <td className="principal"><Link href={`/clientes/${c.id}`} className="text-blue-800 hover:underline"><span className="text-slate-400 sm:hidden">{c.codigo} </span>{nomeCliente(c)}</Link>
-                    {normalizarNome(nomeCliente(c)) !== normalizarNome(c.razaoSocial) && <span className="block text-xs font-normal text-slate-400">{c.razaoSocial}</span>}</td>
+                    {normalizarNome(nomeCliente(c)) !== normalizarNome(c.razaoSocial) && <span className="block text-xs font-normal text-slate-400">{c.razaoSocial}</span>}
+                    {c.grupo && <span className="block text-xs font-semibold text-indigo-700">Grupo {c.grupo}</span>}</td>
                   <td data-label="Prazo" className="whitespace-nowrap">{c.prazo ? `${c.prazo}${c.prazoMedio ? ` (${c.prazoMedio}d)` : ""}` : c.prazoMedio === 0 ? "à vista" : "—"}</td>
                   <td data-label="12 meses" {...dica(V12, true)} className="text-right tabular-nums whitespace-nowrap">{brl(c.vendas12m)}</td>
                   <td data-label="Última">{c.ultimoMes ? rotuloMes(c.ultimoMes.ano, c.ultimoMes.mes) : "—"}</td>

@@ -31,4 +31,6 @@ export const EXPLICA = {
   precoMedio: (per: string) => `Preço médio = valor vendido em ${per} ÷ quantidade vendida em ${per} (Relatório 12, sem IPI).`,
   mlrPonderado: (per: string) => `MLR (margem %) da tabela de preço na última data base importada, média ponderada pelo valor vendido em ${per} de cada cliente × produto.`,
   mlrItem: "MLR (margem %) do cliente × produto na tabela de preço da última data base importada (hoje, não histórico).",
+  fatPlanejamento: (ano: number, ultimo: boolean) => `Faturado do cliente em ${ano}${ultimo ? " até a última data base importada" : ""} no Relatório 12 (sem IPI, matriz + Filial 2).\nClientes do mesmo grupo (Clientes > Grupos) somados.`,
+  clientesPlanejamento: (a: number, b: number) => `Cartões na lista com os filtros: todo cliente que aparece no Relatório 12 em ${a} ou ${b}, mais quem já tem estratégia.\nUm grupo de clientes (Clientes > Grupos) conta como 1.`,
 } as const;

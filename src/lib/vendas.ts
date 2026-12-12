@@ -2,6 +2,7 @@ import type { Escopo } from "./db";
 import { comEscopo } from "./db";
 import { nomeCliente } from "./nome-curto";
 import { somarPorData } from "./relatorio-faturado";
+import { chaveCliente, somarPorGrupo } from "./grupos-cliente";
 
 export const NOME_MES = ["", "jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 export const rotuloMes = (ano: number, mes: number) => `${NOME_MES[mes]}/${String(ano).slice(2)}`;
@@ -35,13 +36,14 @@ export async function dadosVendas(escopo: Escopo, filtro: { ano?: number; mes?: 
     const idsCli = [...new Set([...cliAtual, ...cliAnt].map((c) => c.clienteId))];
     const idsProd = [...new Set([...prodAtual, ...prodAnt].map((p) => p.produtoId))];
     const [clientes, produtos] = await Promise.all([
-      tx.cliente.findMany({ where: { id: { in: idsCli } }, select: { id: true, codigo: true, razaoSocial: true, nomeCurto: true, vendedor: { select: { nome: true } } } }),
+      tx.cliente.findMany({ where: { id: { in: idsCli } }, select: { id: true, codigo: true, razaoSocial: true, nomeCurto: true, grupo: true, vendedor: { select: { nome: true } } } }),
       tx.produto.findMany({ where: { id: { in: idsProd } }, select: { id: true, descricao: true } }),
     ]);
     const nomeCli = new Map(clientes.map((c) => [c.id, c]));
     const nomeDe = (id: string) => { const c = nomeCli.get(id); return c ? nomeCliente(c) : "?"; };
+    // Clientes do mesmo grupo (Clientes > Grupos) somam juntos no ranking
+    const chaveDe = (id: string) => { const c = nomeCli.get(id); return c ? chaveCliente(c) : id; };
     const nomeProd = new Map(produtos.map((p) => [p.id, p.descricao]));
-    const antCli = new Map(cliAnt.map((c) => [c.clienteId, Number(c._sum.valor ?? 0)]));
     const antProd = new Map(prodAnt.map((p) => [p.produtoId, Number(p._sum.valor ?? 0)]));
 
     // Margem (MLR) da última data base, ponderada pelo valor vendido no mês escolhido
@@ -63,7 +65,7 @@ export async function dadosVendas(escopo: Escopo, filtro: { ano?: number; mes?: 
         if (p.mlr === null) continue;
         const peso = vend.get(`${p.clienteId}|${p.produtoId}`) ?? 0;
         const mlr = Number(p.mlr);
-        if (peso > 0) { acc(ac, p.clienteId, mlr, peso); acc(ap, p.produtoId, mlr, peso); acc(ag, "g", mlr, peso); }
+        if (peso > 0) { acc(ac, chaveDe(p.clienteId), mlr, peso); acc(ap, p.produtoId, mlr, peso); acc(ag, "g", mlr, peso); }
         if (mlr < 0 && peso > 0) negativos.push({
           cliente: nomeDe(p.clienteId), produto: nomeProd.get(p.produtoId) ?? "?", mlr,
           preco: p.precoAtual === null ? null : Number(p.precoAtual), minimo: p.precoMinimo === null ? null : Number(p.precoMinimo), valor: peso,
@@ -76,15 +78,21 @@ export async function dadosVendas(escopo: Escopo, filtro: { ano?: number; mes?: 
       negativos = negativos.sort((a, b) => b.valor - a.valor).slice(0, 15);
     }
 
-    const rankingClientes: (LinhaRanking & { codigo: string | null; vendedor: string | null })[] = cliAtual.map((c) => ({
-      id: c.clienteId, nome: nomeDe(c.clienteId), codigo: nomeCli.get(c.clienteId)?.codigo ?? null,
-      vendedor: nomeCli.get(c.clienteId)?.vendedor?.nome ?? null,
-      valor: Number(c._sum.valor ?? 0), quantidade: Number(c._sum.quantidade ?? 0), anterior: antCli.get(c.clienteId) ?? 0,
-      mlr: mlrCli.get(c.clienteId) ?? null,
+    const gAtual = somarPorGrupo(cliAtual.map((c) => ({ clienteId: c.clienteId, valor: Number(c._sum.valor ?? 0) })), nomeCli);
+    const gAnt = somarPorGrupo(cliAnt.map((c) => ({ clienteId: c.clienteId, valor: Number(c._sum.valor ?? 0) })), nomeCli);
+    const qtd = new Map<string, number>();
+    for (const c of cliAtual) qtd.set(chaveDe(c.clienteId), (qtd.get(chaveDe(c.clienteId)) ?? 0) + Number(c._sum.quantidade ?? 0));
+    const nomeGrupo = (g: { principal: string; membros: string[] }) =>
+      g.membros.length > 1 ? `${nomeCli.get(g.principal)?.grupo ?? nomeDe(g.principal)} (${g.membros.length} razões)` : nomeDe(g.principal);
+    const rankingClientes: (LinhaRanking & { codigo: string | null; vendedor: string | null })[] = [...gAtual.values()].map((g) => ({
+      id: g.principal, nome: nomeGrupo(g), codigo: g.membros.length > 1 ? null : nomeCli.get(g.principal)?.codigo ?? null,
+      vendedor: nomeCli.get(g.principal)?.vendedor?.nome ?? null,
+      valor: g.valor, quantidade: qtd.get(g.chave) ?? 0, anterior: gAnt.get(g.chave)?.valor ?? 0,
+      mlr: mlrCli.get(g.chave) ?? null,
     })).sort((a, b) => b.valor - a.valor);
-    // Clientes que compraram no mês anterior e não compraram neste
-    const pararam = cliAnt.filter((c) => !cliAtual.some((a) => a.clienteId === c.clienteId)).map((c) => ({
-      nome: nomeDe(c.clienteId), anterior: Number(c._sum.valor ?? 0),
+    // Clientes (ou grupos) que compraram no mês anterior e não compraram neste
+    const pararam = [...gAnt.values()].filter((g) => !gAtual.has(g.chave)).map((g) => ({
+      nome: nomeGrupo(g), anterior: g.valor,
     })).sort((a, b) => b.anterior - a.anterior);
 
     const rankingProdutos: LinhaRanking[] = prodAtual.map((p) => ({

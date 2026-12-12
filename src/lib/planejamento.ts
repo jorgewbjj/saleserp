@@ -6,7 +6,7 @@ export const STATUS_ESTRATEGIA: StatusEstrategia[] = ["A_FAZER", "EM_ANDAMENTO",
 export const PRIORIDADES: PrioridadeEstrategia[] = ["BAIXA", "MEDIA", "ALTA", "URGENTE"];
 
 export interface LinhaEstrategia {
-  id: string; ano: number; clienteId: string; cliente: string; codigoCliente: string | null; vendedorId: string | null; vendedor: string | null;
+  id: string; ano: number; clienteId: string; cliente: string; grupo: string | null; codigoCliente: string | null; vendedorId: string | null; vendedor: string | null;
   titulo: string; produto: string | null; descricao: string | null;
   status: StatusEstrategia; prioridade: PrioridadeEstrategia; responsaveis: string[];
   prazo: string | null; potencial: number | null; atualizadoEm: string; atualizadoPor: string | null;
@@ -15,12 +15,12 @@ export interface LinhaEstrategia {
 const selecao = {
   id: true, ano: true, clienteId: true, titulo: true, produto: true, descricao: true, status: true, prioridade: true,
   responsaveis: true, prazo: true, potencial: true, atualizadoEm: true, atualizadoPor: true, criadoEm: true,
-  cliente: { select: { razaoSocial: true, nomeCurto: true, codigo: true, vendedorId: true, vendedor: { select: { nome: true } } } },
+  cliente: { select: { razaoSocial: true, nomeCurto: true, grupo: true, codigo: true, vendedorId: true, vendedor: { select: { nome: true } } } },
 } satisfies Prisma.EstrategiaSelect;
 
 type Bruta = Prisma.EstrategiaGetPayload<{ select: typeof selecao }>;
 const paraLinha = (e: Bruta): LinhaEstrategia => ({
-  id: e.id, ano: e.ano, clienteId: e.clienteId, cliente: nomeCliente(e.cliente), codigoCliente: e.cliente.codigo,
+  id: e.id, ano: e.ano, clienteId: e.clienteId, cliente: nomeCliente(e.cliente), grupo: e.cliente.grupo, codigoCliente: e.cliente.codigo,
   vendedorId: e.cliente.vendedorId, vendedor: e.cliente.vendedor?.nome ?? null, titulo: e.titulo, produto: e.produto, descricao: e.descricao,
   status: e.status, prioridade: e.prioridade, responsaveis: e.responsaveis,
   prazo: e.prazo ? e.prazo.toISOString().slice(0, 10) : null, potencial: e.potencial === null ? null : Number(e.potencial),
@@ -99,4 +99,33 @@ export async function dadosRelatorio(escopo: Escopo, ano: number, passa: (l: Lin
   const pos = (l: LinhaEstrategia) => (l.vendedorId ? ordem.get(l.vendedorId) ?? 1e5 : 1e6);
   const filtradas = linhas.filter(passa).sort((a, b) => pos(a) - pos(b) || a.cliente.localeCompare(b.cliente));
   return { linhas: filtradas, nomeDe: (id: string) => nomes.get(id) ?? "?" };
+}
+
+/** Cliente da base do Planejamento: comprou no Relatório 12 (matriz ou Filial 2) em algum dos 2 anos antes do plano. */
+export interface ClienteBase {
+  id: string; nome: string; grupo: string | null; vendedorId: string | null; vendedor: string | null;
+  /** Faturado (Relatório 12, sem IPI) por ano: { 2025: x, 2026: y }. */
+  fat: Record<number, number>;
+}
+
+/** Todos os clientes que aparecem no Relatório 12 nos anos `ano-2` e `ano-1` (ex.: 2025 e 2026 para o plano de 2027). */
+export async function clientesBase(escopo: Escopo, ano: number): Promise<ClienteBase[]> {
+  return comEscopo(escopo, async (tx) => {
+    const vendas = await tx.vendaMensal.groupBy({ by: ["clienteId", "ano"], where: { ano: { in: [ano - 2, ano - 1] } }, _sum: { valor: true } });
+    const ids = [...new Set(vendas.map((v) => v.clienteId))];
+    const clientes = await tx.cliente.findMany({
+      where: { id: { in: ids } },
+      select: { id: true, razaoSocial: true, nomeCurto: true, grupo: true, vendedorId: true, vendedor: { select: { nome: true } } },
+    });
+    const fat = new Map<string, Record<number, number>>();
+    for (const v of vendas) {
+      const f = fat.get(v.clienteId) ?? { [ano - 2]: 0, [ano - 1]: 0 };
+      f[v.ano] += Number(v._sum.valor ?? 0);
+      fat.set(v.clienteId, f);
+    }
+    return clientes.map((c) => ({
+      id: c.id, nome: nomeCliente(c), grupo: c.grupo, vendedorId: c.vendedorId, vendedor: c.vendedor?.nome ?? null,
+      fat: fat.get(c.id) ?? { [ano - 2]: 0, [ano - 1]: 0 },
+    }));
+  });
 }

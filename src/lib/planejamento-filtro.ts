@@ -9,9 +9,11 @@ export interface FiltroPlanejamento {
   /** Responsável da tarefa ("" = todos, "ninguem" = sem responsável). */
   resp: string;
   q: string;
+  /** Quais clientes mostrar na tela: "" = todos, "com" = só com estratégia, "sem" = só sem estratégia. */
+  mostrar: string;
 }
 
-export const FILTRO_PADRAO: FiltroPlanejamento = { situacao: "todas", vendedor: "", resp: "", q: "" };
+export const FILTRO_PADRAO: FiltroPlanejamento = { situacao: "todas", vendedor: "", resp: "", q: "", mostrar: "" };
 export const FECHADAS = new Set(["CONCLUIDA", "CANCELADA"]);
 
 export const NOME_STATUS: Record<string, string> = {
@@ -19,14 +21,14 @@ export const NOME_STATUS: Record<string, string> = {
 };
 export const NOME_PRIORIDADE: Record<string, string> = { BAIXA: "Baixa", MEDIA: "Média", ALTA: "Alta", URGENTE: "Urgente" };
 
-const normalizar = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+export const normalizar = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
 export function lerFiltro(sp: Record<string, string | string[] | undefined> | URLSearchParams): FiltroPlanejamento {
   const get = (k: string) => {
     const v = sp instanceof URLSearchParams ? sp.get(k) : sp[k];
     return (Array.isArray(v) ? v[0] : v) ?? "";
   };
-  return { situacao: get("situacao") || "todas", vendedor: get("vendedor"), resp: get("resp"), q: get("q") };
+  return { situacao: get("situacao") || "todas", vendedor: get("vendedor"), resp: get("resp"), q: get("q"), mostrar: ["com", "sem"].includes(get("mostrar")) ? get("mostrar") : "" };
 }
 
 export function filtroParaQuery(f: FiltroPlanejamento, ano: number) {
@@ -35,6 +37,7 @@ export function filtroParaQuery(f: FiltroPlanejamento, ano: number) {
   if (f.vendedor) p.set("vendedor", f.vendedor);
   if (f.resp) p.set("resp", f.resp);
   if (f.q.trim()) p.set("q", f.q.trim());
+  if (f.mostrar) p.set("mostrar", f.mostrar);
   return p.toString();
 }
 
