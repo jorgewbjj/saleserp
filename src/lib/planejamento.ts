@@ -106,26 +106,46 @@ export interface ClienteBase {
   id: string; nome: string; grupo: string | null; vendedorId: string | null; vendedor: string | null;
   /** Faturado (Relatório 12, sem IPI) por ano: { 2025: x, 2026: y }. */
   fat: Record<number, number>;
+  /** Mesmos meses nos dois anos (jan até `ateMes`), para o crescimento: [ano-1, ano-2]. */
+  comp: [number, number];
+}
+
+/**
+ * Último mês comparável do crescimento ano-1 × ano-2: dezembro se ano-1 já fechou; senão o último mês completo
+ * de ano-1 (o mês corrente fica de fora). 0 = nada a comparar ainda.
+ */
+export function ateMesComparavel(ano: number, hoje: Date) {
+  const a = hoje.getUTCFullYear(), m = hoje.getUTCMonth() + 1;
+  if (ano - 1 < a) return 12;
+  if (ano - 1 > a) return 0;
+  return m - 1;
 }
 
 /** Todos os clientes que aparecem no Relatório 12 nos anos `ano-2` e `ano-1` (ex.: 2025 e 2026 para o plano de 2027). */
-export async function clientesBase(escopo: Escopo, ano: number): Promise<ClienteBase[]> {
+export async function clientesBase(escopo: Escopo, ano: number, ateMes: number): Promise<ClienteBase[]> {
   return comEscopo(escopo, async (tx) => {
-    const vendas = await tx.vendaMensal.groupBy({ by: ["clienteId", "ano"], where: { ano: { in: [ano - 2, ano - 1] } }, _sum: { valor: true } });
+    const vendas = await tx.vendaMensal.groupBy({ by: ["clienteId", "ano", "mes"], where: { ano: { in: [ano - 2, ano - 1] } }, _sum: { valor: true } });
     const ids = [...new Set(vendas.map((v) => v.clienteId))];
     const clientes = await tx.cliente.findMany({
       where: { id: { in: ids } },
       select: { id: true, razaoSocial: true, nomeCurto: true, grupo: true, vendedorId: true, vendedor: { select: { nome: true } } },
     });
     const fat = new Map<string, Record<number, number>>();
+    const comp = new Map<string, [number, number]>();
     for (const v of vendas) {
+      const valor = Number(v._sum.valor ?? 0);
       const f = fat.get(v.clienteId) ?? { [ano - 2]: 0, [ano - 1]: 0 };
-      f[v.ano] += Number(v._sum.valor ?? 0);
+      f[v.ano] += valor;
       fat.set(v.clienteId, f);
+      if (v.mes <= ateMes) {
+        const c = comp.get(v.clienteId) ?? [0, 0];
+        c[v.ano === ano - 1 ? 0 : 1] += valor;
+        comp.set(v.clienteId, c);
+      }
     }
     return clientes.map((c) => ({
       id: c.id, nome: nomeCliente(c), grupo: c.grupo, vendedorId: c.vendedorId, vendedor: c.vendedor?.nome ?? null,
-      fat: fat.get(c.id) ?? { [ano - 2]: 0, [ano - 1]: 0 },
+      fat: fat.get(c.id) ?? { [ano - 2]: 0, [ano - 1]: 0 }, comp: comp.get(c.id) ?? [0, 0],
     }));
   });
 }
