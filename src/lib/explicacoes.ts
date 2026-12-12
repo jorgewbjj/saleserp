@@ -33,4 +33,12 @@ export const EXPLICA = {
   mlrItem: "MLR (margem %) do cliente × produto na tabela de preço da última data base importada (hoje, não histórico).",
   fatPlanejamento: (ano: number, ultimo: boolean) => `Faturado do cliente em ${ano}${ultimo ? " até a última data base importada" : ""} no Relatório 12 (sem IPI, matriz + Filial 2).\nClientes do mesmo grupo (Clientes > Grupos) somados.`,
   clientesPlanejamento: (a: number, b: number) => `Cartões na lista com os filtros: todo cliente que aparece no Relatório 12 em ${a} ou ${b}, mais quem já tem estratégia.\nUm grupo de clientes (Clientes > Grupos) conta como 1.`,
+  crescCliente: (per: string, ant: string, grupo: string | null) => `Crescimento = compras de ${per} ÷ compras de ${ant} − 1 (12 meses completos; o mês atual não entra).\nRelatório 12, sem IPI, matriz + Filial 2.${grupo ? `\nGrupo ${grupo}: soma de todas as razões sociais do grupo.` : ""}\n"novo" = não comprou em ${ant}.`,
+  abcClasses: "A: clientes que somam os primeiros 80% do faturamento do período (o que cruza os 80% entra na A).\nB: até 95%. C: os últimos 5%.\nUm grupo de clientes (Clientes > Grupos) conta como 1.",
+  abcValor: (per: string) => `Faturado do cliente em ${per} no Relatório 12 (sem IPI, matriz + Filial 2).\nClientes do mesmo grupo somados.`,
+  abcPart: (per: string) => `Faturado do cliente em ${per} ÷ faturado de todos os clientes em ${per}.`,
+  abcAcum: (per: string) => `Soma de ${per} deste cliente e de todos acima dele no ranking ÷ faturado de todos os clientes em ${per}.`,
+  abcClassePart: (c: string, per: string) => `Soma de ${per} dos clientes da classe ${c} ÷ faturado de todos os clientes em ${per}.`,
+  abcClasseQtd: (per: string) => `Nº de clientes da classe A ÷ nº de clientes que compraram em ${per}.`,
+  abcCresc: (per: string, ant: string) => `Crescimento = faturado de ${per} ÷ faturado de ${ant} (mesmos meses, 1 ano antes) − 1.\nClientes do mesmo grupo somados. "novo" = não comprou em ${ant}.`,
 } as const;

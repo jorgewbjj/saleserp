@@ -9,7 +9,9 @@ import { FiltroSemVendedor } from "./filtro-sem-vendedor";
 import Link from "next/link";
 import { nomeCliente } from "@/lib/nome-curto";
 import { normalizarNome } from "@/lib/importacao/texto";
-import { dica } from "@/lib/explicacoes";
+import { dica, EXPLICA } from "@/lib/explicacoes";
+import { crescimentoPorCliente, doze as dozeCompletos, textoAnterior, textoPeriodo } from "@/lib/clientes-abc";
+import { SetaCrescimento } from "@/components/seta-crescimento";
 
 export default async function Clientes({ searchParams }: { searchParams: Promise<{ q?: string; sem?: string; ok?: string }> }) {
   const { escopo, permissoes } = await exigir("cliente.ver");
@@ -19,8 +21,10 @@ export default async function Clientes({ searchParams }: { searchParams: Promise
   const podeAlocar = permissoes.has("carteira.transferir");
   const hoje = new Date();
   const doze = { ano: hoje.getUTCFullYear() - 1, mes: hoje.getUTCMonth() + 1 };
+  const verValor = permissoes.has("faturamento.ver");
+  const perCresc = dozeCompletos(hoje);
 
-  const { clientes, totalSem, semNomeCurto } = await comEscopo(escopo, async (tx) => {
+  const { clientes, totalSem, semNomeCurto, cresc } = await comEscopo(escopo, async (tx) => {
     const filtro = q
       ? { OR: [{ razaoSocial: { contains: q, mode: "insensitive" as const } }, { nomeCurto: { contains: q, mode: "insensitive" as const } }, { codigo: { contains: q } }, { cnpj: { contains: q.replace(/\D/g, "") || q } }] }
       : {};
@@ -44,7 +48,10 @@ export default async function Clientes({ searchParams }: { searchParams: Promise
     }
     const totalSem = await tx.cliente.count({ where: { vendedorId: null } });
     const semNomeCurto = podeAlocar ? await tx.cliente.count({ where: { nomeCurto: null } }) : 0;
+    // Crescimento: 12 meses completos x 12 anteriores (grupo somado)
+    const cresc = verValor ? await crescimentoPorCliente(tx, perCresc) : null;
     return {
+      cresc,
       clientes: lista.map((c) => ({ ...c, vendas12m: soma.get(c.id)?.total ?? 0, ultimoMes: soma.get(c.id)?.ultimo ?? null }))
         .sort((a, b) => b.vendas12m - a.vendas12m || nomeCliente(a).localeCompare(nomeCliente(b))),
       totalSem, semNomeCurto,
@@ -55,6 +62,8 @@ export default async function Clientes({ searchParams }: { searchParams: Promise
     : [];
   const qs = new URLSearchParams({ ...(q ? { q } : {}), ...(semVendedor ? { sem: "1" } : {}) }).toString();
   const V12 = `Soma das compras do cliente de ${rotuloMes(doze.mes === 12 ? doze.ano + 1 : doze.ano, doze.mes === 12 ? 1 : doze.mes + 1)} a ${rotuloMes(hoje.getUTCFullYear(), hoje.getUTCMonth() + 1)} (12 meses, o atual até a última data base; Relatório 12, sem IPI).`;
+  const [perTxt, antTxt] = [textoPeriodo(perCresc), textoAnterior(perCresc)];
+  const CRESC = EXPLICA.crescCliente(perTxt, antTxt, null);
   const voltar = qs ? `/clientes?${qs}` : "/clientes";
 
   return (
@@ -80,7 +89,7 @@ export default async function Clientes({ searchParams }: { searchParams: Promise
         <input type="hidden" name="voltar" value={voltar} />
         <div className="card overflow-x-auto">
           <table className="tabela tabela-cards text-sm">
-            <thead><tr><th>Código</th><th>Cliente</th><th>Prazo</th><th className="text-right"><span {...dica(V12)}>Vendas 12 meses</span></th><th>Última compra</th><th>Vendedor</th></tr></thead>
+            <thead><tr><th>Código</th><th>Cliente</th><th>Prazo</th><th className="text-right"><span {...dica(V12)}>Vendas 12 meses</span></th>{cresc && <th className="text-right"><span {...dica(CRESC)}>Cresc. 12m</span></th>}<th>Última compra</th><th>Vendedor</th></tr></thead>
             <tbody>
               {clientes.map((c) => (
                 <tr key={c.id}>
@@ -90,6 +99,7 @@ export default async function Clientes({ searchParams }: { searchParams: Promise
                     {c.grupo && <span className="block text-xs font-semibold text-indigo-700">Grupo {c.grupo}</span>}</td>
                   <td data-label="Prazo" className="whitespace-nowrap">{c.prazo ? `${c.prazo}${c.prazoMedio ? ` (${c.prazoMedio}d)` : ""}` : c.prazoMedio === 0 ? "à vista" : "—"}</td>
                   <td data-label="12 meses" {...dica(V12, true)} className="text-right tabular-nums whitespace-nowrap">{brl(c.vendas12m)}</td>
+                  {cresc && <td data-label="Cresc." className="text-right"><SetaCrescimento c={cresc.get(c.id)?.cresc ?? null} dica={dica(EXPLICA.crescCliente(perTxt, antTxt, cresc.get(c.id)?.grupo ? c.grupo : null), true)} /></td>}
                   <td data-label="Última">{c.ultimoMes ? rotuloMes(c.ultimoMes.ano, c.ultimoMes.mes) : "—"}</td>
                   <td className="cheia">
                     {podeAlocar ? (
@@ -101,7 +111,7 @@ export default async function Clientes({ searchParams }: { searchParams: Promise
                   </td>
                 </tr>
               ))}
-              {clientes.length === 0 && <tr><td colSpan={6} className="text-slate-500">Nenhum cliente encontrado.</td></tr>}
+              {clientes.length === 0 && <tr><td colSpan={cresc ? 7 : 6} className="text-slate-500">Nenhum cliente encontrado.</td></tr>}
             </tbody>
           </table>
         </div>
