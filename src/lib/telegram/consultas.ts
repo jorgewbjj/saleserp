@@ -47,7 +47,8 @@ const PERMISSOES_DE_LEITURA = (Object.keys(PERMISSOES) as Permissao[]).filter((p
 export type UsuarioDoContexto = Prisma.UsuarioGetPayload<{ select: typeof SELECAO_USUARIO }>;
 
 export function montarContexto(u: UsuarioDoContexto, escopo: Escopo): Contexto {
-  const tecnico = semValoresPorTipo(u.vendedor?.tipo);
+  // Administrador nunca tem a trava, mesmo marcado como técnico na Equipe (pedido do Jorge, 2026-12-13)
+  const tecnico = u.papel !== "ADMIN" && semValoresPorTipo(u.vendedor?.tipo);
   const permissoes = permissoesEfetivas(u);
   if (u.telegramAcessoTotal) for (const p of PERMISSOES_DE_LEITURA) permissoes.add(p);
   if (tecnico) {
