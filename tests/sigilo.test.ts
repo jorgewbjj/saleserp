@@ -14,7 +14,7 @@ const escopoCarteira = { tudo: false as const, vendedorIds: ["v1"] };
 
 describe("técnico e laboratório não veem valores no Telegram", () => {
   for (const tipo of ["TECNICO", "LABORATORIO"]) {
-    for (const papel of ["VENDEDOR", "GERENTE", "DIRETOR", "ADMIN"] as Papel[]) {
+    for (const papel of ["VENDEDOR", "GERENTE", "DIRETOR", "FINANCEIRO", "FATURAMENTO"] as Papel[]) {
       it(`${tipo} com papel ${papel}, mesmo com acesso total e permissões extras, fica sem valores`, () => {
         const ctx = montarContexto(usuario(tipo, papel, true, ["margem.ver", "faturamento.ver"]), escopoCarteira as never);
         expect(ctx.tecnico).toBe(true);
@@ -33,6 +33,14 @@ describe("técnico e laboratório não veem valores no Telegram", () => {
     for (const f of LISTA_FERRAMENTAS) {
       if (f.permissao === "acesso_total" || PERMISSOES_DE_VALORES.includes(f.permissao as never)) expect(ferramentaLiberada(ctx, f)).toBe(false);
     }
+  });
+
+  it("administrador marcado como técnico (Jorge) vê tudo", () => {
+    const ctx = montarContexto(usuario("TECNICO", "ADMIN", true), escopoCarteira as never);
+    expect(ctx.tecnico).toBe(false);
+    expect(ctx.acessoTotal).toBe(true);
+    for (const p of PERMISSOES_DE_VALORES) expect(ctx.permissoes.has(p)).toBe(true);
+    expect(LISTA_FERRAMENTAS.filter((f) => ferramentaLiberada(ctx, f)).map((f) => f.definicao.name)).toContain("consulta_sql");
   });
 
   it("vendedor comum com acesso total continua com tudo", () => {
