@@ -20,7 +20,7 @@ import {
   textoAjuda, textoFaturado, textoProgramado, textoTarefas, type Contexto,
 } from "./consultas";
 import { ehComandoGrupo, enviarAgendaGrupo, gravarGrupo, lerGrupo } from "./agenda-grupo";
-import { AVISOS, avisarProgramadosNovos, avisoLigado, enviarManha, enviarResumo, lerHorarios } from "./avisos";
+import { AVISOS, avisarProgramadosNovos, avisoLigado, enviarManha, enviarResumo, lerHorarios, registrarConversa } from "./avisos";
 
 const NAO_VINCULADO =
   "Este Telegram ainda não está ligado ao Sales ERP.\n\n" +
@@ -29,6 +29,7 @@ const NAO_VINCULADO =
 // ---------- Respostas ----------
 
 async function responderComando(ctx: Contexto, texto: string, chatId: bigint, respondeA?: number): Promise<string> {
+  registrarConversa(ctx.usuario.id);
   // "Responder" numa cobrança de amostra: atualiza aquela amostra
   const amostraRespondida = await amostraDaMensagem(ctx.usuario.id, respondeA);
   if (amostraRespondida) {

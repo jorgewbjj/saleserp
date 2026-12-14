@@ -5,7 +5,7 @@
  */
 import { comEscopo, prisma, ESCOPO_SISTEMA } from "../db";
 import { chave } from "../dias-uteis";
-import { enviarRegistrado } from "./avisos";
+import { enviarRegistrado, jaFalouHoje } from "./avisos";
 import type { Contexto } from "./consultas";
 import { agoraSP, esc } from "./formato";
 import { extrairJson } from "./ia";
@@ -17,10 +17,13 @@ const RESPONDE_ATE_MIN = 13 * 60;
 const chavePergunta = (hoje: Date, usuarioId: string) => `agenda_pergunta:${chave(hoje)}:${usuarioId}`;
 const chaveResposta = (hoje: Date, usuarioId: string) => `agenda_resposta:${chave(hoje)}:${usuarioId}`;
 
-export const TEXTO_PERGUNTA =
-  "☀️ <b>Bom dia!</b> Qual é a sua programação de hoje?\n\n" +
+const EXPLICA_PERGUNTA =
   "Mande a <b>empresa</b> e o <b>assunto</b> de cada visita, uma por linha (pode ser áudio). Exemplo:\n" +
   "<i>Karsten - apresentar TS 1079\nMalwee - cobrar retorno da amostra</i>";
+
+/** Com "Bom dia" só se for a primeira mensagem do dia para a pessoa (regra do Jorge: não repetir). */
+export const textoPergunta = (saudar: boolean) =>
+  (saudar ? "☀️ <b>Bom dia!</b> Qual é a sua programação de hoje?" : "📅 Qual é a sua programação de hoje?") + "\n\n" + EXPLICA_PERGUNTA;
 
 /**
  * Manda a pergunta (uma vez por dia) para quem tem a opção ligada e uma pessoa da Equipe ligada ao usuário.
@@ -39,7 +42,7 @@ export async function perguntarAgenda(hoje: Date) {
   for (const u of lista) {
     if (comAgenda.has(u.vendedorId!)) continue;
     try {
-      if (!(await enviarRegistrado({ usuarioId: u.id, chatId: u.telegramChatId! }, "agenda_pergunta", TEXTO_PERGUNTA, { chave: chavePergunta(hoje, u.id) }))) n++;
+      if (!(await enviarRegistrado({ usuarioId: u.id, chatId: u.telegramChatId! }, "agenda_pergunta", textoPergunta(!(await jaFalouHoje(u.id, hoje))), { chave: chavePergunta(hoje, u.id) }))) n++;
     } catch (e) {
       console.warn("[telegram] pergunta da agenda falhou:", (e as Error).message);
     }

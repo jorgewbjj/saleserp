@@ -42,6 +42,41 @@ export async function lerHorarios(): Promise<Horarios> {
   return { manha: v.manha ?? HORARIOS_PADRAO.manha, resumo: v.resumo ?? HORARIOS_PADRAO.resumo, amostras: v.amostras ?? HORARIOS_PADRAO.amostras, grupo: v.grupo ?? HORARIOS_PADRAO.grupo };
 }
 
+// ---------- Já falou com a pessoa hoje? ----------
+
+/** Quem mandou mensagem ao bot desde que o servidor subiu (usuarioId -> quando). Complementa o banco. */
+const g = globalThis as unknown as { __telegramUltimaConversa?: Map<string, number> };
+const ultimaConversa = (g.__telegramUltimaConversa ??= new Map());
+
+/** Chamado quando a pessoa escreve ou manda áudio ao bot (conversa particular). */
+export function registrarConversa(usuarioId: string, quando = new Date()) {
+  ultimaConversa.set(usuarioId, quando.getTime());
+}
+
+/** Registro de "nada a avisar" de manhã: não saiu mensagem nenhuma. */
+const SEM_AVISO = "(nada a avisar)";
+
+/** Início do dia `hoje` em São Paulo (UTC-3, sem horário de verão). */
+export const inicioDoDiaSP = (hoje: Date) => new Date(`${chave(hoje)}T00:00:00-03:00`);
+
+/**
+ * Regra do Jorge: se o bot já deu bom dia ou já conversou com a pessoa hoje, a próxima mensagem não repete o "bom dia".
+ * Conta: mensagem enviada hoje (aviso da manhã, pergunta da programação, manual…), pergunta feita à IA hoje
+ * ou mensagem da pessoa ao bot hoje.
+ */
+export async function jaFalouHoje(usuarioId: string, hoje: Date) {
+  const desde = inicioDoDiaSP(hoje);
+  if ((ultimaConversa.get(usuarioId) ?? 0) >= desde.getTime()) return true;
+  const [envio, pergunta] = await Promise.all([
+    prisma.telegramEnvio.findFirst({
+      where: { usuarioId, ok: true, criadoEm: { gte: desde }, NOT: { texto: SEM_AVISO } },
+      select: { id: true },
+    }),
+    prisma.iaPergunta.findFirst({ where: { usuarioId, criadoEm: { gte: desde } }, select: { id: true } }),
+  ]);
+  return Boolean(envio || pergunta);
+}
+
 // ---------- Envio com registro ----------
 
 /** Envia e registra. Com `chave`, o mesmo aviso nunca sai duas vezes (ex.: reinício do servidor). */
@@ -71,7 +106,8 @@ const DIAS = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sáb
 
 // ---------- Manhã ----------
 
-export async function textoManha(ctx: Contexto, hoje: Date) {
+/** `saudar` = false quando já falou com a pessoa hoje: abre só com o dia, sem "Bom dia". */
+export async function textoManha(ctx: Contexto, hoje: Date, saudar = true) {
   const blocos: string[] = [];
   if (avisoLigado(ctx, "aniversarios")) {
     const lista = (await aniversariantes(ctx.escopo, hoje, 0));
@@ -87,7 +123,9 @@ export async function textoManha(ctx: Contexto, hoje: Date) {
   }
   if (!blocos.length) return null;
   const nome = esc(ctx.usuario.nome.trim().split(/\s+/)[0]);
-  return [`☀️ <b>Bom dia, ${nome}!</b> ${DIAS[hoje.getUTCDay()]}, ${dataBR(hoje)}`, ...blocos].join("\n\n");
+  const dia = `${DIAS[hoje.getUTCDay()]}, ${dataBR(hoje)}`;
+  const topo = saudar ? `☀️ <b>Bom dia, ${nome}!</b> ${dia}` : `📅 <b>${dia[0].toUpperCase()}${dia.slice(1)}</b>`;
+  return [topo, ...blocos].join("\n\n");
 }
 
 export async function enviarManha(hoje: Date) {
@@ -98,9 +136,9 @@ export async function enviarManha(hoje: Date) {
     try {
       const ctx = await contextoPorUsuario(u.id);
       if (!ctx) continue;
-      const texto = await textoManha(ctx, hoje);
+      const texto = await textoManha(ctx, hoje, !(await jaFalouHoje(u.id, hoje)));
       // Nada a avisar: registra mesmo assim para não recalcular a cada minuto
-      if (!texto) { await prisma.telegramEnvio.create({ data: { usuarioId: u.id, tipo: "manha", texto: "(nada a avisar)", ok: true, chave: k } }); continue; }
+      if (!texto) { await prisma.telegramEnvio.create({ data: { usuarioId: u.id, tipo: "manha", texto: SEM_AVISO, ok: true, chave: k } }); continue; }
       if (!(await enviarRegistrado({ usuarioId: u.id, chatId: u.telegramChatId! }, "manha", texto, { chave: k }))) n++;
     } catch (e) {
       console.warn("[telegram] aviso da manhã falhou:", (e as Error).message);
