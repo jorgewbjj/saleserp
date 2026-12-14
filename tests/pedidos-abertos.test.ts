@@ -71,3 +71,34 @@ describe("Relatório de pedidos em aberto", () => {
     expect(r.avisos.length).toBeGreaterThan(0);
   });
 });
+
+describe("relatório de pedidos sem nenhum pedido", () => {
+  // Posições iguais às do PDF real sem pedidos (o título vem sem "EM ABERTO")
+  const vazio: LinhaPos[][] = [[
+    L(["MATRIZ", 24], ["BASE:", 622], ["14/12/2026", 660]),
+    L(["Informação", 754]),
+    L(["RELATÓRIO DE PEDIDOS POR PERÍODO DE 14/12/2026 A 30/12/2026", 24]),
+    L(["I", 731], ["Interna", 754]),
+    L(["14/12/2026", 24], ["09:15:57", 72], ["FRETE ESPECIAL:", 156], ["REPRESENTANTE:", 352], ["NUCLEO SUL", 441], ["PAGINA:", 623], ["1", 665]),
+    L(["0,00", 369], ["0,00", 472], ["0", 602], ["0", 813]),
+    L(["Total Geral", 207], ["0,00", 316], ["0,00", 369], ["0,00", 413], ["0,00", 472], ["0", 604]),
+    L(["Posições:", 75], ["0,0", 142], ["Peso Bruto", 207], ["0,00", 316]),
+  ]];
+
+  it("é reconhecido e marcado como vazio", () => {
+    expect(ehRelatorioPedidos(vazio)).toBe(true);
+    const rel = lerPedidosAbertos(vazio);
+    expect(rel.pedidos).toHaveLength(0);
+    expect(rel.vazio).toBe(true);
+    expect(rel.periodoInicio).toBe("2026-12-14");
+    expect(rel.periodoFim).toBe("2026-12-30");
+    expect(rel.avisos).toHaveLength(0);
+  });
+
+  it("sem pedidos mas com Total Geral diferente de zero não é vazio (erro de leitura)", () => {
+    const pag = vazio[0].map((l) => (l[0]?.s === "Total Geral"
+      ? L(["Total Geral", 207], ["10,00", 316], ["500,00", 369], ["0,00", 413], ["500,00", 472])
+      : l));
+    expect(lerPedidosAbertos([pag]).vazio).toBe(false);
+  });
+});

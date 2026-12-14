@@ -46,6 +46,8 @@ export interface RelatorioPedidos {
   pedidos: PedidoAberto[];
   /** Conferências com os totais impressos no relatório */
   totalGeral: { valor: number; ipi: number; total: number } | null;
+  /** Relatório sem nenhum pedido (Total Geral zerado): vale como "programado vazio". */
+  vazio?: boolean;
   avisos: string[];
 }
 
@@ -65,8 +67,15 @@ function numeros(l: LinhaPos) {
   return l.filter((i) => RE_NUM.test(i.s)).map((i) => num(i.s));
 }
 
+/**
+ * Título com pedidos: "...PEDIDOS EM ABERTO...". Quando não há nenhum pedido o sistema imprime
+ * só "RELATÓRIO DE PEDIDOS POR PERÍODO DE ... A ..." (sem "EM ABERTO"): também vale.
+ */
 export function ehRelatorioPedidos(paginas: LinhaPos[][]) {
-  return paginas.slice(0, 1).flat().some((l) => l.some((i) => /PEDIDOS EM ABERTO/i.test(i.s)));
+  return paginas.slice(0, 1).flat().some((l) => {
+    const t = l.map((i) => i.s).join(" ");
+    return /PEDIDOS EM ABERTO/i.test(t) || /RELAT[OÓ]RIO DE PEDIDOS POR PER[IÍ]ODO/i.test(t);
+  });
 }
 
 export function lerPedidosAbertos(paginas: LinhaPos[][]): RelatorioPedidos {
@@ -159,5 +168,8 @@ export function lerPedidosAbertos(paginas: LinhaPos[][]): RelatorioPedidos {
     ja.valor = centavos(ja.valor + p.valor); ja.ipi = centavos(ja.ipi + p.ipi); ja.total = centavos(ja.total + p.total);
   }
   rel.pedidos = [...porNumero.values()];
+  // Sem pedidos só é "vazio" se o próprio relatório disser Total Geral 0,00 (senão é erro de leitura)
+  rel.vazio = rel.pedidos.length === 0 && rel.totalGeral !== null && Math.abs(rel.totalGeral.valor ?? 0) < 0.005
+    && Math.abs(rel.totalGeral.total ?? 0) < 0.005;
   return rel;
 }
