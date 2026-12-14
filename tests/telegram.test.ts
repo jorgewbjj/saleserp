@@ -65,3 +65,16 @@ describe("bot do Telegram: resposta da IA", async () => {
     expect(htmlTelegram("<b>aberto sem fechar")).toBe("aberto sem fechar");
   });
 });
+
+describe("bot do Telegram: bom dia uma vez só", () => {
+  it("pergunta da programação só dá bom dia se for a 1ª mensagem do dia", async () => {
+    const { textoPergunta } = await import("@/lib/telegram/agenda-dia");
+    expect(textoPergunta(true)).toMatch(/Bom dia/);
+    expect(textoPergunta(false)).not.toMatch(/bom dia/i);
+    expect(textoPergunta(false)).toMatch(/programação de hoje/);
+  });
+  it("início do dia em São Paulo", async () => {
+    const { inicioDoDiaSP } = await import("@/lib/telegram/avisos");
+    expect(inicioDoDiaSP(new Date("2026-12-14T00:00:00Z")).toISOString()).toBe("2026-12-14T03:00:00.000Z");
+  });
+});
