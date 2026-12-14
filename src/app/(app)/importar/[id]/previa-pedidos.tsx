@@ -27,6 +27,12 @@ export function PreviaPedidos({ id, arquivo, status, rel }: {
         Pedidos em aberto de {dataBR(rel.periodoInicio)} a {dataBR(rel.periodoFim)} · base {dataBR(rel.base)} ·
         representante {rel.representante ?? "—"} · {rel.paginas} página(s) · {rel.pedidos.length} pedidos
       </p>
+      {rel.pedidos.length === 0 && (
+        <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+          <b>Este relatório não tem nenhum pedido em aberto</b> (Total Geral R$ 0,00). Ao gravar, o programado do período fica vazio:
+          os pedidos que estavam gravados saem do programado (contam como faturados), como em qualquer reimportação.
+        </div>
+      )}
       <p className={`text-sm font-medium ${confere ? "text-emerald-700" : "text-amber-700"}`}>
         {confere ? "A soma dos itens confere com os totais por cliente e o Total Geral do relatório." : `${rel.avisos.length} aviso(s) na conferência das somas.`}
       </p>

@@ -77,7 +77,8 @@ export async function gerarPrevia(params: {
       throw new ErroLeitura("Este PDF não parece o Relatório de pedidos em aberto (não achei o título “PEDIDOS EM ABERTO”).", diagnosticoPdf(params.arquivoNome, paginas));
     }
     const rel = lerPedidosAbertos(paginas);
-    if (!rel.pedidos.length) throw new ErroLeitura("Achei o relatório, mas nenhum pedido.", diagnosticoPdf(params.arquivoNome, paginas));
+    // Relatório sem nenhum pedido (Total Geral 0,00) é aceito: o programado fica vazio, como numa reimportação normal
+    if (!rel.pedidos.length && !rel.vazio) throw new ErroLeitura("Achei o relatório, mas nenhum pedido (e o Total Geral não está zerado).", diagnosticoPdf(params.arquivoNome, paginas));
     const comparacao = await comEscopo(ESCOPO_SISTEMA, (tx) => compararPedidos(tx, rel));
     // Mesmo relatório de novo (nada muda): descarta sozinho
     return prisma.importacao.create({
