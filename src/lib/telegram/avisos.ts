@@ -157,7 +157,7 @@ export async function enviarResumo(hoje: Date) {
     try {
       const ctx = await contextoPorUsuario(u.id);
       if (!ctx || !avisoLigado(ctx, "resumo")) continue;
-      const texto = await textoFaturado(ctx, hoje, "🌙 Resumo do dia");
+      const texto = await textoFaturado(ctx, hoje, "🌙 Resumo do dia", false); // sem "Por vendedor": evita desconforto entre vendedores (pedido do Jorge)
       if (!(await enviarRegistrado({ usuarioId: u.id, chatId: u.telegramChatId! }, "resumo", texto, { chave: k }))) n++;
     } catch (e) {
       console.warn("[telegram] resumo falhou:", (e as Error).message);
