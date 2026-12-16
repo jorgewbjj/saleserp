@@ -111,9 +111,9 @@ export function textoAjuda(ctx: Contexto | null) {
 
 // ---------- Faturado ----------
 
-export async function textoFaturado(ctx: Contexto, hoje: Date, titulo?: string, porVendedor = true) {
+export async function textoFaturado(ctx: Contexto, hoje: Date, titulo?: string) {
   const ano = hoje.getUTCFullYear(), mes = hoje.getUTCMonth() + 1;
-  const { painel: p, ranking } = await dadosPainel(ctx.escopo, ano, mes, hoje);
+  const { painel: p } = await dadosPainel(ctx.escopo, ano, mes, hoje);
   const quem = ctx.escopo.tudo ? "Empresa" : "Sua carteira";
   const temMeta = p.meta > 0;
   const fonte = p.dataFonte
@@ -135,10 +135,7 @@ export async function textoFaturado(ctx: Contexto, hoje: Date, titulo?: string, 
   if (p.forecast !== null) linhas.push(`Forecast: ${brl(p.forecast)}${temMeta ? ` (${pct(p.forecastPct)})` : ""}`);
   linhas.push(`Programado: ${brl(p.programado)} <i>(não conta como atingido)</i>`);
   linhas.push(`Dias úteis: ${p.diasUteisDecorridos} de ${p.diasUteisTotal}${fonte}`);
-  if (porVendedor && ctx.escopo.tudo && ranking.length) {
-    linhas.push("", "<b>Por vendedor</b>");
-    linhas.push(listar(ranking, (r) => `• ${esc(r.nome)}: ${brl(r.faturado)}${r.meta > 0 ? ` (${pct(r.pct)})` : ""}`, 12));
-  }
+  // Sem "Por vendedor" (pedido do Jorge 2026-12-16): só o total, para não gerar desconforto entre vendedores.
   return linhas.join("\n");
 }
 
