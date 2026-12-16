@@ -137,23 +137,24 @@ export async function clientesBase(escopo: Escopo, ano: number, ateMes: number, 
   return comEscopo(escopo, async (tx) => {
     const anos = [...new Set([ano - 2, ano - 1, ...anosFat])];
     const vendas = await tx.vendaMensal.groupBy({ by: ["clienteId", "ano", "mes"], where: { ano: { in: anos } }, _sum: { valor: true } });
-    // Margem: MLR de cada cliente × produto na última data base, ponderado pelo valor vendido no ano `anoMargem`
+    // Margem: MLR mais recente de cada cliente × produto (a última data base em que o par apareceu no Relatório 12,
+    // que só traz quem comprou nos meses do relatório), ponderado pelo valor vendido no ano `anoMargem`
     const margem = new Map<string, [number, number]>();
     if (anoMargem !== null) {
-      const ult = await tx.precoCliente.aggregate({ _max: { data: true } });
-      if (ult._max.data) {
-        const [precos, vendidos] = await Promise.all([
-          tx.precoCliente.findMany({ where: { data: ult._max.data, mlr: { not: null } }, select: { clienteId: true, produtoId: true, mlr: true } }),
-          tx.vendaMensal.groupBy({ by: ["clienteId", "produtoId"], where: { ano: anoMargem }, _sum: { valor: true } }),
-        ]);
-        const mlr = new Map(precos.map((p) => [`${p.clienteId}|${p.produtoId}`, Number(p.mlr)]));
-        for (const v of vendidos) {
-          const m = mlr.get(`${v.clienteId}|${v.produtoId}`), peso = Number(v._sum.valor ?? 0);
-          if (m === undefined || peso <= 0) continue;
-          const a = margem.get(v.clienteId) ?? [0, 0];
-          a[0] += m * peso; a[1] += peso;
-          margem.set(v.clienteId, a);
-        }
+      const vendidos = await tx.vendaMensal.groupBy({ by: ["clienteId", "produtoId"], where: { ano: anoMargem }, _sum: { valor: true } });
+      const ids = [...new Set(vendidos.map((v) => v.clienteId))];
+      const precos = ids.length
+        ? await tx.$queryRaw<{ clienteId: string; produtoId: string; mlr: number }[]>`
+          SELECT DISTINCT ON (cliente_id, produto_id) cliente_id AS "clienteId", produto_id AS "produtoId", mlr::float8 AS mlr
+          FROM preco_cliente WHERE mlr IS NOT NULL AND cliente_id = ANY(${ids}) ORDER BY cliente_id, produto_id, data DESC`
+        : [];
+      const mlr = new Map(precos.map((p) => [`${p.clienteId}|${p.produtoId}`, Number(p.mlr)]));
+      for (const v of vendidos) {
+        const m = mlr.get(`${v.clienteId}|${v.produtoId}`), peso = Number(v._sum.valor ?? 0);
+        if (m === undefined || peso <= 0) continue;
+        const a = margem.get(v.clienteId) ?? [0, 0];
+        a[0] += m * peso; a[1] += peso;
+        margem.set(v.clienteId, a);
       }
     }
     const ids = [...new Set(vendas.filter((v) => v.ano === ano - 2 || v.ano === ano - 1).map((v) => v.clienteId))];
