@@ -1,17 +1,29 @@
 import type { NextRequest } from "next/server";
 import { sessaoApi } from "@/lib/api-sessao";
-import { barramento, entrar, quemEsta, sair, type AvisoMudanca, type Presenca } from "@/lib/tempo-real";
+import { barramento, entrar, focar, quemEsta, sair, type AvisoMudanca, type Presenca } from "@/lib/tempo-real";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
+
+// area=projetos: Projetos do ano; padrão: estratégias por cliente
+const canalDe = (ano: unknown, area: unknown) => `${area === "projetos" ? "projetos" : "planejamento"}:${Number(ano)}`;
+
+/** Avisa em que linha o usuário está digitando agora (ou null ao sair dela), para os outros verem "Fulano editando". */
+export async function POST(req: NextRequest) {
+  const r = await sessaoApi("cliente.ver");
+  if ("erro" in r) return r.erro;
+  const b = (await req.json().catch(() => null)) as { ano?: unknown; area?: unknown; alvo?: unknown } | null;
+  if (!b) return Response.json({ erro: "Pedido inválido." }, { status: 400 });
+  const alvo = typeof b.alvo === "string" && b.alvo.length <= 64 ? b.alvo : null;
+  focar(canalDe(b.ano, b.area), r.s.usuario.id, alvo);
+  return Response.json({ ok: true });
+}
 
 /** Server-Sent Events: avisa a tela quando outro usuário mexe no planejamento do mesmo ano. */
 export async function GET(req: NextRequest) {
   const r = await sessaoApi("cliente.ver");
   if ("erro" in r) return r.erro;
-  const ano = Number(req.nextUrl.searchParams.get("ano"));
-  // area=projetos: Projetos do ano; padrão: estratégias por cliente
-  const canal = `${req.nextUrl.searchParams.get("area") === "projetos" ? "projetos" : "planejamento"}:${ano}`;
+  const canal = canalDe(req.nextUrl.searchParams.get("ano"), req.nextUrl.searchParams.get("area"));
   const { id: usuarioId, nome } = r.s.usuario;
   const enc = new TextEncoder();
   let fechar = () => {};
@@ -22,7 +34,7 @@ export async function GET(req: NextRequest) {
         try { ctrl.enqueue(enc.encode(`event: ${evento}\ndata: ${JSON.stringify(dados)}\n\n`)); } catch { fechar(); }
       };
       const aoMudar = (a: AvisoMudanca) => { if (a.canal === canal) enviar("mudou", { id: a.id, tipo: a.tipo, por: a.por, porNome: a.porNome }); };
-      const aoPresenca = (p: Presenca) => { if (p.canal === canal) enviar("presenca", p.nomes); };
+      const aoPresenca = (p: Presenca) => { if (p.canal === canal) enviar("presenca", p.pessoas); };
       barramento.on("mudanca", aoMudar);
       barramento.on("presenca", aoPresenca);
       entrar(canal, usuarioId, nome);
