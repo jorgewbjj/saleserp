@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { exigir } from "@/lib/sessao";
 import { dadosRelatorio } from "@/lib/planejamento";
-import { filtroParaQuery, lerFiltro, NOME_PRIORIDADE, NOME_STATUS, passaFiltro } from "@/lib/planejamento-filtro";
+import { filtroParaQuery, lerFiltro, NOME_STATUS, passaFiltro } from "@/lib/planejamento-filtro";
 import { comEscopo } from "@/lib/db";
 import { Imprimir } from "./imprimir";
 
@@ -66,7 +66,7 @@ export default async function RelatorioPlanejamento({ searchParams }: { searchPa
         <thead className="table-header-group">
           <tr className="bg-slate-900 text-left text-[11px] uppercase tracking-wide text-white">
             <th className="px-2 py-1.5">Estratégia</th><th className="px-2 py-1.5">Produto</th><th className="px-2 py-1.5">Situação</th>
-            <th className="px-2 py-1.5">Prioridade</th><th className="px-2 py-1.5">Responsáveis</th><th className="px-2 py-1.5">Prazo</th>
+            <th className="px-2 py-1.5">Responsáveis</th><th className="px-2 py-1.5">Prazo</th>
             <th className="px-2 py-1.5 text-right">Potencial</th>
           </tr>
         </thead>
@@ -74,14 +74,14 @@ export default async function RelatorioPlanejamento({ searchParams }: { searchPa
           <tbody key={cliente} className="break-inside-avoid">
             {(i === 0 || todos[i - 1][1][0].vendedor !== ls[0].vendedor) && (
               <tr className="bg-indigo-900 text-white">
-                <td colSpan={7} className="px-2 py-1.5 text-sm font-extrabold">
+                <td colSpan={6} className="px-2 py-1.5 text-sm font-extrabold">
                   {ls[0].vendedor ?? "Sem vendedor"}
                   <span className="ml-2 text-xs font-normal text-indigo-200">{linhas.filter((l) => l.vendedor === ls[0].vendedor).length} estratégias</span>
                 </td>
               </tr>
             )}
             <tr className="bg-slate-100">
-              <td colSpan={7} className="px-2 py-1.5 font-extrabold">
+              <td colSpan={6} className="px-2 py-1.5 font-extrabold">
                 {cliente}<span className="ml-2 text-xs font-normal text-slate-500">{ls.filter((l) => l.status === "CONCLUIDA").length}/{ls.length} concluídas</span>
               </td>
             </tr>
@@ -93,7 +93,6 @@ export default async function RelatorioPlanejamento({ searchParams }: { searchPa
                 </td>
                 <td className="px-2 py-1.5">{l.produto ?? ""}</td>
                 <td className="px-2 py-1.5"><span className={`whitespace-nowrap rounded px-1.5 py-0.5 text-[11px] font-semibold ${COR_STATUS[l.status]}`}>{NOME_STATUS[l.status]}</span></td>
-                <td className="px-2 py-1.5">{NOME_PRIORIDADE[l.prioridade]}</td>
                 <td className="px-2 py-1.5">{l.responsaveis.map(nomeDe).join(", ")}</td>
                 <td className={`whitespace-nowrap px-2 py-1.5 ${l.prazo && l.prazo < hojeIso && l.status !== "CONCLUIDA" && l.status !== "CANCELADA" ? "font-semibold text-red-600" : ""}`}>{l.prazo ? dataBR(l.prazo) : ""}</td>
                 <td className="whitespace-nowrap px-2 py-1.5 text-right tabular-nums">{l.potencial !== null ? brl(l.potencial) : ""}</td>
