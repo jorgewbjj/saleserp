@@ -108,6 +108,8 @@ export interface ClienteBase {
   fat: Record<number, number>;
   /** Mesmos meses nos dois anos (jan até `ateMes`), para o crescimento: [ano-1, ano-2]. */
   comp: [number, number];
+  /** Margem (MLR) ponderada pelo valor vendido em `anoMargem`: [Σ mlr × valor, Σ valor] (soma por grupo no cartão). */
+  margem: [number, number];
 }
 
 /**
@@ -131,10 +133,29 @@ export function anosFaturadoPlanejamento(hoje: Date) {
  * Todos os clientes que aparecem no Relatório 12 nos anos `ano-2` e `ano-1` (ex.: 2025 e 2026 para o plano de 2027),
  * com o faturado de cada ano de `anosFat` (e de ano-2/ano-1).
  */
-export async function clientesBase(escopo: Escopo, ano: number, ateMes: number, anosFat: number[] = []): Promise<ClienteBase[]> {
+export async function clientesBase(escopo: Escopo, ano: number, ateMes: number, anosFat: number[] = [], anoMargem: number | null = null): Promise<ClienteBase[]> {
   return comEscopo(escopo, async (tx) => {
     const anos = [...new Set([ano - 2, ano - 1, ...anosFat])];
     const vendas = await tx.vendaMensal.groupBy({ by: ["clienteId", "ano", "mes"], where: { ano: { in: anos } }, _sum: { valor: true } });
+    // Margem: MLR de cada cliente × produto na última data base, ponderado pelo valor vendido no ano `anoMargem`
+    const margem = new Map<string, [number, number]>();
+    if (anoMargem !== null) {
+      const ult = await tx.precoCliente.aggregate({ _max: { data: true } });
+      if (ult._max.data) {
+        const [precos, vendidos] = await Promise.all([
+          tx.precoCliente.findMany({ where: { data: ult._max.data, mlr: { not: null } }, select: { clienteId: true, produtoId: true, mlr: true } }),
+          tx.vendaMensal.groupBy({ by: ["clienteId", "produtoId"], where: { ano: anoMargem }, _sum: { valor: true } }),
+        ]);
+        const mlr = new Map(precos.map((p) => [`${p.clienteId}|${p.produtoId}`, Number(p.mlr)]));
+        for (const v of vendidos) {
+          const m = mlr.get(`${v.clienteId}|${v.produtoId}`), peso = Number(v._sum.valor ?? 0);
+          if (m === undefined || peso <= 0) continue;
+          const a = margem.get(v.clienteId) ?? [0, 0];
+          a[0] += m * peso; a[1] += peso;
+          margem.set(v.clienteId, a);
+        }
+      }
+    }
     const ids = [...new Set(vendas.filter((v) => v.ano === ano - 2 || v.ano === ano - 1).map((v) => v.clienteId))];
     const clientes = await tx.cliente.findMany({
       where: { id: { in: ids } },
@@ -155,7 +176,7 @@ export async function clientesBase(escopo: Escopo, ano: number, ateMes: number, 
     }
     return clientes.map((c) => ({
       id: c.id, nome: nomeCliente(c), grupo: c.grupo, vendedorId: c.vendedorId, vendedor: c.vendedor?.nome ?? null,
-      fat: fat.get(c.id) ?? { [ano - 2]: 0, [ano - 1]: 0 }, comp: comp.get(c.id) ?? [0, 0],
+      fat: fat.get(c.id) ?? { [ano - 2]: 0, [ano - 1]: 0 }, comp: comp.get(c.id) ?? [0, 0], margem: margem.get(c.id) ?? [0, 0],
     }));
   });
 }
