@@ -4,6 +4,8 @@ import { prisma } from "../db";
 import { ALFABETO_CODIGO } from "./formato";
 
 export const VALIDADE_CODIGO_MIN = 30;
+/** Código gerado pelo administrador para outra pessoa: dura mais, para dar tempo de mandar e a pessoa abrir. */
+export const VALIDADE_CODIGO_ADMIN_MIN = 24 * 60;
 
 export function novoCodigo() {
   let s = "";
@@ -11,14 +13,14 @@ export function novoCodigo() {
   return s;
 }
 
-/** Gera (ou troca) o código do usuário. Vale 30 minutos e só uma vez. */
-export async function gerarCodigo(usuarioId: string) {
+/** Gera (ou troca) o código do usuário. Vale 30 minutos (ou o tempo pedido) e só uma vez. */
+export async function gerarCodigo(usuarioId: string, validadeMin = VALIDADE_CODIGO_MIN) {
   for (let tentativa = 0; tentativa < 5; tentativa++) {
     const codigo = novoCodigo();
     try {
       await prisma.usuario.update({
         where: { id: usuarioId },
-        data: { telegramCodigo: codigo, telegramCodigoExpira: new Date(Date.now() + VALIDADE_CODIGO_MIN * 60_000) },
+        data: { telegramCodigo: codigo, telegramCodigoExpira: new Date(Date.now() + validadeMin * 60_000) },
       });
       return codigo;
     } catch (e) {

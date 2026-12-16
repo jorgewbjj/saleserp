@@ -8,7 +8,7 @@ import { COMANDOS } from "@/lib/telegram/formato";
 import { lerGrupo } from "@/lib/telegram/agenda-grupo";
 import { iaLigada, limiteDiario, modeloAtual, provedor } from "@/lib/telegram/ia";
 import {
-  confirmarGrupo, definirAcessoTotal, definirPerguntaAgenda, enviarAgendaAgora, removerGrupo, desligarMeuTelegram, desligarTelegramDe, enviarAvisoManual, gerarMeuCodigo, salvarHorarios, salvarMeusAvisos,
+  confirmarGrupo, definirAcessoTotal, definirPerguntaAgenda, enviarAgendaAgora, removerGrupo, desligarMeuTelegram, desligarTelegramDe, enviarAvisoManual, gerarCodigoDe, gerarMeuCodigo, salvarHorarios, salvarMeusAvisos,
 } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -35,7 +35,7 @@ export default async function Telegram({ searchParams }: { searchParams: Promise
       ? prisma.usuario.findMany({
           where: { ativo: true },
           orderBy: [{ papel: "asc" }, { nome: "asc" }],
-          select: { id: true, nome: true, papel: true, telegramAcessoTotal: true, telegramPerguntaAgenda: true, telegramChatId: true, telegramNome: true, telegramVinculadoEm: true, vendedor: { select: { nome: true } } },
+          select: { id: true, nome: true, papel: true, telegramAcessoTotal: true, telegramPerguntaAgenda: true, telegramChatId: true, telegramNome: true, telegramVinculadoEm: true, telegramCodigo: true, telegramCodigoExpira: true, vendedor: { select: { nome: true } } },
         })
       : Promise.resolve([]),
     lerHorarios(),
@@ -47,6 +47,7 @@ export default async function Telegram({ searchParams }: { searchParams: Promise
       : Promise.resolve([]),
   ]);
   const ligados = pessoas.filter((p) => p.telegramChatId);
+  const agora = new Date();
   const ia = iaLigada();
   const inicioMes = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), 1));
   const [usoIa, ultimasPerguntas] = admin && ia
@@ -243,7 +244,9 @@ export default async function Telegram({ searchParams }: { searchParams: Promise
             </details>
           )}
           <p className="text-sm text-slate-500">
-            <b>Acesso total no bot</b>: a pessoa vê a empresa toda e pode perguntar qualquer coisa à IA (só leitura, sem limite diário),
+            <b>Gerar código</b>: para quem ainda não ligou o Telegram, gere aqui o código e mande o link (ou o código) para a pessoa,
+            por exemplo pelo WhatsApp. Ela toca no link, depois em Iniciar, e fica ligada. Vale 24 horas e só uma vez.
+            <br /><b>Acesso total no bot</b>: a pessoa vê a empresa toda e pode perguntar qualquer coisa à IA (só leitura, sem limite diário),
             mesmo sendo vendedor ou técnico. Vale também para os avisos dela. Não muda nada nas telas do sistema.
             <br /><b>Pergunta a programação do dia</b>: nos dias úteis, no horário do aviso da manhã, o bot pergunta empresa e assunto
             das visitas de hoje; a resposta (texto ou áudio, até 13h) é gravada na agenda da pessoa.
@@ -256,7 +259,36 @@ export default async function Telegram({ searchParams }: { searchParams: Promise
                   <tr key={p.id}>
                     <td data-label="Usuário" className="principal">{p.nome}{p.vendedor ? <span className="text-xs text-slate-400"> · {p.vendedor.nome}</span> : null}</td>
                     <td data-label="Papel">{NOME_PAPEL[p.papel]}</td>
-                    <td data-label="Telegram">{p.telegramChatId ? `✅ ${p.telegramNome ?? "ligado"}` : <span className="text-slate-400">não ligado</span>}</td>
+                    <td data-label="Telegram">
+                      {p.telegramChatId ? `✅ ${p.telegramNome ?? "ligado"}` : (() => {
+                        const cod = p.telegramCodigo && p.telegramCodigoExpira && p.telegramCodigoExpira > agora ? p.telegramCodigo : null;
+                        if (!cod) {
+                          return (
+                            <span className="inline-flex flex-wrap items-center gap-2">
+                              <span className="text-slate-400">não ligado</span>
+                              {configurado && (
+                                <form action={gerarCodigoDe} className="inline">
+                                  <input type="hidden" name="id" value={p.id} />
+                                  <button className="text-sm text-blue-600 hover:underline" title="Gera um código para mandar à pessoa (vale 24 horas, uma vez)">Gerar código</button>
+                                </form>
+                              )}
+                            </span>
+                          );
+                        }
+                        const link = linkBot ? `${linkBot}?start=${cod}` : null;
+                        const textoZap = `Olá, ${p.nome.split(" ")[0]}! Para ligar o Telegram ao sistema da Hanier, ${link ? `toque neste link e depois em Iniciar: ${link}` : `abra o bot no Telegram e mande o código ${cod}`}`;
+                        return (
+                          <span className="block space-y-0.5">
+                            <span className="font-mono font-bold tracking-widest">{cod}</span>
+                            {link && <span className="block select-all break-all text-xs text-slate-500">{link}</span>}
+                            <span className="flex flex-wrap gap-3 text-xs">
+                              <a className="text-green-700 hover:underline" href={`https://wa.me/?text=${encodeURIComponent(textoZap)}`} target="_blank" rel="noreferrer">Mandar pelo WhatsApp</a>
+                              <span className="text-slate-400">vale até {dataHora(p.telegramCodigoExpira!)}</span>
+                            </span>
+                          </span>
+                        );
+                      })()}
+                    </td>
                     <td data-label="Acesso total no bot">
                       <form action={definirAcessoTotal} className="inline">
                         <input type="hidden" name="id" value={p.id} />
