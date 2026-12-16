@@ -6,6 +6,7 @@ import type { Papel } from "@prisma/client";
  * ficam em Usuario.permissoesExtra / permissoesRemovidas.
  */
 export const PERMISSOES = {
+  "dados.empresa_toda": "Ver os números da empresa toda (todas as carteiras)",
   "painel.ver": "Ver painel de metas e faturamento",
   "cliente.ver": "Ver clientes",
   "cliente.editar": "Criar e editar clientes",
@@ -37,7 +38,7 @@ export const PERMISSOES_POR_PAPEL: Record<Papel, readonly Permissao[]> = {
   GERENTE: [
     "painel.ver", "cliente.ver", "cliente.editar", "faturamento.ver",
     "programacao.ver", "programacao.editar", "meta.ver", "margem.ver",
-    "agenda.ver", "agenda.editar", "telegram.avisar",
+    "agenda.ver", "agenda.editar", "telegram.avisar", "dados.empresa_toda",
   ],
   VENDEDOR: [
     "painel.ver", "cliente.ver", "cliente.editar", "faturamento.ver",
@@ -46,23 +47,12 @@ export const PERMISSOES_POR_PAPEL: Record<Papel, readonly Permissao[]> = {
   FINANCEIRO: [
     "painel.ver", "cliente.ver", "faturamento.ver", "programacao.ver",
     "meta.ver", "margem.ver", "financeiro.ver", "importacao.executar", "agenda.ver",
+    "dados.empresa_toda",
   ],
   FATURAMENTO: [
     "cliente.ver", "faturamento.ver", "programacao.ver", "programacao.editar",
-    "importacao.executar", "agenda.ver", "agenda.editar",
+    "importacao.executar", "agenda.ver", "agenda.editar", "dados.empresa_toda",
   ],
-};
-
-/** Escopo de dados: quais carteiras o papel enxerga. */
-export type TipoEscopo = "TUDO" | "CARTEIRA";
-
-export const ESCOPO_POR_PAPEL: Record<Papel, TipoEscopo> = {
-  ADMIN: "TUDO",
-  DIRETOR: "TUDO",
-  FINANCEIRO: "TUDO",
-  FATURAMENTO: "TUDO",
-  GERENTE: "TUDO",
-  VENDEDOR: "CARTEIRA",
 };
 
 export const NOME_PAPEL: Record<Papel, string> = {

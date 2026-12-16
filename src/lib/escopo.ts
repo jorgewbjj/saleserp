@@ -1,14 +1,20 @@
 import type { Papel } from "@prisma/client";
 import type { Escopo } from "./db";
-import { ESCOPO_POR_PAPEL } from "./rbac";
+import { pode } from "./rbac";
 
-/** Calcula o escopo de carteira de um usuário a partir do papel. */
+/**
+ * Escopo de carteira de um usuário. Administrador sempre vê tudo; os demais
+ * veem a empresa toda quando têm a permissão "dados.empresa_toda" (vem marcada
+ * em Diretor, Gerente, Financeiro e Faturamento e pode ser dada a um Vendedor
+ * em Usuários). Sem ela, só a carteira ligada ao usuário.
+ */
 export async function escopoDoUsuario(u: {
   id: string;
   papel: Papel;
   vendedorId: string | null;
+  permissoesExtra: string[];
+  permissoesRemovidas: string[];
 }): Promise<Escopo> {
-  const tipo = ESCOPO_POR_PAPEL[u.papel];
-  if (tipo === "TUDO") return { tudo: true };
+  if (u.papel === "ADMIN" || pode(u, "dados.empresa_toda")) return { tudo: true };
   return { tudo: false, vendedorIds: u.vendedorId ? [u.vendedorId] : [] };
 }
