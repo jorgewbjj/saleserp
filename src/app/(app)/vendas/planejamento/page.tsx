@@ -7,6 +7,7 @@ import { anosFaturadoPlanejamento, ateMesComparavel, clientesBase, listarEstrate
 import { lerFiltro } from "@/lib/planejamento-filtro";
 import { AbasVendas } from "../abas";
 import { Planejamento } from "./planejamento";
+import { SubAbasPlanejamento } from "./sub-abas";
 import { nomeCliente } from "@/lib/nome-curto";
 
 export const dynamic = "force-dynamic";
@@ -44,6 +45,7 @@ export default async function PaginaPlanejamento({ searchParams }: { searchParam
           <Link className="btn-sec px-3" href={`/vendas/planejamento?ano=${ano + 1}`} aria-label={`Ano ${ano + 1}`}><span className="hidden sm:inline">{ano + 1}</span> →</Link>
         </div>
       </div>
+      <SubAbasPlanejamento ano={ano} atual="clientes" />
       <Planejamento key={ano} ano={ano} inicial={linhas} eu={usuario.id} verValores={verValores}
         ateMes={ateMes} anosFat={anosFat} anoMargem={verMargem ? anoMargem : null}
         base={verValores ? base : base.map((c) => ({ ...c, fat: {}, comp: [0, 0] as [number, number], margem: [0, 0] as [number, number] }))}

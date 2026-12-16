@@ -10,7 +10,8 @@ export async function GET(req: NextRequest) {
   const r = await sessaoApi("cliente.ver");
   if ("erro" in r) return r.erro;
   const ano = Number(req.nextUrl.searchParams.get("ano"));
-  const canal = `planejamento:${ano}`;
+  // area=projetos: Projetos do ano; padrão: estratégias por cliente
+  const canal = `${req.nextUrl.searchParams.get("area") === "projetos" ? "projetos" : "planejamento"}:${ano}`;
   const { id: usuarioId, nome } = r.s.usuario;
   const enc = new TextEncoder();
   let fechar = () => {};
