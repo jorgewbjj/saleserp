@@ -9,7 +9,7 @@ import { enviarAgendaGrupo, gravarGrupo, lerGrupo } from "@/lib/telegram/agenda-
 import { hojeBR } from "@/lib/datas";
 import { AVISOS, enviarRegistrado } from "@/lib/telegram/avisos";
 import { esc, minutosDe } from "@/lib/telegram/formato";
-import { desvincular, gerarCodigo } from "@/lib/telegram/vinculo";
+import { desvincular, gerarCodigo, VALIDADE_CODIGO_ADMIN_MIN } from "@/lib/telegram/vinculo";
 
 const voltar = (tipo: "ok" | "erro", msg: string): never => redirect(`/telegram?${tipo}=${encodeURIComponent(msg)}`);
 
@@ -78,6 +78,20 @@ export async function salvarHorarios(form: FormData) {
   await prisma.auditoria.create({ data: { usuarioId: usuario.id, acao: "telegram.horarios", entidade: "configuracao", entidadeId: "telegram.horarios", dados: { manha, resumo, amostras, grupo } } });
   revalidatePath("/telegram");
   voltar("ok", "Horários salvos.");
+}
+
+/** Administrador gera o código de ligação de outra pessoa (vale 24 h), para mandar a ela por WhatsApp ou mensagem. */
+export async function gerarCodigoDe(form: FormData) {
+  const { usuario } = await exigir("usuario.gerenciar");
+  const id = String(form.get("id") ?? "");
+  if (!id) voltar("erro", "Usuário não informado.");
+  if (!token()) voltar("erro", "O bot do Telegram ainda não foi configurado no servidor.");
+  const u = await prisma.usuario.findUnique({ where: { id }, select: { nome: true, ativo: true } });
+  if (!u || !u.ativo) voltar("erro", "Usuário não encontrado ou inativo.");
+  await gerarCodigo(id, VALIDADE_CODIGO_ADMIN_MIN);
+  await prisma.auditoria.create({ data: { usuarioId: usuario.id, acao: "telegram.codigo.gerar", entidade: "usuario", entidadeId: id } });
+  revalidatePath("/telegram");
+  voltar("ok", `Código de ${u!.nome} gerado. Mande o link ou o código para a pessoa; vale 24 horas e só uma vez.`);
 }
 
 export async function desligarTelegramDe(form: FormData) {
