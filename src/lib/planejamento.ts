@@ -104,7 +104,7 @@ export async function dadosRelatorio(escopo: Escopo, ano: number, passa: (l: Lin
 /** Cliente da base do Planejamento: comprou no Relatório 12 (matriz ou Filial 2) em algum dos 2 anos antes do plano. */
 export interface ClienteBase {
   id: string; nome: string; grupo: string | null; vendedorId: string | null; vendedor: string | null;
-  /** Faturado (Relatório 12, sem IPI) por ano: { 2025: x, 2026: y }. */
+  /** Faturado (Relatório 12, sem IPI) por ano: { 2022: x, …, 2026: y } (anos de `anosFat` + ano-2 e ano-1). */
   fat: Record<number, number>;
   /** Mesmos meses nos dois anos (jan até `ateMes`), para o crescimento: [ano-1, ano-2]. */
   comp: [number, number];
@@ -121,11 +121,21 @@ export function ateMesComparavel(ano: number, hoje: Date) {
   return m - 1;
 }
 
-/** Todos os clientes que aparecem no Relatório 12 nos anos `ano-2` e `ano-1` (ex.: 2025 e 2026 para o plano de 2027). */
-export async function clientesBase(escopo: Escopo, ano: number, ateMes: number): Promise<ClienteBase[]> {
+/** Anos de faturado mostrados em cada cliente do Planejamento: o ano atual e os 4 anteriores (ex.: 2022–2026). */
+export function anosFaturadoPlanejamento(hoje: Date) {
+  const a = hoje.getUTCFullYear();
+  return [a - 4, a - 3, a - 2, a - 1, a];
+}
+
+/**
+ * Todos os clientes que aparecem no Relatório 12 nos anos `ano-2` e `ano-1` (ex.: 2025 e 2026 para o plano de 2027),
+ * com o faturado de cada ano de `anosFat` (e de ano-2/ano-1).
+ */
+export async function clientesBase(escopo: Escopo, ano: number, ateMes: number, anosFat: number[] = []): Promise<ClienteBase[]> {
   return comEscopo(escopo, async (tx) => {
-    const vendas = await tx.vendaMensal.groupBy({ by: ["clienteId", "ano", "mes"], where: { ano: { in: [ano - 2, ano - 1] } }, _sum: { valor: true } });
-    const ids = [...new Set(vendas.map((v) => v.clienteId))];
+    const anos = [...new Set([ano - 2, ano - 1, ...anosFat])];
+    const vendas = await tx.vendaMensal.groupBy({ by: ["clienteId", "ano", "mes"], where: { ano: { in: anos } }, _sum: { valor: true } });
+    const ids = [...new Set(vendas.filter((v) => v.ano === ano - 2 || v.ano === ano - 1).map((v) => v.clienteId))];
     const clientes = await tx.cliente.findMany({
       where: { id: { in: ids } },
       select: { id: true, razaoSocial: true, nomeCurto: true, grupo: true, vendedorId: true, vendedor: { select: { nome: true } } },
@@ -135,9 +145,9 @@ export async function clientesBase(escopo: Escopo, ano: number, ateMes: number):
     for (const v of vendas) {
       const valor = Number(v._sum.valor ?? 0);
       const f = fat.get(v.clienteId) ?? { [ano - 2]: 0, [ano - 1]: 0 };
-      f[v.ano] += valor;
+      f[v.ano] = (f[v.ano] ?? 0) + valor;
       fat.set(v.clienteId, f);
-      if (v.mes <= ateMes) {
+      if (v.mes <= ateMes && (v.ano === ano - 1 || v.ano === ano - 2)) {
         const c = comp.get(v.clienteId) ?? [0, 0];
         c[v.ano === ano - 1 ? 0 : 1] += valor;
         comp.set(v.clienteId, c);
