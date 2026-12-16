@@ -136,21 +136,29 @@ export function GraficoAcumulado(p: {
 }
 
 /** Faturado x meta dos últimos meses (barra = faturado; traço = meta). */
-export function GraficoMeses({ pontos }: { pontos: { rotulo: string; faturado: number | null; meta: number; parcial: boolean }[] }) {
+export function GraficoMeses({ pontos }: { pontos: { rotulo: string; faturado: number | null; meta: number; parcial: boolean; anterior?: number | null; rotuloAnterior?: string }[] }) {
   const [hover, setHover] = useState<number | null>(null);
   const [ref, largura] = useLargura(960);
-  const { topo, ticks } = escala(Math.max(...pontos.map((q) => Math.max(q.faturado ?? 0, q.meta)), 1) * 1.02);
+  const { topo, ticks } = escala(Math.max(...pontos.map((q) => Math.max(q.faturado ?? 0, q.meta, q.anterior ?? 0)), 1) * 1.02);
+  const temAnterior = pontos.some((q) => (q.anterior ?? 0) > 0);
   const estreito = largura < 520;
   const W = largura, H = estreito ? 220 : 260, M = { e: estreito ? 60 : 68, d: 4, t: 12, b: 28 };
   const banda = (W - M.e - M.d) / Math.max(pontos.length, 1);
-  const larg = Math.min(32, banda - 6);
+  // Com ano anterior: duas barras lado a lado (cinza = ano anterior, azul = faturado)
+  const larg = temAnterior ? Math.max(3, Math.min(18, (banda - 6) / 2)) : Math.min(32, banda - 6);
+  const grupo = temAnterior ? larg * 2 + 1 : larg;
   const y = (v: number) => H - M.b - (v / topo) * (H - M.t - M.b);
+  const barra = (x0: number, v: number) => {
+    const h = H - M.b - y(v), r = Math.min(temAnterior ? 3 : 4, h, larg / 2);
+    return `M ${x0},${H - M.b} V ${y(v) + r} q 0,-${r} ${r},-${r} H ${x0 + larg - r} q ${r},0 ${r},${r} V ${H - M.b} Z`;
+  };
   // Rótulos de mês: pula alguns quando as barras ficam estreitas
   const passoRotulo = Math.max(1, Math.ceil(42 / banda));
   return (
     <div className="relative" ref={ref}>
       <div className="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
-        <Legenda cor={COR.atual} texto="Faturado" />
+        <Legenda cor={COR.atual} texto="Faturado" barra />
+        {temAnterior && <Legenda cor={COR.anterior} texto="Mesmo mês, ano anterior" barra />}
         <Legenda cor={COR.meta} texto="Meta" traco />
         <span>Barra clara = mês em andamento</span>
       </div>
@@ -165,17 +173,14 @@ export function GraficoMeses({ pontos }: { pontos: { rotulo: string; faturado: n
         {pontos.map((q, i) => {
           const cx = M.e + banda * i + banda / 2;
           const f = q.faturado ?? 0;
-          const h = H - M.b - y(f);
+          const a = q.anterior ?? 0;
+          const xAtual = temAnterior ? cx + 0.5 : cx - larg / 2;
           return (
             <g key={i} onPointerEnter={() => setHover(i)} onPointerDown={() => setHover(i)}>
               <rect x={M.e + banda * i} y={M.t} width={banda} height={H - M.t - M.b} fill="transparent" />
-              {f > 0 && (
-                <path
-                  d={`M ${cx - larg / 2},${H - M.b} V ${y(f) + Math.min(4, h)} q 0,-${Math.min(4, h)} ${Math.min(4, h)},-${Math.min(4, h)} H ${cx + larg / 2 - Math.min(4, h)} q ${Math.min(4, h)},0 ${Math.min(4, h)},${Math.min(4, h)} V ${H - M.b} Z`}
-                  fill={COR.atual} opacity={q.parcial ? 0.45 : hover === i ? 0.85 : 1}
-                />
-              )}
-              {q.meta > 0 && <line x1={cx - larg / 2 - 4} x2={cx + larg / 2 + 4} y1={y(q.meta)} y2={y(q.meta)} stroke={COR.meta} strokeWidth={2.5} strokeLinecap="round" />}
+              {temAnterior && a > 0 && <path d={barra(cx - 0.5 - larg, a)} fill={COR.anterior} opacity={hover === i ? 0.85 : 0.7} />}
+              {f > 0 && <path d={barra(xAtual, f)} fill={COR.atual} opacity={q.parcial ? 0.45 : hover === i ? 0.85 : 1} />}
+              {q.meta > 0 && <line x1={cx - grupo / 2 - 4} x2={cx + grupo / 2 + 4} y1={y(q.meta)} y2={y(q.meta)} stroke={COR.meta} strokeWidth={2.5} strokeLinecap="round" />}
               {(pontos.length - 1 - i) % passoRotulo === 0 && <text x={i === pontos.length - 1 ? Math.min(cx, W - M.d) : cx} y={H - 8} textAnchor={i === pontos.length - 1 && cx + 20 > W - M.d ? "end" : "middle"} fontSize={11} fill={COR.texto}>{q.rotulo}</text>}
             </g>
           );
@@ -188,6 +193,12 @@ export function GraficoMeses({ pontos }: { pontos: { rotulo: string; faturado: n
           <div>Faturado: <b>{pontos[hover].faturado === null ? "—" : brl(pontos[hover].faturado!)}</b></div>
           <div>Meta: {pontos[hover].meta ? brl(pontos[hover].meta) : "—"}</div>
           {pontos[hover].meta > 0 && pontos[hover].faturado !== null && <div>Atingido: <b>{pct(pontos[hover].faturado! / pontos[hover].meta)}</b></div>}
+          {temAnterior && (
+            <div className="mt-1 border-t border-slate-100 pt-1">
+              {pontos[hover].rotuloAnterior ?? "Ano anterior"}: <b>{pontos[hover].anterior ? brl(pontos[hover].anterior!) : "—"}</b>
+              {pontos[hover].anterior && pontos[hover].faturado !== null ? <> ({variacao(pontos[hover].faturado!, pontos[hover].anterior!)}{pontos[hover].parcial ? ", mês parcial x mês inteiro" : ""})</> : null}
+            </div>
+          )}
         </div>
       )}
     </div>
@@ -199,11 +210,12 @@ function variacao(a: number, b: number) {
   return `${v >= 0 ? "+" : ""}${(v * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`;
 }
 
-function Legenda({ cor, texto, tracejado, pontilhado, traco }: { cor: string; texto: string; tracejado?: boolean; pontilhado?: boolean; traco?: boolean }) {
+function Legenda({ cor, texto, tracejado, pontilhado, traco, barra }: { cor: string; texto: string; tracejado?: boolean; pontilhado?: boolean; traco?: boolean; barra?: boolean }) {
   return (
     <span className="flex items-center gap-1.5">
       <svg width="18" height="8" aria-hidden>
-        {traco ? <line x1="2" x2="16" y1="4" y2="4" stroke={cor} strokeWidth={2.5} strokeLinecap="round" />
+        {barra ? <rect x="5" y="0" width="8" height="8" rx="1.5" fill={cor} />
+          : traco ? <line x1="2" x2="16" y1="4" y2="4" stroke={cor} strokeWidth={2.5} strokeLinecap="round" />
           : <line x1="0" x2="18" y1="4" y2="4" stroke={cor} strokeWidth={2.5} strokeDasharray={pontilhado ? "1.5 3" : tracejado ? "4 3" : undefined} strokeLinecap={pontilhado ? "round" : undefined} />}
       </svg>
       {texto}

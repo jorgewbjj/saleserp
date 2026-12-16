@@ -41,7 +41,7 @@ export default async function Programacao({ searchParams }: { searchParams: Prom
         dadosPainel(escopo, ano, mes, hoje).then((r) => r.painel),
         serieMes(escopo, ano, mes, hoje),
         serieMes(escopo, ano - 1, mes, new Date(Date.UTC(ano - 1, mes, 0))),
-        ultimosMeses(escopo, hoje, 13),
+        ultimosMeses(escopo, hoje, 25),
       ])
     : [null, null, null, null];
 
@@ -259,8 +259,13 @@ export default async function Programacao({ searchParams }: { searchParams: Prom
             />
           </section>
           <section className="card lg:col-span-2">
-            <h2 className="mb-2 font-bold"><span {...dica(`Faturado de cada mês, de ${MESES[mes - 1]}/${String(ano - 1).slice(2)} a ${MESES[mes - 1]}/${String(ano).slice(2)} (Relatório 12; antes dele, fotos diárias) x meta do mesmo mês. ${NOMES_MES[mes - 1]} ainda parcial, até hoje.`)}>Faturado x meta, últimos 13 meses</span></h2>
-            <GraficoMeses pontos={meses.map((m) => ({ rotulo: `${MESES[m.mes - 1]}/${String(m.ano).slice(2)}`, faturado: m.faturado, meta: m.meta, parcial: m.parcial }))} />
+            <h2 className="mb-2 font-bold"><span {...dica(`Faturado de cada mês, de ${MESES[mes - 1]}/${String(ano - 1).slice(2)} a ${MESES[mes - 1]}/${String(ano).slice(2)} (Relatório 12; antes dele, fotos diárias) x meta do mesmo mês. Barra cinza = faturado do mesmo mês no ano anterior (mês inteiro). ${NOMES_MES[mes - 1]} ainda parcial, até hoje.`)}>Faturado x meta, últimos 13 meses</span></h2>
+            <GraficoMeses pontos={meses.slice(-13).map((m, i) => ({
+              rotulo: `${MESES[m.mes - 1]}/${String(m.ano).slice(2)}`, faturado: m.faturado, meta: m.meta, parcial: m.parcial,
+              // mesmo mês do ano anterior (12 posições antes na série de 25 meses)
+              anterior: meses[meses.length - 13 + i - 12]?.faturado ?? null,
+              rotuloAnterior: `${MESES[m.mes - 1]}/${String(m.ano - 1).slice(2)}`,
+            }))} />
           </section>
         </div>
       )}
