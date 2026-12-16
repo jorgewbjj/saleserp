@@ -53,7 +53,7 @@ export function lerCampos(c: Record<string, unknown>): Prisma.EstrategiaUnchecke
   for (const [k, v] of Object.entries(c)) {
     switch (k) {
       case "titulo": { const t = texto(v, 300); d.titulo = t ?? ""; break; }
-      case "produto": d.produto = texto(v, 200); break;
+      case "produto": d.produto = texto(v, 1000); break;
       case "descricao": d.descricao = texto(v, 5000); break;
       case "status": if (!STATUS_ESTRATEGIA.includes(v as StatusEstrategia)) return "Situação inválida."; d.status = v as StatusEstrategia; break;
       case "prioridade": if (!PRIORIDADES.includes(v as PrioridadeEstrategia)) return "Prioridade inválida."; d.prioridade = v as PrioridadeEstrategia; break;

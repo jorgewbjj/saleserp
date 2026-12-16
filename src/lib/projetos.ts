@@ -39,7 +39,7 @@ export function lerCamposProjeto(c: Record<string, unknown>): Prisma.ProjetoAnoU
   for (const [k, v] of Object.entries(c)) {
     switch (k) {
       case "titulo": d.titulo = texto(v, 300) ?? ""; break;
-      case "produto": d.produto = texto(v, 200); break;
+      case "produto": d.produto = texto(v, 1000); break;
       case "clientes": d.clientes = texto(v, 300); break;
       case "descricao": d.descricao = texto(v, 5000); break;
       case "tipo": if (!TIPOS_PROJETO.includes(v as TipoProjeto)) return "Tipo inválido."; d.tipo = v as TipoProjeto; break;
