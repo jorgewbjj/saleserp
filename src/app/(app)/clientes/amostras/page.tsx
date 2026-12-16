@@ -14,6 +14,8 @@ import { compararPrevia } from "@/lib/amostras-previa";
 import { prisma } from "@/lib/db";
 import type { RelatorioAmostras } from "@/lib/importacao/amostras";
 import { nomeCliente } from "@/lib/nome-curto";
+import type { RelatorioSolicitacoes } from "@/lib/importacao/solicitacoes-amostra";
+import { PreviaSolicitacoes } from "./previa-solicitacoes";
 
 const ROTULO: Record<StatusAmostra, string> = {
   ENVIADA: "Enviada", EM_TESTE: "Em teste", APROVADA: "Aprovada", REPROVADA: "Reprovada", SEM_RETORNO: "Sem retorno",
@@ -41,7 +43,9 @@ export default async function Amostras({ searchParams }: {
   const pode = permissoes.has("cliente.editar");
   const podeImportar = permissoes.has("importacao.executar");
   const imp = podeImportar && sp.imp ? await prisma.importacao.findUnique({ where: { id: sp.imp } }) : null;
-  const previa = imp && imp.tipo === "AMOSTRAS" && imp.status === "PREVIA" ? await compararPrevia(imp.conteudo as unknown as RelatorioAmostras) : null;
+  const impAberta = imp && imp.tipo === "AMOSTRAS" && imp.status === "PREVIA" ? imp : null;
+  const solicitacoes = impAberta && (impAberta.conteudo as { formato?: string }).formato === "SOLICITACOES" ? (impAberta.conteudo as unknown as RelatorioSolicitacoes) : null;
+  const previa = impAberta && !solicitacoes ? await compararPrevia(impAberta.conteudo as unknown as RelatorioAmostras) : null;
   const relPrevia = previa ? (imp!.conteudo as unknown as RelatorioAmostras) : null;
   const hoje = hojeBR();
   const f: Filtro = (sp.f && sp.f in FILTROS ? sp.f : "abertas") as Filtro;
@@ -53,6 +57,8 @@ export default async function Amostras({ searchParams }: {
     ...(q ? { OR: [
       { produto: { contains: q, mode: "insensitive" } },
       { contato: { contains: q, mode: "insensitive" } },
+      { numero: { contains: q } },
+      { solicitante: { contains: q, mode: "insensitive" } },
       { cliente: { razaoSocial: { contains: q, mode: "insensitive" } } },
       { cliente: { nomeCurto: { contains: q, mode: "insensitive" } } },
     ] } : {}),
@@ -132,7 +138,9 @@ export default async function Amostras({ searchParams }: {
         </section>
       )}
 
-      {podeImportar && !previa && <ImportarAmostras />}
+      {solicitacoes && <PreviaSolicitacoes id={impAberta!.id} arquivo={impAberta!.arquivoNome} rel={solicitacoes} />}
+
+      {podeImportar && !previa && !solicitacoes && <ImportarAmostras />}
 
       {pode && (
         <details className="card group" open={formAberto} key={editando?.id ?? "novo"}>
@@ -221,6 +229,8 @@ export default async function Amostras({ searchParams }: {
                   <span>Enviada {ddmm(a.dataEnvio)}{aberta && ` · há ${dias} ${dias === 1 ? "dia" : "dias"}`}</span>
                   {aberta && a.cobrarEm && <span className={atrasada ? "font-bold text-amber-700" : ""}>{atrasada ? "Cobrar retorno desde" : "Cobrar em"} {ddmm(a.cobrarEm)}</span>}
                   {!aberta && a.retornoEm && <span>Retorno {ddmm(a.retornoEm)}</span>}
+                  {a.numero && <span>Solicitação nº {a.numero}</span>}
+                  {a.solicitante && <span>Pedida por {a.solicitante}</span>}
                   {a.contato && <span>Contato: {a.contato}</span>}
                   {a.vendedor && <span>{a.vendedor.nome}</span>}
                 </div>

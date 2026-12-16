@@ -8,6 +8,8 @@ import { somarDias } from "@/lib/datas";
 import { extrairLinhasPdf } from "@/lib/importacao/pdf";
 import { ErroAmostras, lerRelatorioAmostras, type RelatorioAmostras } from "@/lib/importacao/amostras";
 import { normalizarNome } from "@/lib/importacao/texto";
+import { ehRelatorioSolicitacoes, ErroSolicitacoes, lerRelatorioSolicitacoes, type RelatorioSolicitacoes } from "@/lib/importacao/solicitacoes-amostra";
+import { gravarSolicitacoes } from "@/lib/amostras-solicitacoes";
 
 const PRAZO_COBRAR = 15;
 
@@ -21,14 +23,17 @@ export async function previaAmostras(_: unknown, form: FormData): Promise<{ erro
   const { usuario } = await exigir("importacao.executar");
   const arq = form.get("arquivo");
   if (!(arq instanceof File) || !arq.size) return { erro: "Escolha o PDF do relatório de amostras." };
-  let r: RelatorioAmostras;
+  // Dois formatos: solicitações de amostra (uma linha por solicitação, com nº e data) ou acompanhamento por cliente (só o mês)
+  let r: RelatorioAmostras | RelatorioSolicitacoes;
   try {
-    r = lerRelatorioAmostras((await extrairLinhasPdf(Buffer.from(await arq.arrayBuffer()))).paginas);
+    const { paginas } = await extrairLinhasPdf(Buffer.from(await arq.arrayBuffer()));
+    r = ehRelatorioSolicitacoes(paginas) ? lerRelatorioSolicitacoes(paginas) : lerRelatorioAmostras(paginas);
   } catch (e) {
-    return { erro: e instanceof ErroAmostras ? e.message : "Não consegui ler este PDF. Confira se é o relatório de amostras." };
+    return { erro: e instanceof ErroAmostras || e instanceof ErroSolicitacoes ? e.message : "Não consegui ler este PDF. Confira se é o relatório de amostras." };
   }
+  const linhas = "formato" in r ? r.itens.length : r.clientes.reduce((s, c) => s + c.itens.length, 0);
   const imp = await prisma.importacao.create({
-    data: { tipo: "AMOSTRAS", arquivoNome: arq.name.slice(0, 200), usuarioId: usuario.id, linhas: r.clientes.reduce((s, c) => s + c.itens.length, 0), conteudo: JSON.parse(JSON.stringify(r)) },
+    data: { tipo: "AMOSTRAS", arquivoNome: arq.name.slice(0, 200), usuarioId: usuario.id, linhas, conteudo: JSON.parse(JSON.stringify(r)) },
     select: { id: true },
   });
   redirect(`/clientes/amostras?imp=${imp.id}`);
@@ -40,6 +45,19 @@ export async function confirmarAmostras(form: FormData) {
   const id = String(form.get("id") ?? "");
   const imp = await prisma.importacao.findUnique({ where: { id } });
   if (!imp || imp.tipo !== "AMOSTRAS" || imp.status !== "PREVIA") redirect("/clientes/amostras?erro=" + encodeURIComponent("Essa prévia já foi gravada ou descartada."));
+  if ((imp!.conteudo as { formato?: string }).formato === "SOLICITACOES") {
+    // Cliente escolhido na prévia para cada nome do relatório que não foi achado sozinho
+    const escolhas: Record<string, string> = {};
+    for (const [k, v] of form.entries()) if (k.startsWith("cli:") && typeof v === "string" && v) escolhas[k.slice(4)] = v;
+    const { novas, atualizadas, semCliente } = await gravarSolicitacoes(imp!.conteudo as unknown as RelatorioSolicitacoes, escolhas, usuario.id, imp!.id);
+    revalidatePath("/", "layout");
+    const partes = [
+      novas ? `${novas} ${novas === 1 ? "amostra nova" : "amostras novas"}` : null,
+      atualizadas ? `${atualizadas} ${atualizadas === 1 ? "atualizada" : "atualizadas"}` : null,
+      semCliente ? `${semCliente} sem cliente (não gravadas)` : null,
+    ].filter(Boolean);
+    redirect(`/clientes/amostras?ok=${encodeURIComponent(partes.length ? `Relatório importado: ${partes.join(", ")}.` : "Nada novo: o ERP já estava igual ao relatório.")}`);
+  }
   const r = imp!.conteudo as unknown as RelatorioAmostras;
   const novas = await comEscopo(ESCOPO_SISTEMA, async (tx) => {
     let n = 0;

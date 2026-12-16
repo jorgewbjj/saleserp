@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 import { enviarPdf } from "./actions";
+import { previaAmostras } from "../clientes/amostras/importar";
 
 type Estado = Awaited<ReturnType<typeof enviarPdf>>;
 
@@ -56,6 +57,33 @@ function CampoRelatorio({ tipo, titulo, descricao, separado }: { tipo: string; t
   );
 }
 
+type EstadoAmostras = Awaited<ReturnType<typeof previaAmostras>>;
+async function enviarAmostras(a: EstadoAmostras, f: FormData): Promise<EstadoAmostras> {
+  try { return await previaAmostras(a, f); } catch (e) {
+    if (e instanceof TypeError) return { erro: "A conexão caiu durante o envio do PDF. Tente de novo, de preferência no Wi-Fi." };
+    throw e;
+  }
+}
+
+/** Relatório de amostras: a prévia abre na tela de Amostras (Clientes > Amostras). */
+function CampoAmostras() {
+  const [estado, acao, pendente] = useActionState(enviarAmostras, null);
+  return (
+    <form action={acao} className="card flex flex-col gap-3">
+      <div>
+        <h2 className="font-bold">Relatório de amostras</h2>
+        <p className="text-sm text-slate-600">Relatório de solicitações de amostra. Registra as amostras enviadas e atualiza a situação (em teste, aprovada...) das que já estão no ERP; reimportar não duplica.</p>
+      </div>
+      <label className="text-sm">
+        Arquivo PDF
+        <input name="arquivo" type="file" accept="application/pdf" required className="input mt-1" />
+      </label>
+      <button className="btn justify-center" disabled={pendente}>{pendente ? "Lendo PDF..." : "Gerar prévia"}</button>
+      {estado?.erro && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{estado.erro}</p>}
+    </form>
+  );
+}
+
 /** clienteSeparado: nome do cliente do último Relatório 12 à parte gravado (para o campo dizer de quem é) */
 export function FormularioImportacao({ clienteSeparado }: { clienteSeparado?: string | null }) {
   return (
@@ -66,6 +94,7 @@ export function FormularioImportacao({ clienteSeparado }: { clienteSeparado?: st
         descricao="Relatório de pedidos em aberto por período. Atualiza a tabela de programado (cliente, data, valor sem IPI); reimportar não duplica." />
       <CampoRelatorio tipo="VENDAS_PRODUTO" separado titulo={`Relatório 12 · Filial 2${clienteSeparado ? ` (${clienteSeparado})` : ""}`}
         descricao="Relatório 12 à parte, do cliente tratado de forma diferente. Soma no faturado, na curva ABC e nos rankings, mas fica gravado separado: um relatório não apaga o outro. Pode subir todo dia." />
+      <CampoAmostras />
     </div>
   );
 }

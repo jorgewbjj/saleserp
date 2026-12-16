@@ -1,4 +1,4 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { exigir } from "@/lib/sessao";
 import { brl } from "@/lib/indicadores";
@@ -21,6 +21,8 @@ export default async function Previa({ params, searchParams }: { params: Promise
   await exigir("importacao.executar");
   const imp = await prisma.importacao.findUnique({ where: { id: (await params).id } });
   if (!imp) notFound();
+  // A prévia e o resultado das amostras ficam na tela de Amostras
+  if (imp.tipo === "AMOSTRAS") redirect(imp.status === "PREVIA" ? `/clientes/amostras?imp=${imp.id}` : "/clientes/amostras?f=todas");
   if (imp.tipo === "VENDAS_PRODUTO") {
     return <PreviaVendas id={imp.id} arquivo={imp.arquivoNome} status={imp.status} clienteAberto={(await searchParams).c ?? null}
       rel={imp.conteudo as unknown as RelatorioVendas & { paginas: number }} />;
