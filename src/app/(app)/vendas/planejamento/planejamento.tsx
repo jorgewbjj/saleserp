@@ -12,7 +12,7 @@ import { SetaCrescimento } from "@/components/seta-crescimento";
 type Campo = "titulo" | "produto" | "descricao" | "status" | "prioridade" | "responsaveis" | "prazo" | "potencial";
 type Valores = Partial<Pick<LinhaEstrategia, Campo>>;
 
-const STATUS = {
+export const STATUS = {
   A_FAZER: { nome: "A fazer", cor: "bg-slate-100 text-slate-700" },
   EM_ANDAMENTO: { nome: "Em andamento", cor: "bg-blue-100 text-blue-800" },
   CONCLUIDA: { nome: "Concluída", cor: "bg-green-100 text-green-800" },
@@ -20,10 +20,10 @@ const STATUS = {
   CANCELADA: { nome: "Cancelada", cor: "bg-rose-100 text-rose-700" },
 } as const;
 /** Espera depois da última tecla antes de salvar. */
-const ESPERA_TEXTO = 700;
+export const ESPERA_TEXTO = 700;
 
-const brl0 = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
-const lerValor = (s: string) => {
+export const brl0 = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
+export const lerValor = (s: string) => {
   const t = s.replace(/[R$\s]/g, "");
   if (!t) return null;
   const n = Number(t.includes(",") ? t.replace(/\./g, "").replace(",", ".") : t.replace(/\.(?=\d{3}(\D|$))/g, ""));
@@ -31,7 +31,7 @@ const lerValor = (s: string) => {
 };
 
 /** Campo de texto "invisível" (estilo planilha): o que se digita fica local até salvar; mudanças de outros entram quando não está em foco. */
-function CampoTexto({ valor, aoMudar, placeholder, className = "", autoFocus, multilinha, rotulo, desabilitado }: {
+export function CampoTexto({ valor, aoMudar, placeholder, className = "", autoFocus, multilinha, rotulo, desabilitado }: {
   valor: string | null; aoMudar: (v: string) => void; placeholder?: string; className?: string; autoFocus?: boolean;
   /** "notas": caixa grande; "cresce": uma linha que cresce com o texto (Enter não quebra linha). */
   multilinha?: "notas" | "cresce"; rotulo: string; desabilitado?: boolean;
@@ -62,14 +62,14 @@ function CampoTexto({ valor, aoMudar, placeholder, className = "", autoFocus, mu
     onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} />;
 }
 
-function CampoValor({ valor, aoMudar, desabilitado }: { valor: number | null; aoMudar: (v: number | null) => void; desabilitado?: boolean }) {
+export function CampoValor({ valor, aoMudar, desabilitado, rotulo = "Potencial em R$" }: { valor: number | null; aoMudar: (v: number | null) => void; desabilitado?: boolean; rotulo?: string }) {
   const fmt = (n: number | null) => (n === null ? "" : n.toLocaleString("pt-BR", { maximumFractionDigits: 2 }));
   const [v, setV] = useState(fmt(valor));
   const [foco, setFoco] = useState(false);
   const [erro, setErro] = useState(false);
   useEffect(() => { if (!foco) setV(fmt(valor)); }, [valor, foco]);
   return (
-    <input type="text" inputMode="decimal" aria-label="Potencial em R$" disabled={desabilitado} placeholder="R$"
+    <input type="text" inputMode="decimal" aria-label={rotulo} disabled={desabilitado} placeholder="R$"
       value={foco ? v : valor === null ? "" : brl0(valor)}
       onFocus={(e) => { setFoco(true); setV(fmt(valor)); requestAnimationFrame(() => e.target.select()); }}
       onBlur={() => setFoco(false)}
@@ -84,7 +84,7 @@ function CampoValor({ valor, aoMudar, desabilitado }: { valor: number | null; ao
   );
 }
 
-function Pilula<K extends string>({ valor, opcoes, aoMudar, rotulo, desabilitado }: {
+export function Pilula<K extends string>({ valor, opcoes, aoMudar, rotulo, desabilitado }: {
   valor: K; opcoes: Record<K, { nome: string; cor: string }>; aoMudar: (v: K) => void; rotulo: string; desabilitado?: boolean;
 }) {
   return (
@@ -96,7 +96,7 @@ function Pilula<K extends string>({ valor, opcoes, aoMudar, rotulo, desabilitado
 }
 
 /** Vários responsáveis: chips com os nomes; toque abre a lista da Equipe para marcar/desmarcar. */
-function Responsaveis({ ids, equipe, aoMudar, desabilitado }: {
+export function Responsaveis({ ids, equipe, aoMudar, desabilitado }: {
   ids: string[]; equipe: { id: string; nome: string }[]; aoMudar: (ids: string[]) => void; desabilitado?: boolean;
 }) {
   const [aberto, setAberto] = useState(false);

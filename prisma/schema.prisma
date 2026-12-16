@@ -69,6 +69,7 @@ model Usuario {
   auditorias               Auditoria[]
   amostras                 Amostra[]
   estrategias              Estrategia[]
+  projetosAno              ProjetoAno[]
   /// Chat privado do Telegram ligado a este usuário (avisos e consultas pelo bot)
   telegramChatId           BigInt?         @unique @map("telegram_chat_id")
   /// Nome da conta do Telegram no momento do vínculo (só para mostrar na tela)
@@ -502,6 +503,39 @@ model Estrategia {
   @@index([ano, clienteId])
   @@index([vendedorId])
   @@map("estrategia")
+}
+
+enum TipoProjeto {
+  PRODUTO_NOVO
+  DESENVOLVIMENTO
+  ESTUDO
+  MELHORIA
+  OUTRO
+}
+
+/// Projetos do ano da empresa (Vendas > Planejamento > Projetos do ano): produtos a desenvolver ou estudar.
+/// Não é por cliente nem por carteira: todos que veem o Planejamento veem os projetos.
+model ProjetoAno {
+  id            String           @id @default(cuid())
+  ano           Int
+  titulo        String
+  tipo          TipoProjeto      @default(PRODUTO_NOVO)
+  produto       String?
+  /// Clientes ou mercado que o projeto atende (texto livre)
+  clientes      String?
+  descricao     String?
+  status        StatusEstrategia @default(A_FAZER)
+  responsaveis  String[]         @default([])
+  prazo         DateTime?        @db.Date
+  potencial     Decimal?         @db.Decimal(14, 2)
+  criadoPorId   String           @map("criado_por_id")
+  criadoPor     Usuario          @relation(fields: [criadoPorId], references: [id])
+  criadoEm      DateTime         @default(now()) @map("criado_em")
+  atualizadoEm  DateTime         @default(now()) @updatedAt @map("atualizado_em")
+  atualizadoPor String?          @map("atualizado_por")
+
+  @@index([ano])
+  @@map("projeto_ano")
 }
 
 /// Mensagens enviadas pelo bot do Telegram (avisos automáticos e manuais). `chave` evita aviso repetido.
