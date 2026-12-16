@@ -4,6 +4,7 @@
  */
 import type { Prisma } from "@prisma/client";
 import { chaveCliente } from "./grupos-cliente";
+import { whereLinha, type Linha } from "./linha-produto";
 
 const NOME_MES = ["", "jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 const rotuloMes = (ano: number, mes: number) => `${NOME_MES[mes]}/${String(ano).slice(2)}`;
@@ -83,9 +84,9 @@ export function classificarABC<T extends { valor: number }>(linhas: T[]) {
 
 const whereMeses = (de: number, ate: number) => ({ OR: Array.from({ length: ate - de + 1 }, (_, k) => deIdx(de + k)) });
 
-/** Soma do Relatório 12 (matriz + Filial 2) por cliente nos meses de..ate. */
-export async function somaPorCliente(tx: Tx, de: number, ate: number): Promise<Map<string, number>> {
-  const g = await tx.vendaMensal.groupBy({ by: ["clienteId"], _sum: { valor: true }, where: whereMeses(de, ate) });
+/** Soma do Relatório 12 (matriz + Filial 2) por cliente nos meses de..ate; `linha` = só corantes ou só auxiliares. */
+export async function somaPorCliente(tx: Tx, de: number, ate: number, linha?: Linha | null): Promise<Map<string, number>> {
+  const g = await tx.vendaMensal.groupBy({ by: ["clienteId"], _sum: { valor: true }, where: { ...whereMeses(de, ate), ...whereLinha(linha) } });
   return new Map(g.map((r) => [r.clienteId, Number(r._sum.valor ?? 0)]));
 }
 

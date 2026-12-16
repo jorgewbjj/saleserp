@@ -5,6 +5,7 @@ import { deIdx, listaProdutos } from "@/lib/produtos";
 import { rotuloMes } from "@/lib/vendas";
 import { GraficoSerieMensal } from "@/components/graficos";
 import { Mini } from "@/components/mini";
+import { lerLinha, textoLinha } from "@/lib/linha-produto";
 import { Filtros, qs, textosPeriodo, Variacao } from "./filtros";
 import { AbasProdutos } from "./abas";
 import { nomeCliente } from "@/lib/nome-curto";
@@ -13,13 +14,13 @@ import { dica, EXPLICA } from "@/lib/explicacoes";
 const num = (v: number, d = 0) => v.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });
 
 
-type SP = { de?: string; ate?: string; cliente?: string; vendedor?: string; q?: string };
+type SP = { de?: string; ate?: string; cliente?: string; vendedor?: string; linha?: string; q?: string };
 
 export default async function Produtos({ searchParams }: { searchParams: Promise<SP> }) {
   const { escopo, permissoes } = await exigir("faturamento.ver");
   const sp = await searchParams;
   const verMargem = permissoes.has("margem.ver");
-  const d = await listaProdutos(escopo, { de: sp.de, ate: sp.ate, clienteId: sp.cliente, vendedorId: sp.vendedor, q: sp.q }, verMargem);
+  const d = await listaProdutos(escopo, { de: sp.de, ate: sp.ate, clienteId: sp.cliente, vendedorId: sp.vendedor, linha: sp.linha, q: sp.q }, verMargem);
 
   if (!d) {
     return (
@@ -47,7 +48,7 @@ export default async function Produtos({ searchParams }: { searchParams: Promise
         <div>
           <h1 className="text-xl font-extrabold sm:text-[28px]">Produtos</h1>
           <p className="text-sm text-slate-600">
-            {periodoTxt}{d.cliente && <> · cliente <b>{nomeCliente(d.cliente)}</b></>} · comparação com os {per.meses.length} meses anteriores
+            {periodoTxt}{d.cliente && <> · cliente <b>{nomeCliente(d.cliente)}</b></>}{lerLinha(sp.linha) && <> · <b>{textoLinha(lerLinha(sp.linha))}</b></>} · comparação com os {per.meses.length} meses anteriores
           </p>
         </div>
         <a className="btn-sec" href={`/produtos/exportar${qs(sp)}`}>Exportar Excel</a>

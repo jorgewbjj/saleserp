@@ -3,6 +3,7 @@ import { rotuloMes } from "@/lib/vendas";
 import { BuscaEmpresa } from "@/components/busca-empresa";
 import { nomeCliente } from "@/lib/nome-curto";
 import { dica } from "@/lib/explicacoes";
+import { EXPLICA_LINHA, LINHAS } from "@/lib/linha-produto";
 
 /** Textos do período escolhido e do período anterior de mesmo tamanho (ex.: "set/26 a nov/26"). */
 export function textosPeriodo(per: Periodo) {
@@ -44,6 +45,12 @@ export function Filtros({ per, sp, clientes, vendedores, acao, busca = true, mos
           </select>
         </label>
       )}
+      <label className="text-xs text-slate-500"><span {...dica(`Linha de produto: ${EXPLICA_LINHA}.`)}>Linha</span>
+        <select name="linha" defaultValue={sp.linha ?? ""} className="input mt-1">
+          <option value="">Todos os produtos</option>
+          {Object.entries(LINHAS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+        </select>
+      </label>
       {busca && (
         <label className="text-xs text-slate-500">Produto
           <input name="q" defaultValue={sp.q ?? ""} placeholder="Ex.: SOFT" className="input mt-1" />
@@ -57,7 +64,7 @@ export function Filtros({ per, sp, clientes, vendedores, acao, busca = true, mos
 /** Mantém os filtros ao navegar entre lista, detalhe e exportação. */
 export function qs(sp: Record<string, string | undefined>, extra: Record<string, string> = {}) {
   const p = new URLSearchParams();
-  for (const k of ["de", "ate", "cliente", "vendedor", "q"]) if (sp[k]) p.set(k, sp[k]!);
+  for (const k of ["de", "ate", "cliente", "vendedor", "linha", "q"]) if (sp[k]) p.set(k, sp[k]!);
   for (const [k, v] of Object.entries(extra)) p.set(k, v);
   const s = p.toString();
   return s ? `?${s}` : "";

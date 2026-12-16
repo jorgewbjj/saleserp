@@ -2,6 +2,7 @@ import type { Prisma } from "@prisma/client";
 import { comEscopo, type Escopo } from "./db";
 import { rotuloMes } from "./vendas";
 import { nomeCliente } from "@/lib/nome-curto";
+import { lerLinha, whereLinha } from "./linha-produto";
 
 type Tx = Prisma.TransactionClient;
 
@@ -14,7 +15,8 @@ export const lerChaveMes = (s?: string) => {
   return m ? idxMes(Number(m[1]), Number(m[2])) : null;
 };
 
-export interface FiltroProdutos { de?: string; ate?: string; clienteId?: string; vendedorId?: string; q?: string }
+/** linha: "corantes" | "auxiliares" (vazio = todos os produtos). */
+export interface FiltroProdutos { de?: string; ate?: string; clienteId?: string; vendedorId?: string; q?: string; linha?: string }
 
 export interface Periodo { de: number; ate: number; meses: number[]; anteriores: number[]; disponiveis: number[] }
 
@@ -38,6 +40,7 @@ function whereBase(f: FiltroProdutos) {
   const w: Prisma.VendaMensalWhereInput = {};
   if (f.clienteId) w.clienteId = f.clienteId;
   if (f.vendedorId) w.vendedorId = f.vendedorId === "sem" ? null : f.vendedorId;
+  Object.assign(w, whereLinha(lerLinha(f.linha)));
   return w;
 }
 

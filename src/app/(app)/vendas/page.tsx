@@ -4,6 +4,7 @@ import { brl } from "@/lib/indicadores";
 import { dadosVendas, rotuloMes } from "@/lib/vendas";
 import { AbasVendas } from "./abas";
 import { dica, EXPLICA } from "@/lib/explicacoes";
+import { EXPLICA_LINHA, LINHAS, lerLinha, textoLinha } from "@/lib/linha-produto";
 
 const num = (v: number, d = 0) => v.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });
 const dataBR = (d: Date) => d.toISOString().slice(0, 10).split("-").reverse().join("/");
@@ -18,12 +19,13 @@ function Variacao({ atual, anterior, explica }: { atual: number; anterior: numbe
   );
 }
 
-export default async function Vendas({ searchParams }: { searchParams: Promise<{ m?: string; todos?: string }> }) {
+export default async function Vendas({ searchParams }: { searchParams: Promise<{ m?: string; todos?: string; linha?: string }> }) {
   const { escopo, permissoes } = await exigir("faturamento.ver");
   const sp = await searchParams;
   const [ano, mes] = (sp.m ?? "").split("-").map(Number);
   const verMargem = permissoes.has("margem.ver");
-  const d = await dadosVendas(escopo, { ano, mes }, verMargem);
+  const linha = lerLinha(sp.linha);
+  const d = await dadosVendas(escopo, { ano, mes, linha }, verMargem);
 
   if (!d) {
     return (
@@ -54,19 +56,23 @@ export default async function Vendas({ searchParams }: { searchParams: Promise<{
         <div>
           <h1 className="text-xl font-extrabold sm:text-[28px]">Vendas por produto</h1>
           <p className="text-sm text-slate-600">
-            Fonte: relatório diário de vendas por produto{d.base && <> · última data base {dataBR(d.base)}</>}
+            Fonte: relatório diário de vendas por produto{d.base && <> · última data base {dataBR(d.base)}</>}{linha && <> · <b>{textoLinha(linha)}</b></>}
           </p>
         </div>
         <form className="flex gap-2">
           <select name="m" defaultValue={`${sel.ano}-${sel.mes}`} className="input w-auto">
             {d.meses.map((m) => <option key={`${m.ano}-${m.mes}`} value={`${m.ano}-${m.mes}`}>{rotuloMes(m.ano, m.mes)}</option>)}
           </select>
+          <select name="linha" defaultValue={linha ?? ""} className="input w-auto" aria-label="Linha de produto">
+            <option value="">Todos os produtos</option>
+            {Object.entries(LINHAS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </select>
           <button className="btn-sec">Ver</button>
         </form>
       </div>
 
       <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
-        <div className="card"><p className="text-xs text-slate-500">Vendido em {rotuloMes(sel.ano, sel.mes)}</p><p className="text-[15px] font-semibold tracking-tight tabular-nums sm:text-xl"><span {...dica(`Soma de ${mesSel} no Relatório 12 (vendas por produto, sem IPI), do dia 1 até a última data base importada. Mês em andamento = parcial.`)}>{brl(sel.valor)}</span></p>
+        <div className="card"><p className="text-xs text-slate-500">Vendido em {rotuloMes(sel.ano, sel.mes)}</p><p className="text-[15px] font-semibold tracking-tight tabular-nums sm:text-xl"><span {...dica(`Soma de ${mesSel} no Relatório 12 (vendas por produto, sem IPI), do dia 1 até a última data base importada. Mês em andamento = parcial.${linha ? ` Só ${LINHAS[linha].toLowerCase()} (${EXPLICA_LINHA}).` : ""}`)}>{brl(sel.valor)}</span></p>
           {anterior && <p className="text-xs">vs {rotuloMes(anterior.ano, anterior.mes)}: <Variacao explica={VAR} atual={sel.valor} anterior={anterior.valor} /></p>}
           {emAndamento && <p className="text-xs text-slate-500">mês em andamento até {dataBR(d.base!)}</p>}</div>
         <div className="card"><p className="text-xs text-slate-500">Quantidade</p><p className="text-[15px] font-semibold tabular-nums sm:text-xl"><span {...dica(`Soma das quantidades vendidas em ${mesSel} (Relatório 12).`)}>{num(sel.quantidade)}</span></p>
@@ -141,7 +147,7 @@ export default async function Vendas({ searchParams }: { searchParams: Promise<{
         </div>
       </div>
       {!sp.todos && (d.rankingClientes.length > 20 || d.rankingProdutos.length > 20) && (
-        <Link className="text-sm underline" href={`/vendas?m=${sel.ano}-${sel.mes}&todos=1`}>Ver todos os clientes e produtos</Link>
+        <Link className="text-sm underline" href={`/vendas?m=${sel.ano}-${sel.mes}&todos=1${linha ? `&linha=${linha}` : ""}`}>Ver todos os clientes e produtos</Link>
       )}
 
       <div className="grid gap-5 xl:grid-cols-2">

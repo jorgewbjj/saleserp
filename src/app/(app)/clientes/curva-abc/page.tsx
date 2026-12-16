@@ -8,8 +8,9 @@ import { chaveCliente } from "@/lib/grupos-cliente";
 import { classificarABC, crescimento, periodosABC, somaPorCliente, textoAnterior, textoPeriodo, type Classe } from "@/lib/clientes-abc";
 import { SetaCrescimento } from "@/components/seta-crescimento";
 import { AbasClientes } from "../abas";
+import { EXPLICA_LINHA, LINHAS, lerLinha, textoLinha, type Linha } from "@/lib/linha-produto";
 
-type SP = { per?: string; classe?: string };
+type SP = { per?: string; classe?: string; linha?: string };
 const COR: Record<Classe, { barra: string; chip: string }> = {
   A: { barra: "bg-blue-600", chip: "bg-blue-600 text-white" },
   B: { barra: "bg-sky-400", chip: "bg-sky-100 text-sky-800" },
@@ -22,12 +23,13 @@ export default async function CurvaABCClientes({ searchParams }: { searchParams:
   const { escopo } = await exigir("faturamento.ver");
   const sp = await searchParams;
   const hoje = new Date();
+  const linha = lerLinha(sp.linha);
 
   const dados = await comEscopo(escopo, async (tx) => {
     const anos = (await tx.vendaMensal.groupBy({ by: ["ano"] })).map((r) => r.ano);
     const periodos = periodosABC(hoje, anos);
     const per = periodos.find((p) => p.chave === sp.per) ?? periodos[0];
-    const [atual, ant] = await Promise.all([somaPorCliente(tx, per.de, per.ate), somaPorCliente(tx, per.antDe, per.antAte)]);
+    const [atual, ant] = await Promise.all([somaPorCliente(tx, per.de, per.ate, linha), somaPorCliente(tx, per.antDe, per.antAte, linha)]);
     const ids = [...new Set([...atual.keys(), ...ant.keys()])];
     const clientes = await tx.cliente.findMany({
       where: { id: { in: ids } },
@@ -56,7 +58,7 @@ export default async function CurvaABCClientes({ searchParams }: { searchParams:
     return (
       <div className="space-y-4">
         <AbasClientes atual="abc" />
-        <p className="card text-sm text-slate-600">Sem vendas em {perTxt}. Importe o Relatório 12 em <Link className="underline" href="/importar">Importar</Link>.</p>
+        <p className="card text-sm text-slate-600">Sem vendas{linha && <> de {LINHAS[linha].toLowerCase()} (<Link className="underline" href="/clientes/curva-abc">ver todos os produtos</Link>)</>} em {perTxt}. Importe o Relatório 12 em <Link className="underline" href="/importar">Importar</Link>.</p>
       </div>
     );
   }
@@ -69,8 +71,10 @@ export default async function CurvaABCClientes({ searchParams }: { searchParams:
   const totalAnt = linhas.reduce((s, l) => s + l.ant, 0);
   const filtro = (["A", "B", "C"] as string[]).includes(sp.classe ?? "") ? (sp.classe as Classe) : null;
   const mostrar = filtro ? linhas.filter((l) => l.classe === filtro) : linhas;
-  const link = (o: { per?: string; classe?: Classe | null }) => {
+  const link = (o: { per?: string; classe?: Classe | null; linha?: Linha | null }) => {
     const q = new URLSearchParams();
+    const li = o.linha === undefined ? linha : o.linha;
+    if (li) q.set("linha", li);
     const p = o.per ?? per.chave;
     if (p !== periodos[0].chave) q.set("per", p);
     const c = o.classe === undefined ? filtro : o.classe;
@@ -86,7 +90,7 @@ export default async function CurvaABCClientes({ searchParams }: { searchParams:
       <div>
         <h1 className="text-xl font-extrabold sm:text-[28px]">Curva ABC de clientes</h1>
         <p className="text-sm text-slate-600">
-          {perTxt} · <span {...dica(EXPLICA.abcValor(perTxt))}>{brl(total)}</span> faturados em {linhas.length} clientes ·{" "}
+          {perTxt}{linha && <> · <b>{textoLinha(linha)}</b></>} · <span {...dica(EXPLICA.abcValor(perTxt) + (linha ? ` Só ${LINHAS[linha].toLowerCase()}: ${EXPLICA_LINHA}.` : ""))}>{brl(total)}</span> faturados em {linhas.length} clientes ·{" "}
           <SetaCrescimento c={crescimento(total, totalAnt)} dica={dica(`Faturado de todos os clientes em ${perTxt} ÷ faturado em ${antTxt} − 1 (Relatório 12, sem IPI, matriz + Filial 2).`)} /> vs {antTxt}
         </p>
       </div>
@@ -95,6 +99,13 @@ export default async function CurvaABCClientes({ searchParams }: { searchParams:
         {periodos.map((p) => (
           <Link key={p.chave} href={link({ per: p.chave, classe: null })} scroll={false} aria-current={p.chave === per.chave ? "page" : undefined}
             className={`rounded-full border px-3 py-1 text-xs font-semibold ${p.chave === per.chave ? "border-blue-600 bg-blue-600 text-white" : "border-slate-200 text-slate-600 hover:border-slate-400"}`}>{p.nome}</Link>
+        ))}
+      </nav>
+      <nav className="flex flex-wrap items-center gap-1.5" aria-label="Linha de produto">
+        <span className="text-xs text-slate-500" {...dica(`Linha de produto: ${EXPLICA_LINHA}.`)}>Linha:</span>
+        {([null, "corantes", "auxiliares"] as (Linha | null)[]).map((li) => (
+          <Link key={li ?? "todos"} href={link({ linha: li, classe: null })} scroll={false} aria-current={li === linha ? "page" : undefined}
+            className={`rounded-full border px-3 py-1 text-xs font-semibold ${li === linha ? "border-blue-600 bg-blue-600 text-white" : "border-slate-200 text-slate-600 hover:border-slate-400"}`}>{li ? LINHAS[li] : "Todos os produtos"}</Link>
         ))}
       </nav>
 

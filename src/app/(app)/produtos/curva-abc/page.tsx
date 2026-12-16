@@ -8,7 +8,7 @@ import { AbasProdutos } from "../abas";
 import { nomeCliente } from "@/lib/nome-curto";
 import { dica } from "@/lib/explicacoes";
 
-type SP = { de?: string; ate?: string; cliente?: string; vendedor?: string; classe?: string };
+type SP = { de?: string; ate?: string; cliente?: string; vendedor?: string; linha?: string; classe?: string };
 type Classe = "A" | "B" | "C";
 /** Corte clássico: A até 80% do faturamento acumulado, B até 95%, C o resto. */
 const LIMITE: Record<Classe, number> = { A: 0.8, B: 0.95, C: 1 };
@@ -23,7 +23,7 @@ const pct = (v: number, d = 1) => `${(v * 100).toLocaleString("pt-BR", { minimum
 export default async function CurvaABC({ searchParams }: { searchParams: Promise<SP> }) {
   const { escopo } = await exigir("faturamento.ver");
   const sp = await searchParams;
-  const d = await listaProdutos(escopo, { de: sp.de, ate: sp.ate, clienteId: sp.cliente, vendedorId: sp.vendedor }, false);
+  const d = await listaProdutos(escopo, { de: sp.de, ate: sp.ate, clienteId: sp.cliente, vendedorId: sp.vendedor, linha: sp.linha }, false);
   if (!d) {
     return <p className="card text-sm text-slate-600">Ainda não há vendas. Importe o relatório de vendas por produto em <Link className="underline" href="/importar">Importar</Link>.</p>;
   }
