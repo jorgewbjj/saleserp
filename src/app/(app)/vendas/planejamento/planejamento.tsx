@@ -322,6 +322,8 @@ export function Planejamento({ ano, ateMes, inicial, clientes: clientesIniciais,
     } catch { setErro("Sem conexão. Não excluí."); recarregar(); }
   }
 
+  // Ordem dos cartões: nome (A–Z) ou faturamento do ano anterior (maior primeiro); vale dentro de cada vendedor também
+  const [ordenar, setOrdenar] = useState<"nome" | "faturamento">("nome");
   const filtradas = useMemo(() => linhas.filter((l) => passaFiltro(l, f) || l.id === novo), [linhas, f, novo]);
   const grupos = useMemo(() => {
     const m = new Map<string, CartaoCli>();
@@ -356,8 +358,10 @@ export function Planejamento({ ano, ateMes, inicial, clientes: clientesIniciais,
       && (!t || normalizar(`${g.cliente} ${g.nomes.join(" ")}`).includes(t));
     return [...m.values()]
       .filter((g) => (g.todos.length ? g.itens.length > 0 && f.mostrar !== "sem" : mostraVazio(g)))
-      .sort((a, b) => a.cliente.localeCompare(b.cliente));
-  }, [base, linhas, filtradas, f]);
+      .sort((a, b) => (ordenar === "faturamento"
+        ? (b.fat[ano - 1] ?? 0) - (a.fat[ano - 1] ?? 0) || (b.fat[ano - 2] ?? 0) - (a.fat[ano - 2] ?? 0)
+        : 0) || a.cliente.localeCompare(b.cliente));
+  }, [base, linhas, filtradas, f, ordenar, ano]);
   // Agrupamento padrão: vendedor da carteira > cliente > estratégias (na ordem da Equipe; "Sem vendedor" por último)
   const [agrupar, setAgrupar] = useState<"vendedor" | "cliente">("vendedor");
   const porVendedor = useMemo(() => {
@@ -549,6 +553,18 @@ export function Planejamento({ ano, ateMes, inicial, clientes: clientesIniciais,
               className={`rounded-lg px-2.5 py-1 ${agrupar === a ? "bg-white text-blue-700 shadow-sm" : "text-slate-600"}`}>{a === "vendedor" ? "Vendedor" : "Cliente"}</button>
           ))}
         </div>
+        {verValores && (
+          <>
+            <span className="ml-2 text-slate-500">Ordenar por</span>
+            <div className="inline-flex rounded-xl bg-slate-200/70 p-0.5 font-semibold">
+              {(["nome", "faturamento"] as const).map((o) => (
+                <button key={o} type="button" onClick={() => setOrdenar(o)} aria-pressed={ordenar === o}
+                  {...(o === "faturamento" ? dica(EXPLICA.ordemFatPlanejamento(ano - 1, ano - 2)) : {})}
+                  className={`rounded-lg px-2.5 py-1 ${ordenar === o ? "bg-white text-blue-700 shadow-sm" : "text-slate-600"}`}>{o === "nome" ? "Nome" : `Faturamento ${ano - 1}`}</button>
+              ))}
+            </div>
+          </>
+        )}
       </div>
 
       {/* Cabeçalho das colunas (tela grande) */}
