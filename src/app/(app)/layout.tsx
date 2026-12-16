@@ -4,6 +4,7 @@ import { NOME_PAPEL, type Permissao } from "@/lib/rbac";
 import { sair } from "../login/actions";
 import { BarraInferior, MenuLateral, type ItemMenu } from "./navegacao";
 import { DicaGlobal } from "@/components/dica";
+import { SugestaoProduto } from "@/components/sugestao-produto";
 
 const MENU: (ItemMenu & { permissao: Permissao | null })[] = [
   { href: "/", rotulo: "Programação", icone: "agenda", permissao: "agenda.ver" },
@@ -56,6 +57,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
       <main className="pb-seguro mx-auto max-w-7xl px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8 lg:pb-10">{children}</main>
       <DicaGlobal />
+      <SugestaoProduto />
       <BarraInferior itens={itens} nome={usuario.nome} papel={NOME_PAPEL[usuario.papel]} sair={sair} />
     </div>
   );
