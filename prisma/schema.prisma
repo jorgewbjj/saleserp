@@ -125,6 +125,8 @@ model Cliente {
   nomeCurto       String?        @map("nome_curto")
   /// Grupo de clientes que são a mesma empresa (ex.: várias razões sociais): somados juntos no Planejamento e nos rankings
   grupo           String?
+  /// Outros nomes pelos quais o cliente aparece em relatórios (ex.: "SUL BENEF." no relatório de amostras)
+  apelidos        String[]       @default([])
   cnpj            String?        @unique
   cidade          String?
   uf              String?        @db.Char(2)
@@ -439,6 +441,12 @@ model Amostra {
   criadoPor    Usuario       @relation(fields: [criadoPorId], references: [id])
   criadoEm     DateTime      @default(now()) @map("criado_em")
   atualizadoEm DateTime      @default(now()) @updatedAt @map("atualizado_em")
+  /// Nº da solicitação no relatório de solicitações de amostra (com o produto, identifica a linha)
+  numero       String?
+  /// Quem pediu a amostra, como vem no relatório (ex.: "SANDRO", "HELIO/ALEX")
+  solicitante  String?
+  /// Validade do lote enviado
+  validade     DateTime?     @db.Date
   /// Veio do relatório de amostras (importação)
   importacaoId String?       @map("importacao_id")
   importacao   Importacao?   @relation(fields: [importacaoId], references: [id], onDelete: SetNull)
@@ -447,6 +455,7 @@ model Amostra {
   @@index([vendedorId])
   @@index([status, cobrarEm])
   @@index([importacaoId])
+  @@index([numero])
   @@map("amostra")
 }
 
