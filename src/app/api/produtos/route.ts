@@ -2,8 +2,22 @@ import { NextResponse, type NextRequest } from "next/server";
 import { sessaoApi } from "@/lib/api-sessao";
 import { comEscopo } from "@/lib/db";
 import { normalizarNome } from "@/lib/importacao/texto";
+import { obterSessao } from "@/lib/sessao";
 
 export const dynamic = "force-dynamic";
+
+/**
+ * Nomes dos produtos ativos, para a sugestão ao digitar em qualquer campo (SugestaoProduto no layout).
+ * Qualquer usuário logado pode ler: é só a lista de nomes, sem valores.
+ */
+export async function GET() {
+  const s = await obterSessao();
+  if (!s) return NextResponse.json({ erro: "Sessão expirada. Entre de novo." }, { status: 401 });
+  const produtos = await comEscopo(s.escopo, (tx) =>
+    tx.produto.findMany({ where: { ativo: true }, select: { descricao: true }, orderBy: { descricao: "asc" }, take: 5000 }));
+  const nomes = [...new Set(produtos.map((p) => p.descricao.replace(/\s+/g, " ").trim()).filter(Boolean))];
+  return NextResponse.json({ nomes }, { headers: { "Cache-Control": "private, max-age=300" } });
+}
 
 /**
  * Cadastra um produto digitado na tela (ex.: Planejamento).
