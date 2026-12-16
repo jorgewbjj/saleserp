@@ -59,6 +59,7 @@ export default async function Vendas({ searchParams }: { searchParams: Promise<{
   const mlrNeg = tNeg ? soma(d.negativos, (n) => n.mlr * n.valor) / tNeg : null;
   const tDia = soma(d.porDia, (p) => p.dia ?? 0);
   const filtroTxt = linha ? ` Só ${LINHAS[linha].toLowerCase()}.` : "";
+  const gradeMes = "grid grid-cols-[2.75rem_1fr_auto_auto] items-center gap-2 sm:grid-cols-[3.25rem_1fr_auto_auto] sm:gap-3";
   const tf = "border-t-2 border-slate-300 bg-slate-50 font-bold";
   const todasLinhas = (n: number, nome: string) => n > (sp.todos ? Infinity : 20) ? ` Soma todos os ${n} ${nome} do mês, não só os 20 mostrados.` : "";
 
@@ -103,12 +104,19 @@ export default async function Vendas({ searchParams }: { searchParams: Promise<{
         <h2 className="mb-3 font-bold">Mês a mês</h2>
         <div className="space-y-1.5">
           {d.meses.map((m) => (
-            <div key={`${m.ano}-${m.mes}`} className="grid grid-cols-[3.25rem_1fr_auto] items-center gap-2 text-sm">
+            <div key={`${m.ano}-${m.mes}`} className={`${gradeMes} text-sm`}>
               <span className={m === sel ? "font-semibold" : "text-slate-600"}>{rotuloMes(m.ano, m.mes)}</span>
               <div className="h-4 rounded bg-slate-100"><div className="h-4 rounded" style={{ width: `${(m.valor / maxMes) * 100}%`, background: "#2150E8" }} /></div>
               <span className="text-right tabular-nums whitespace-nowrap">{brl(m.valor)}</span>
+              <span {...dica(`Soma das quantidades (kg) vendidas em ${rotuloMes(m.ano, m.mes)} no Relatório 12.${filtroTxt}`, true)} className="text-right tabular-nums whitespace-nowrap text-slate-600">{num(m.quantidade)} kg</span>
             </div>
           ))}
+          <div className={`${gradeMes} border-t-2 border-slate-300 pt-1.5 text-sm font-bold`}>
+            <span>Total</span>
+            <span className="text-xs font-normal text-slate-500">{d.meses.length} meses<span className="hidden sm:inline"> ({rotuloMes(d.meses[0].ano, d.meses[0].mes)} a {rotuloMes(d.meses.at(-1)!.ano, d.meses.at(-1)!.mes)})</span></span>
+            <span {...dica(`Soma do valor de todos os meses da lista (${d.meses.length} meses, Relatório 12, sem IPI).${filtroTxt}${emAndamento ? " O mês em andamento entra parcial." : ""}`, true)} className="text-right tabular-nums whitespace-nowrap">{brl(soma(d.meses, (m) => m.valor))}</span>
+            <span {...dica(`Soma das quantidades (kg) de todos os meses da lista.${filtroTxt}`, true)} className="text-right tabular-nums whitespace-nowrap">{num(soma(d.meses, (m) => m.quantidade))} kg</span>
+          </div>
         </div>
         {d.porDia.length > 1 && (
           <details className="mt-3 text-sm">
