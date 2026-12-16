@@ -48,6 +48,19 @@ export default async function Vendas({ searchParams }: { searchParams: Promise<{
   const mesSel = rotuloMes(sel.ano, sel.mes);
   const VAR = EXPLICA.variacaoMes(mesSel, rotuloMes(d.ant.ano, d.ant.mes));
   const totalCli = d.rankingClientes.reduce((s, c) => s + c.valor, 0) || 1;
+  // Totais (linha "Total" no fim das tabelas): somam TODAS as linhas do mês com os filtros da tela, não só as 20 mostradas
+  const soma = <T,>(l: T[], f: (x: T) => number) => l.reduce((s, x) => s + f(x), 0);
+  const tCli = { valor: soma(d.rankingClientes, (c) => c.valor) };
+  const tProd = {
+    valor: soma(d.rankingProdutos, (p) => p.valor), quantidade: soma(d.rankingProdutos, (p) => p.quantidade),
+  };
+  const tPararam = soma(d.pararam.slice(0, 20), (c) => c.anterior);
+  const tNeg = soma(d.negativos, (n) => n.valor);
+  const mlrNeg = tNeg ? soma(d.negativos, (n) => n.mlr * n.valor) / tNeg : null;
+  const tDia = soma(d.porDia, (p) => p.dia ?? 0);
+  const filtroTxt = linha ? ` Só ${LINHAS[linha].toLowerCase()}.` : "";
+  const tf = "border-t-2 border-slate-300 bg-slate-50 font-bold";
+  const todasLinhas = (n: number, nome: string) => n > (sp.todos ? Infinity : 20) ? ` Soma todos os ${n} ${nome} do mês, não só os 20 mostrados.` : "";
 
   return (
     <div className="space-y-5">
@@ -103,6 +116,9 @@ export default async function Vendas({ searchParams }: { searchParams: Promise<{
             <p className="mt-1 text-xs text-slate-500">No dia = acumulado do mês nesta data base − acumulado na data base anterior do mesmo mês.</p>
             <table className="tabela mt-2"><thead><tr><th>Data base</th><th className="text-right">Acumulado no mês</th><th className="text-right">No dia</th></tr></thead>
               <tbody>{d.porDia.map((p) => <tr key={p.data.toISOString()}><td>{dataBR(p.data)}</td><td className="text-right tabular-nums">{brl(p.acumulado)}</td><td className="text-right tabular-nums">{p.dia === null ? "—" : brl(p.dia)}</td></tr>)}</tbody>
+              <tfoot className={tf}><tr><td>Total</td>
+                <td {...dica("Acumulado do mês na última data base importada.", true)} className="text-right tabular-nums">{brl(d.porDia.at(-1)!.acumulado)}</td>
+                <td {...dica(`Soma da coluna "No dia" = acumulado na última data base − acumulado na primeira data base do mês (${dataBR(d.porDia[0].data)}).`, true)} className="text-right tabular-nums">{brl(tDia)}</td></tr></tfoot>
             </table>
           </details>
         )}
@@ -124,6 +140,17 @@ export default async function Vendas({ searchParams }: { searchParams: Promise<{
                 </tr>
               ))}
             </tbody>
+            {d.rankingClientes.length > 0 && (
+              <tfoot className={tf}>
+                <tr>
+                  <td className="principal">Total ({d.rankingClientes.length} clientes)</td>
+                  <td {...dica(`Soma do valor de todos os clientes em ${mesSel} (Relatório 12, sem IPI).${filtroTxt}${todasLinhas(d.rankingClientes.length, "clientes")}`, true)} className="text-right tabular-nums whitespace-nowrap">{brl(tCli.valor)}</td>
+                  <td data-label="%" className="text-right tabular-nums">100,0</td>
+                  <td data-label="vs ant." className="text-right tabular-nums"><Variacao explica={`Total: vendido em ${mesSel} ÷ vendido em ${rotuloMes(d.ant.ano, d.ant.mes)} (todos os clientes) − 1. Igual ao cartão do topo.`} atual={tCli.valor} anterior={anterior?.valor ?? 0} /></td>
+                  {verMargem && <td data-label="MLR" {...dica(EXPLICA.mlrPonderado(mesSel), true)} className={`text-right tabular-nums ${d.mlrGeral !== null && d.mlrGeral < 0 ? "text-red-600" : ""}`}>{d.mlrGeral === null ? "—" : num(d.mlrGeral, 2)}</td>}
+                </tr>
+              </tfoot>
+            )}
           </table>
         </div>
         <div className="card overflow-x-auto">
@@ -143,6 +170,19 @@ export default async function Vendas({ searchParams }: { searchParams: Promise<{
                 </tr>
               ))}
             </tbody>
+            {d.rankingProdutos.length > 0 && (
+              <tfoot className={tf}>
+                <tr>
+                  <td className="principal whitespace-nowrap">Total ({d.rankingProdutos.length} produtos)</td>
+                  <td {...dica(`Soma do valor de todos os produtos em ${mesSel} (Relatório 12, sem IPI).${filtroTxt}${todasLinhas(d.rankingProdutos.length, "produtos")}`, true)} className="text-right tabular-nums whitespace-nowrap">{brl(tProd.valor)}</td>
+                  <td data-label="Qtd" {...dica(`Soma das quantidades de todos os produtos em ${mesSel}.${filtroTxt}`, true)} className="text-right tabular-nums">{num(tProd.quantidade)}</td>
+                  <td data-label="Preço" {...dica(`Preço médio geral = valor total ÷ quantidade total em ${mesSel} (mistura produtos diferentes; serve só de referência).`, true)} className="text-right tabular-nums">{tProd.quantidade ? num(tProd.valor / tProd.quantidade, 2) : "—"}</td>
+                  <td data-label="Clientes" {...dica(`Clientes distintos que compraram algum produto em ${mesSel} (um cliente que compra vários produtos conta 1 vez; grupo de clientes conta como 1). Por isso não é a soma da coluna.`, true)} className="text-right tabular-nums">{d.rankingClientes.length}</td>
+                  <td data-label="vs ant." className="text-right tabular-nums"><Variacao explica={`Total: vendido em ${mesSel} ÷ vendido em ${rotuloMes(d.ant.ano, d.ant.mes)} (todos os produtos) − 1. Igual ao cartão do topo.`} atual={tProd.valor} anterior={anterior?.valor ?? 0} /></td>
+                  {verMargem && <td data-label="MLR" {...dica(EXPLICA.mlrPonderado(mesSel), true)} className={`text-right tabular-nums ${d.mlrGeral !== null && d.mlrGeral < 0 ? "text-red-600" : ""}`}>{d.mlrGeral === null ? "—" : num(d.mlrGeral, 2)}</td>}
+                </tr>
+              </tfoot>
+            )}
           </table>
         </div>
       </div>
@@ -157,6 +197,8 @@ export default async function Vendas({ searchParams }: { searchParams: Promise<{
             <p className="mb-2 text-xs text-slate-500">Candidatos a contato do vendedor.</p>
             <table className="tabela text-sm"><thead><tr><th>Cliente</th><th className="text-right">Mês anterior</th></tr></thead>
               <tbody>{d.pararam.slice(0, 20).map((c) => <tr key={c.nome}><td>{c.nome}</td><td className="text-right align-top tabular-nums whitespace-nowrap">{brl(c.anterior)}</td></tr>)}</tbody>
+              <tfoot className={tf}><tr><td>Total ({Math.min(d.pararam.length, 20)}{d.pararam.length > 20 ? ` de ${d.pararam.length}` : ""} clientes)</td>
+                <td {...dica(`Soma do que os clientes listados compraram em ${rotuloMes(d.ant.ano, d.ant.mes)}.${filtroTxt}${d.pararam.length > 20 ? ` Só os 20 mostrados (todos os ${d.pararam.length}: ${brl(soma(d.pararam, (c) => c.anterior))}).` : ""}`, true)} className="text-right tabular-nums whitespace-nowrap">{brl(tPararam)}</td></tr></tfoot>
             </table>
           </div>
         )}
@@ -172,6 +214,10 @@ export default async function Vendas({ searchParams }: { searchParams: Promise<{
                   <td data-label="Mín." className="text-right tabular-nums">{n.minimo === null ? "—" : num(n.minimo, 2)}</td>
                   <td data-label="MLR" {...dica(EXPLICA.mlrItem, true)} className="text-right tabular-nums text-red-600">{num(n.mlr, 2)}</td></tr>
               ))}</tbody>
+              <tfoot className={tf}><tr><td className="principal">Total ({d.negativos.length} itens)</td>
+                <td data-label="Vendido" {...dica(`Soma do vendido em ${mesSel} nos itens listados.${filtroTxt}`, true)} className="text-right tabular-nums whitespace-nowrap">{brl(tNeg)}</td>
+                <td data-label="Preço" className="text-right">—</td><td data-label="Mín." className="text-right">—</td>
+                <td data-label="MLR" {...dica("MLR médio dos itens listados, ponderado pelo valor vendido de cada um.", true)} className="text-right tabular-nums text-red-600">{mlrNeg === null ? "—" : num(mlrNeg, 2)}</td></tr></tfoot>
             </table>
           </div>
         )}

@@ -103,7 +103,7 @@ textarea.celula { @apply resize-y; }
  */
 @media (max-width: 639px) {
   .tabela-cards thead { display: none; }
-  .tabela-cards, .tabela-cards tbody { display: block; }
+  .tabela-cards, .tabela-cards tbody, .tabela-cards tfoot { display: block; }
   .tabela-cards tr { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; padding: 0.75rem 0.25rem; border-bottom: 1px solid #EDF1F6; }
   .tabela-cards td.hidden { display: none !important; }
   .tabela-cards td:not(.hidden) { display: flex; align-items: baseline; gap: 0.375rem; border: 0 !important; padding: 0 !important; text-align: left !important; white-space: normal !important; }
