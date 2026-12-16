@@ -221,7 +221,6 @@ export async function textoAniversariantes(ctx: Contexto, hoje: Date) {
 
 // ---------- Tarefas do Planejamento ----------
 
-const PRIORIDADE = { BAIXA: "baixa", MEDIA: "média", ALTA: "alta", URGENTE: "URGENTE" } as const;
 
 /** Estratégias abertas com prazo até `ate`. Quem tem carteira vê as que é responsável; quem não tem e vê tudo, todas. */
 export async function tarefasPendentes(ctx: Contexto, ate: Date) {
@@ -235,14 +234,14 @@ export async function tarefasPendentes(ctx: Contexto, ate: Date) {
     },
     orderBy: [{ prazo: "asc" }, { prioridade: "desc" }],
     take: 100,
-    select: { titulo: true, prazo: true, prioridade: true, produto: true, cliente: { select: { razaoSocial: true, nomeCurto: true } } },
+    select: { titulo: true, prazo: true, produto: true, cliente: { select: { razaoSocial: true, nomeCurto: true } } },
   }));
 }
 
 export const linhaTarefa = (hoje: Date) => (t: Awaited<ReturnType<typeof tarefasPendentes>>[number]) => {
   const k = chave(t.prazo!), h = chave(hoje);
   const marca = k < h ? "⚠️ venceu" : k === h ? "⏰ hoje" : "📌";
-  return `${marca} ${dataBR(t.prazo!)} · <b>${esc(nomeCliente(t.cliente))}</b>: ${esc(t.titulo)}${t.produto ? ` (${esc(t.produto)})` : ""}${t.prioridade === "ALTA" || t.prioridade === "URGENTE" ? ` · prioridade ${PRIORIDADE[t.prioridade]}` : ""}`;
+  return `${marca} ${dataBR(t.prazo!)} · <b>${esc(nomeCliente(t.cliente))}</b>: ${esc(t.titulo)}${t.produto ? ` (${esc(t.produto)})` : ""}`;
 };
 
 export async function textoTarefas(ctx: Contexto, hoje: Date) {

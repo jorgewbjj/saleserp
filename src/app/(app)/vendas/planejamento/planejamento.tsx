@@ -19,12 +19,6 @@ const STATUS = {
   PAUSADA: { nome: "Pausada", cor: "bg-amber-100 text-amber-800" },
   CANCELADA: { nome: "Cancelada", cor: "bg-rose-100 text-rose-700" },
 } as const;
-const PRIORIDADE = {
-  BAIXA: { nome: "Baixa", cor: "bg-slate-100 text-slate-600" },
-  MEDIA: { nome: "Média", cor: "bg-sky-100 text-sky-800" },
-  ALTA: { nome: "Alta", cor: "bg-orange-100 text-orange-800" },
-  URGENTE: { nome: "Urgente", cor: "bg-red-600 text-white" },
-} as const;
 /** Espera depois da última tecla antes de salvar. */
 const ESPERA_TEXTO = 700;
 
@@ -391,7 +385,7 @@ export function Planejamento({ ano, ateMes, anosFat, inicial, clientes: clientes
     return (
       <div key={l.id} className={`group/l relative border-t border-slate-100 transition-colors duration-700 ${quem ? "bg-yellow-50" : "bg-white"}`}>
         {quem && <span className="absolute -top-2.5 right-2 z-10 rounded-full bg-yellow-400 px-2 py-0.5 text-[10px] font-bold text-yellow-950 shadow">{quem} editou</span>}
-        <div className="grid grid-cols-2 gap-x-2 gap-y-1.5 px-2 py-2 lg:grid-cols-[1.25rem_minmax(0,3fr)_minmax(0,1.2fr)_8.5rem_6.5rem_8rem_8.5rem_7.5rem_2rem] lg:items-center lg:gap-y-0 lg:py-1">
+        <div className="grid grid-cols-2 gap-x-2 gap-y-1.5 px-2 py-2 lg:grid-cols-[1.25rem_minmax(0,3fr)_minmax(0,1.2fr)_8.5rem_8rem_8.5rem_7.5rem_2rem] lg:items-center lg:gap-y-0 lg:py-1">
           <button type="button" onClick={() => setAbertos((s) => { const n = new Set(s); if (n.has(l.id)) n.delete(l.id); else n.add(l.id); return n; })}
             aria-label={det ? "Esconder detalhes" : "Mostrar detalhes"} aria-expanded={det}
             className={`hidden size-5 items-center justify-center rounded text-slate-400 hover:bg-slate-100 lg:flex ${l.descricao ? "text-blue-600" : ""}`}>
@@ -414,7 +408,6 @@ export function Planejamento({ ano, ateMes, anosFat, inicial, clientes: clientes
               criar={podeEditar ? { rotulo: "Cadastrar produto", acao: (nome) => cadastrarProduto(l.id, nome) } : undefined} />
           </div>
           <Pilula rotulo="Situação" valor={l.status} opcoes={STATUS} aoMudar={(v) => mudar(l.id, "status", v, true)} desabilitado={ro} />
-          <Pilula rotulo="Prioridade" valor={l.prioridade} opcoes={PRIORIDADE} aoMudar={(v) => mudar(l.id, "prioridade", v, true)} desabilitado={ro} />
           <Responsaveis ids={l.responsaveis} equipe={equipe} desabilitado={ro} aoMudar={(ids) => mudar(l.id, "responsaveis", ids, true)} />
           <input type="date" aria-label="Prazo" value={l.prazo ?? ""} disabled={ro} onChange={(e) => mudar(l.id, "prazo", e.target.value || null, true)}
             className={`celula ${l.prazo ? "" : "text-slate-400"} ${l.prazo && l.prazo < new Date().toISOString().slice(0, 10) && !FECHADAS.has(l.status) ? "!text-red-600 font-semibold" : ""}`} />
@@ -575,8 +568,8 @@ export function Planejamento({ ano, ateMes, anosFat, inicial, clientes: clientes
 
       {/* Cabeçalho das colunas (tela grande) */}
       {grupos.length > 0 && (
-        <div className="hidden grid-cols-[1.25rem_minmax(0,3fr)_minmax(0,1.2fr)_8.5rem_6.5rem_8rem_8.5rem_7.5rem_2rem] gap-x-2 px-2 text-[11px] font-bold uppercase tracking-wide text-slate-500 lg:grid">
-          <span /><span className="px-2">Estratégia</span><span className="px-2">Produto</span><span className="text-center">Situação</span><span className="text-center">Prioridade</span>
+        <div className="hidden grid-cols-[1.25rem_minmax(0,3fr)_minmax(0,1.2fr)_8.5rem_8rem_8.5rem_7.5rem_2rem] gap-x-2 px-2 text-[11px] font-bold uppercase tracking-wide text-slate-500 lg:grid">
+          <span /><span className="px-2">Estratégia</span><span className="px-2">Produto</span><span className="text-center">Situação</span>
           <span className="px-2">Responsável</span><span className="px-2">Prazo</span><span className="px-2 text-right">Potencial</span><span />
         </div>
       )}
