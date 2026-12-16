@@ -19,6 +19,7 @@ import {
   SEM_PERMISSAO, contextoPorChat, podeComando, textoAgenda, textoAmostras, textoAniversariantes, textoCliente,
   textoAjuda, textoFaturado, textoProgramado, textoTarefas, type Contexto,
 } from "./consultas";
+import { enviarPendenciasVisitas } from "./visitas-pendencias";
 import { ehComandoGrupo, enviarAgendaGrupo, gravarGrupo, lerGrupo } from "./agenda-grupo";
 import { AVISOS, avisarProgramadosNovos, avisoLigado, enviarManha, enviarResumo, lerHorarios, registrarConversa } from "./avisos";
 
@@ -267,6 +268,8 @@ async function verificarAgenda() {
     const amostras = minutosDe(h.amostras);
     if (amostras !== null && naJanela(minutos, amostras, amostras + 180)) await cobrarAmostras(hoje);
     if (resumo !== null && naJanela(minutos, resumo, resumo + 180)) await enviarResumo(hoje);
+    const visitas = minutosDe(h.visitas);
+    if (visitas !== null && naJanela(minutos, visitas, visitas + 180)) await enviarPendenciasVisitas(hoje);
     const grupo = minutosDe(h.grupo);
     if (grupo !== null && naJanela(minutos, grupo, grupo + 180)) await enviarAgendaGrupo(hoje);
   } catch (e) {
