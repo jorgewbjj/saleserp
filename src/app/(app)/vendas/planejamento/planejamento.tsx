@@ -4,6 +4,8 @@ import { BarraPresenca, SeloEditando, anelEditando, useFocoAoVivo, type PessoaPr
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ClienteBase, LinhaEstrategia } from "@/lib/planejamento";
 import { BuscaEmpresa, type OpcaoEmpresa } from "@/components/busca-empresa";
+import { BuscaProdutos } from "@/components/busca-produtos";
+import { juntarProdutos } from "@/lib/lista-produtos";
 import { FECHADAS, FILTRO_PADRAO, filtroParaQuery, normalizar, passaFiltro, type FiltroPlanejamento } from "@/lib/planejamento-filtro";
 import { dica, EXPLICA } from "@/lib/explicacoes";
 import { chaveCliente } from "@/lib/grupos-cliente";
@@ -299,7 +301,7 @@ export function Planejamento({ ano, ateMes, anosFat, anoMargem, inicial, cliente
   }
 
   /** Cadastra o produto digitado no banco (sem duplicar) e já usa na estratégia. */
-  async function cadastrarProduto(id: string, nome: string) {
+  async function cadastrarProduto(id: string, nome: string, atuais: string[] = []) {
     setSalvando((n) => n + 1);
     try {
       const r = await fetch("/api/produtos", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ nome }) });
@@ -307,7 +309,7 @@ export function Planejamento({ ano, ateMes, anosFat, anoMargem, inicial, cliente
       if (!r.ok) { setErro(j.erro ?? "Não consegui cadastrar o produto."); return; }
       const p = j.produto as { id: string; descricao: string };
       setProdutos((ps) => (ps.some((x) => x.id === p.id) ? ps : [...ps, { id: p.id, nome: p.descricao }].sort((a, b) => a.nome.localeCompare(b.nome))));
-      mudar(id, "produto", p.descricao, true);
+      mudar(id, "produto", juntarProdutos([...atuais, p.descricao]), true);
     } catch { setErro("Sem conexão. Produto não cadastrado."); } finally { setSalvando((n) => n - 1); }
   }
 
@@ -409,10 +411,9 @@ export function Planejamento({ ano, ateMes, anosFat, anoMargem, inicial, cliente
             )}
           </div>
           <div className="col-span-2 lg:col-span-1">
-            <BuscaEmpresa modo="nome" opcoes={produtos} valor={l.produto} rotulo="Produto" placeholder="Produto / linha"
-              nomeItem="produto" semIcone classeCampo="celula text-slate-600" desabilitado={ro}
-              aoMudar={(nome) => mudar(l.id, "produto", nome)}
-              criar={podeEditar ? { rotulo: "Cadastrar produto", acao: (nome) => cadastrarProduto(l.id, nome) } : undefined} />
+            <BuscaProdutos opcoes={produtos} valor={l.produto} desabilitado={ro}
+              aoMudar={(v) => mudar(l.id, "produto", v, true)}
+              cadastrar={podeEditar ? (nome, atuais) => cadastrarProduto(l.id, nome, atuais) : undefined} />
           </div>
           <Pilula rotulo="Situação" valor={l.status} opcoes={STATUS} aoMudar={(v) => mudar(l.id, "status", v, true)} desabilitado={ro} />
           <Responsaveis ids={l.responsaveis} equipe={equipe} desabilitado={ro} aoMudar={(ids) => mudar(l.id, "responsaveis", ids, true)} />

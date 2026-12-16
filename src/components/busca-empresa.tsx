@@ -37,7 +37,7 @@ function Realce({ texto, termo }: { texto: string; termo: string }) {
  */
 export function BuscaEmpresa({
   opcoes, name, valor, aoMudar, modo = "id", placeholder = "Digite para buscar a empresa", obrigatorio, autoFocus,
-  extras = [], vazio, className = "", criar, nomeItem = "empresa", classeCampo, semIcone, desabilitado, rotulo,
+  extras = [], vazio, className = "", criar, nomeItem = "empresa", classeCampo, semIcone, desabilitado, rotulo, aoEscolher,
 }: {
   opcoes: OpcaoEmpresa[]; name?: string; valor?: string | null; aoMudar?: (id: string, nome: string) => void;
   modo?: "id" | "nome"; placeholder?: string; obrigatorio?: boolean; autoFocus?: boolean;
@@ -55,6 +55,8 @@ export function BuscaEmpresa({
   semIcone?: boolean;
   desabilitado?: boolean;
   rotulo?: string;
+  /** Modo lista (vários itens): chamado só ao escolher uma opção; o campo volta vazio para escolher outra. */
+  aoEscolher?: (nome: string) => void;
 }) {
   const todas = useMemo(() => [...opcoes, ...extras], [opcoes, extras]);
   const nomeDe = (id: string | null | undefined) => (modo === "nome" ? id ?? "" : todas.find((o) => o.id === id)?.nome ?? "");
@@ -84,15 +86,20 @@ export function BuscaEmpresa({
   useEffect(() => { lista.current?.children[ativo]?.scrollIntoView({ block: "nearest" }); }, [ativo]);
   // Modo nome: valor que muda por fora (ex.: outro usuário editou) entra quando o campo não está em uso
   useEffect(() => {
-    if (modo === "nome" && !aberto) setTexto(valor ?? "");
+    if (modo === "nome" && !aberto && !aoEscolher) setTexto(valor ?? "");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [valor]);
 
   function escolher(o: OpcaoEmpresa | null) {
     if (o?.id === NOVO && criar) {
       const nome = o.nome.trim();
-      setTexto(nome); setAberto(false);
+      setTexto(aoEscolher ? "" : nome); setAberto(false);
       criar.acao(nome);
+      return;
+    }
+    if (aoEscolher) {
+      setTexto(""); setAtivo(0);
+      if (o) aoEscolher(o.nome);
       return;
     }
     const nid = o?.id ?? "", nnome = o?.nome ?? "";
@@ -124,7 +131,7 @@ export function BuscaEmpresa({
           }}
           onChange={(e) => {
             setTexto(e.target.value); setAberto(true); setAtivo(0);
-            if (modo === "nome") aoMudar?.(e.target.value, e.target.value);
+            if (modo === "nome" && !aoEscolher) aoMudar?.(e.target.value, e.target.value);
           }}
           onKeyDown={(e) => {
             if (e.key === "ArrowDown") { e.preventDefault(); setAberto(true); setAtivo((a) => Math.min(a + 1, achados.length - 1)); }
@@ -134,7 +141,7 @@ export function BuscaEmpresa({
           }}
         />
         {texto && !desabilitado && (
-          <button type="button" aria-label="Limpar" onClick={() => { setTexto(""); setId(""); setAberto(true); aoMudar?.("", ""); }}
+          <button type="button" aria-label="Limpar" onClick={() => { setTexto(""); setId(""); setAberto(true); if (!aoEscolher) aoMudar?.("", ""); }}
             className="absolute right-1 top-1/2 -translate-y-1/2 rounded px-2 py-1 text-slate-400 hover:text-slate-700">✕</button>
         )}
       </div>
