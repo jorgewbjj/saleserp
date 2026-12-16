@@ -69,13 +69,14 @@ export async function salvarHorarios(form: FormData) {
   const resumo = String(form.get("resumo") ?? "").trim();
   const amostras = String(form.get("amostras") ?? "").trim() || "14:00";
   const grupo = String(form.get("grupo") ?? "").trim() || "08:30";
-  if (minutosDe(manha) === null || minutosDe(resumo) === null || minutosDe(amostras) === null || minutosDe(grupo) === null) voltar("erro", "Horário inválido. Use HH:MM, ex.: 07:30.");
+  const visitas = String(form.get("visitas") ?? "").trim() || "08:00";
+  if (minutosDe(manha) === null || minutosDe(resumo) === null || minutosDe(amostras) === null || minutosDe(grupo) === null || minutosDe(visitas) === null) voltar("erro", "Horário inválido. Use HH:MM, ex.: 07:30.");
   await prisma.configuracao.upsert({
     where: { chave: "telegram.horarios" },
-    create: { chave: "telegram.horarios", valor: { manha, resumo, amostras, grupo } },
-    update: { valor: { manha, resumo, amostras, grupo } },
+    create: { chave: "telegram.horarios", valor: { manha, resumo, amostras, grupo, visitas } },
+    update: { valor: { manha, resumo, amostras, grupo, visitas } },
   });
-  await prisma.auditoria.create({ data: { usuarioId: usuario.id, acao: "telegram.horarios", entidade: "configuracao", entidadeId: "telegram.horarios", dados: { manha, resumo, amostras, grupo } } });
+  await prisma.auditoria.create({ data: { usuarioId: usuario.id, acao: "telegram.horarios", entidade: "configuracao", entidadeId: "telegram.horarios", dados: { manha, resumo, amostras, grupo, visitas } } });
   revalidatePath("/telegram");
   voltar("ok", "Horários salvos.");
 }

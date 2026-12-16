@@ -2,6 +2,7 @@
  * Avisos automáticos pelo Telegram.
  * - Manhã (dias úteis): aniversariantes do dia, tarefas do Planejamento vencendo e amostras para cobrar.
  * - Fim da tarde (dias úteis): resumo do faturado do mês x meta (programado separado, nunca como atingido).
+ * - 08:00 (dias úteis): pendências do Planejamento dos clientes da agenda de hoje (visitas-pendencias.ts).
  * - Na hora: programado novo lançado na carteira.
  * Cada pessoa recebe só o que o papel e a carteira dela permitem ver, e pode desligar cada tipo.
  */
@@ -20,6 +21,7 @@ export const AVISOS = [
   { id: "aniversarios", nome: "Aniversariantes do dia", quando: "de manhã", permissao: "cliente.ver" },
   { id: "tarefas", nome: "Tarefas do Planejamento vencendo", quando: "de manhã", permissao: "cliente.ver" },
   { id: "amostras", nome: "Amostras para cobrar retorno", quando: "de manhã", permissao: "cliente.ver" },
+  { id: "visitas", nome: "Pendências do Planejamento dos clientes que você visita hoje", quando: "de manhã", permissao: "cliente.ver" },
   { id: "programado", nome: "Programado novo lançado", quando: "na hora", permissao: "programacao.ver" },
   { id: "resumo", nome: "Resumo do faturado do mês", quando: "no fim da tarde", permissao: "painel.ver" },
 ] as const satisfies readonly { id: string; nome: string; quando: string; permissao: Permissao }[];
@@ -33,13 +35,16 @@ export const avisoLigado = (ctx: Contexto, tipo: TipoAviso) => {
 
 // ---------- Horários ----------
 
-export interface Horarios { manha: string; resumo: string; amostras: string; /** agenda de visitas no grupo */ grupo: string }
-export const HORARIOS_PADRAO: Horarios = { manha: "07:30", resumo: "18:00", amostras: "14:00", grupo: "08:30" };
+export interface Horarios {
+  manha: string; resumo: string; amostras: string; /** agenda de visitas no grupo */ grupo: string;
+  /** pendências do Planejamento dos clientes da agenda de hoje */ visitas: string;
+}
+export const HORARIOS_PADRAO: Horarios = { manha: "07:30", resumo: "18:00", amostras: "14:00", grupo: "08:30", visitas: "08:00" };
 
 export async function lerHorarios(): Promise<Horarios> {
   const c = await prisma.configuracao.findUnique({ where: { chave: "telegram.horarios" } });
   const v = (c?.valor ?? {}) as Partial<Horarios>;
-  return { manha: v.manha ?? HORARIOS_PADRAO.manha, resumo: v.resumo ?? HORARIOS_PADRAO.resumo, amostras: v.amostras ?? HORARIOS_PADRAO.amostras, grupo: v.grupo ?? HORARIOS_PADRAO.grupo };
+  return { manha: v.manha ?? HORARIOS_PADRAO.manha, resumo: v.resumo ?? HORARIOS_PADRAO.resumo, amostras: v.amostras ?? HORARIOS_PADRAO.amostras, grupo: v.grupo ?? HORARIOS_PADRAO.grupo, visitas: v.visitas ?? HORARIOS_PADRAO.visitas };
 }
 
 // ---------- Já falou com a pessoa hoje? ----------

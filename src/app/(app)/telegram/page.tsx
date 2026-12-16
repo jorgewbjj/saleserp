@@ -121,7 +121,7 @@ export default async function Telegram({ searchParams }: { searchParams: Promise
       {configurado && meusAvisos.length > 0 && (
         <form action={salvarMeusAvisos} className="card space-y-2">
           <h2 className="font-bold">Meus avisos automáticos</h2>
-          <p className="text-xs text-slate-500">Dias úteis: manhã às {horarios.manha}, resumo às {horarios.resumo}. Avisos da gestão chegam sempre.</p>
+          <p className="text-xs text-slate-500">Dias úteis: manhã às {horarios.manha}, pendências das visitas às {horarios.visitas}, resumo às {horarios.resumo}. Avisos da gestão chegam sempre.</p>
           {meusAvisos.map((a) => (
             <label key={a.id} className="flex items-center gap-2 text-sm">
               <input type="checkbox" name="aviso" value={a.id} defaultChecked={!eu.telegramAvisosDesligados.includes(a.id)} />
@@ -183,6 +183,9 @@ export default async function Telegram({ searchParams }: { searchParams: Promise
             </label>
             <label className="text-xs font-medium text-slate-600">Cobrança de amostras
               <input name="amostras" type="time" defaultValue={horarios.amostras} className="input mt-1 w-36" />
+            </label>
+            <label className="text-xs font-medium text-slate-600">Pendências das visitas
+              <input name="visitas" type="time" defaultValue={horarios.visitas} className="input mt-1 w-36" />
             </label>
             <label className="text-xs font-medium text-slate-600">Agenda no grupo
               <input name="grupo" type="time" defaultValue={horarios.grupo} className="input mt-1 w-36" />
