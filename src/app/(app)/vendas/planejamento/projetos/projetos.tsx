@@ -1,5 +1,6 @@
 "use client";
 
+import { BarraPresenca, SeloEditando, anelEditando, useFocoAoVivo, type PessoaPresente } from "@/components/presenca";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { TipoProjeto } from "@prisma/client";
 import type { LinhaProjeto } from "@/lib/projetos";
@@ -29,7 +30,8 @@ export function Projetos({ ano, inicial, equipe, produtos: produtosIniciais, pod
   const [salvando, setSalvando] = useState(0);
   const [erro, setErro] = useState<string | null>(null);
   const [aoVivo, setAoVivo] = useState<"conectando" | "ok" | "caiu">("conectando");
-  const [presentes, setPresentes] = useState<string[]>([]);
+  const [presentes, setPresentes] = useState<PessoaPresente[]>([]);
+  const foco = useFocoAoVivo(ano, "projetos");
   const [destaque, setDestaque] = useState<Record<string, string>>({});
   const [fechados, setFechados] = useState<Set<string>>(new Set());
   const [abertos, setAbertos] = useState<Set<string>>(new Set());
@@ -174,11 +176,13 @@ export function Projetos({ ano, inicial, equipe, produtos: produtosIniciais, pod
 
   const linha = (l: LinhaProjeto) => {
     const quem = destaque[l.id];
+    const editando = presentes.filter((p) => p.alvo === l.id && p.id !== eu);
     const det = abertos.has(l.id);
     const ro = !podeEditar;
     const temDet = !!(l.descricao || l.clientes);
     return (
-      <div key={l.id} className={`group/l relative border-t border-slate-100 transition-colors duration-700 ${quem ? "bg-yellow-50" : "bg-white"}`}>
+      <div key={l.id} {...foco(l.id)} className={`group/l relative border-t border-slate-100 transition-colors duration-700 ${quem ? "bg-yellow-50" : "bg-white"} ${anelEditando(editando)}`}>
+        <SeloEditando pessoas={editando} />
         {quem && <span className="absolute -top-2.5 right-2 z-10 rounded-full bg-yellow-400 px-2 py-0.5 text-[10px] font-bold text-yellow-950 shadow">{quem} editou</span>}
         <div className={`grid grid-cols-2 gap-x-2 gap-y-1.5 px-2 py-2 ${COLUNAS} lg:items-center lg:gap-y-0 lg:py-1`}>
           <button type="button" onClick={() => alternarDet(l.id)} aria-label={det ? "Esconder detalhes" : "Mostrar detalhes"} aria-expanded={det}
@@ -262,11 +266,7 @@ export function Projetos({ ano, inicial, equipe, produtos: produtosIniciais, pod
           </div>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs">
-          <span className="flex items-center gap-1.5 text-slate-600">
-            <span className={`size-2 rounded-full ${aoVivo === "ok" ? "animate-pulse bg-green-500" : aoVivo === "caiu" ? "bg-amber-500" : "bg-slate-300"}`} />
-            {aoVivo === "ok" ? "Ao vivo" : aoVivo === "caiu" ? "Reconectando…" : "Conectando…"}
-            {presentes.length > 1 && <span className="text-slate-500">· {presentes.length} pessoas aqui: {presentes.join(", ")}</span>}
-          </span>
+          <BarraPresenca aoVivo={aoVivo} pessoas={presentes} eu={eu} descreverAlvo={(a) => { const l = linhas.find((x) => x.id === a); return l ? l.titulo || "projeto sem nome" : undefined; }} />
           <span className={`font-semibold ${erro ? "text-red-600" : salvando ? "text-slate-500" : "text-green-700"}`}>
             {erro ?? (salvando ? "Salvando…" : "✓ Tudo salvo")}
           </span>
