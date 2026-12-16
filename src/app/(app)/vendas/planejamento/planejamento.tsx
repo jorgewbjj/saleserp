@@ -462,18 +462,21 @@ export function Planejamento({ ano, ateMes, anosFat, anoMargem, inicial, cliente
                       <> · <span className="whitespace-nowrap"><SetaCrescimento c={crescimento(g.comp[0], g.comp[1])}
                         dica={dica(EXPLICA.crescPlanejamento(ateMes === 1 ? "jan" : `jan–${MES_CURTO[ateMes]}`, ano - 1, ano - 2, g.nomes.length > 1 ? g.grupo ?? g.cliente : null), true)} /></span></>
                     )}
-                    {anoMargem !== null && (() => {
-                      const m = g.margem[1] > 0 ? g.margem[0] / g.margem[1] : null;
-                      return (
-                        <> · <span className="whitespace-nowrap">Margem: <span {...dica(EXPLICA.margemPlanejamento(anoMargem, g.nomes.length > 1 ? g.grupo ?? g.cliente : null), true)}
-                          className={`font-semibold tabular-nums ${m === null ? "text-slate-400" : m < 0 ? "text-red-600" : "text-slate-700"}`}>
-                          {m === null ? "—" : `${m.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`}</span></span></>
-                      );
-                    })()}
                   </span>
                   )}
                 </span>
               </button>
+              {anoMargem !== null && (() => {
+                const m = g.margem[1] > 0 ? g.margem[0] / g.margem[1] : null;
+                return (
+                  <span {...dica(EXPLICA.margemPlanejamento(anoMargem, g.nomes.length > 1 ? g.grupo ?? g.cliente : null), true)}
+                    className="shrink-0 rounded-lg border border-slate-200 bg-white px-2 py-0.5 text-right leading-tight">
+                    <span className="block text-[10px] font-semibold uppercase text-slate-500">MLR {anoMargem}</span>
+                    <span className={`block text-sm font-bold tabular-nums ${m === null ? "text-slate-400" : m < 0 ? "text-red-600" : "text-slate-800"}`}>
+                      {m === null ? "—" : `${m.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`}</span>
+                  </span>
+                );
+              })()}
               {g.todos.length > 0 && (
                 <div className="hidden h-1.5 w-24 overflow-hidden rounded-full bg-slate-200 sm:block" aria-hidden>
                   <div className="h-full bg-green-500" style={{ width: `${(feitas / g.todos.length) * 100}%` }} />
