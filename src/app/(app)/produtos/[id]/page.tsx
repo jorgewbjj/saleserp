@@ -13,7 +13,7 @@ import { dica, EXPLICA } from "@/lib/explicacoes";
 const num = (v: number | null | undefined, d = 0) => (v === null || v === undefined ? "—" : v.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d }));
 const ddmmaa = (d: Date) => d.toISOString().slice(0, 10).split("-").reverse().join("/");
 
-type SP = { de?: string; ate?: string; cliente?: string; vendedor?: string; q?: string };
+type SP = { de?: string; ate?: string; cliente?: string; vendedor?: string; linha?: string; q?: string };
 
 export default async function DetalheProduto({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<SP> }) {
   const { escopo, permissoes } = await exigir("faturamento.ver");

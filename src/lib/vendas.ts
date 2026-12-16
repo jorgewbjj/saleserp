@@ -3,6 +3,7 @@ import { comEscopo } from "./db";
 import { nomeCliente } from "./nome-curto";
 import { somarPorData } from "./relatorio-faturado";
 import { chaveCliente, somarPorGrupo } from "./grupos-cliente";
+import { whereLinha, type Linha } from "./linha-produto";
 
 export const NOME_MES = ["", "jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 export const rotuloMes = (ano: number, mes: number) => `${NOME_MES[mes]}/${String(ano).slice(2)}`;
@@ -13,10 +14,12 @@ export interface LinhaRanking {
 }
 
 /** Dados da tela de vendas por produto (relatório diário). Tudo filtrado pela carteira via RLS. */
-export async function dadosVendas(escopo: Escopo, filtro: { ano?: number; mes?: number }, verMargem: boolean) {
+export async function dadosVendas(escopo: Escopo, filtro: { ano?: number; mes?: number; linha?: Linha | null }, verMargem: boolean) {
+  // Linha (corantes/auxiliares): filtra pelo nome do produto; sem linha = tudo
+  const wl = whereLinha(filtro.linha);
   return comEscopo(escopo, async (tx) => {
     const porMes = await tx.vendaMensal.groupBy({
-      by: ["ano", "mes"], _sum: { valor: true, quantidade: true }, orderBy: [{ ano: "asc" }, { mes: "asc" }],
+      where: wl, by: ["ano", "mes"], _sum: { valor: true, quantidade: true }, orderBy: [{ ano: "asc" }, { mes: "asc" }],
     });
     const meses = porMes.map((m) => ({
       ano: m.ano, mes: m.mes, valor: Number(m._sum.valor ?? 0), quantidade: Number(m._sum.quantidade ?? 0),
@@ -26,10 +29,10 @@ export async function dadosVendas(escopo: Escopo, filtro: { ano?: number; mes?: 
     const ant = sel.mes === 1 ? { ano: sel.ano - 1, mes: 12 } : { ano: sel.ano, mes: sel.mes - 1 };
 
     const [cliAtual, cliAnt, prodAtual, prodAnt, ultimaBase] = await Promise.all([
-      tx.vendaMensal.groupBy({ by: ["clienteId"], where: { ano: sel.ano, mes: sel.mes }, _sum: { valor: true, quantidade: true } }),
-      tx.vendaMensal.groupBy({ by: ["clienteId"], where: ant, _sum: { valor: true } }),
-      tx.vendaMensal.groupBy({ by: ["produtoId"], where: { ano: sel.ano, mes: sel.mes }, _sum: { valor: true, quantidade: true }, _count: { clienteId: true } }),
-      tx.vendaMensal.groupBy({ by: ["produtoId"], where: ant, _sum: { valor: true } }),
+      tx.vendaMensal.groupBy({ by: ["clienteId"], where: { ano: sel.ano, mes: sel.mes, ...wl }, _sum: { valor: true, quantidade: true } }),
+      tx.vendaMensal.groupBy({ by: ["clienteId"], where: { ...ant, ...wl }, _sum: { valor: true } }),
+      tx.vendaMensal.groupBy({ by: ["produtoId"], where: { ano: sel.ano, mes: sel.mes, ...wl }, _sum: { valor: true, quantidade: true }, _count: { clienteId: true } }),
+      tx.vendaMensal.groupBy({ by: ["produtoId"], where: { ...ant, ...wl }, _sum: { valor: true } }),
       tx.precoCliente.aggregate({ _max: { data: true } }),
     ]);
 
@@ -53,8 +56,8 @@ export async function dadosVendas(escopo: Escopo, filtro: { ano?: number; mes?: 
     let negativos: { cliente: string; produto: string; mlr: number; preco: number | null; minimo: number | null; valor: number }[] = [];
     if (verMargem && base) {
       const [precos, vendasSel] = await Promise.all([
-        tx.precoCliente.findMany({ where: { data: base }, select: { clienteId: true, produtoId: true, mlr: true, precoAtual: true, precoMinimo: true } }),
-        tx.vendaMensal.findMany({ where: { ano: sel.ano, mes: sel.mes }, select: { clienteId: true, produtoId: true, valor: true } }),
+        tx.precoCliente.findMany({ where: { data: base, ...wl }, select: { clienteId: true, produtoId: true, mlr: true, precoAtual: true, precoMinimo: true } }),
+        tx.vendaMensal.findMany({ where: { ano: sel.ano, mes: sel.mes, ...wl }, select: { clienteId: true, produtoId: true, valor: true } }),
       ]);
       const vend = new Map(vendasSel.map((v) => [`${v.clienteId}|${v.produtoId}`, Number(v.valor)]));
       const acc = (m: Map<string, [number, number]>, k: string, mlr: number, peso: number) => {
@@ -101,7 +104,8 @@ export async function dadosVendas(escopo: Escopo, filtro: { ano?: number; mes?: 
       clientes: p._count.clienteId, mlr: mlrProd.get(p.produtoId) ?? null,
     })).sort((a, b) => b.valor - a.valor);
 
-    const totais = escopo.tudo
+    // Total do relatório não separa por produto: sem "por dia" quando filtra a linha
+    const totais = escopo.tudo && !filtro.linha
       ? somarPorData((await tx.totalRelatorio.findMany({ where: { ano: sel.ano, mes: sel.mes } }))
           .map((t) => ({ data: t.data, representante: t.representante, valor: Number(t.valor) })))
       : [];

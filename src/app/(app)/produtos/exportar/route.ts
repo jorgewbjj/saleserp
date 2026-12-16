@@ -9,7 +9,7 @@ export async function GET(req: Request) {
   const sessao = await obterSessao();
   if (!sessao || !pode(sessao.usuario, "faturamento.ver")) return new NextResponse("Sem acesso", { status: 403 });
   const u = new URL(req.url).searchParams;
-  const f = { de: u.get("de") ?? undefined, ate: u.get("ate") ?? undefined, clienteId: u.get("cliente") ?? undefined, vendedorId: u.get("vendedor") ?? undefined, q: u.get("q") ?? undefined };
+  const f = { de: u.get("de") ?? undefined, ate: u.get("ate") ?? undefined, clienteId: u.get("cliente") ?? undefined, vendedorId: u.get("vendedor") ?? undefined, linha: u.get("linha") ?? undefined, q: u.get("q") ?? undefined };
   const verMargem = pode(sessao.usuario, "margem.ver");
   const n = (v: number | null | undefined, d = 2) => (v === null || v === undefined ? "" : v.toFixed(d).replace(".", ","));
   const t = (s: string) => `"${s.replace(/"/g, '""')}"`;

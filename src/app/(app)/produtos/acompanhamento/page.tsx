@@ -10,7 +10,7 @@ import { AbasProdutos } from "../abas";
 import { nomeCliente } from "@/lib/nome-curto";
 import { dica } from "@/lib/explicacoes";
 
-type SP = { de?: string; ate?: string; cliente?: string; vendedor?: string; seq?: string; ver?: string };
+type SP = { de?: string; ate?: string; cliente?: string; vendedor?: string; linha?: string; seq?: string; ver?: string };
 const SEQS = [2, 3, 4, 6];
 const VER = { parou: "Pararam", voltou: "Voltaram", todos: "Todos" } as const;
 type Ver = keyof typeof VER;
@@ -24,7 +24,7 @@ export default async function Acompanhamento({ searchParams }: { searchParams: P
   const sp = await searchParams;
   const seq = SEQS.includes(Number(sp.seq)) ? Number(sp.seq) : 3;
   const ver: Ver = sp.ver && sp.ver in VER ? (sp.ver as Ver) : "parou";
-  const d = await acompanhamento(escopo, { de: sp.de, ate: sp.ate, clienteId: sp.cliente, vendedorId: sp.vendedor }, seq);
+  const d = await acompanhamento(escopo, { de: sp.de, ate: sp.ate, clienteId: sp.cliente, vendedorId: sp.vendedor, linha: sp.linha }, seq);
   if (!d) {
     return <p className="card text-sm text-slate-600">Ainda não há vendas. Importe o relatório de vendas por produto em <Link className="underline" href="/importar">Importar</Link>.</p>;
   }

@@ -1,6 +1,7 @@
 import { comEscopo, type Escopo } from "./db";
 import { idxMes, periodo, type FiltroProdutos, type Periodo } from "./produtos";
 import { nomeCliente } from "@/lib/nome-curto";
+import { lerLinha, whereLinha } from "./linha-produto";
 
 /**
  * Acompanhamento de compras recorrentes: cliente que comprava um produto mês a mês
@@ -77,6 +78,7 @@ export async function acompanhamento(escopo: Escopo, f: FiltroProdutos, minSeq: 
     const where = {
       ...(f.clienteId ? { clienteId: f.clienteId } : {}),
       ...(f.vendedorId ? { vendedorId: f.vendedorId === "sem" ? null : f.vendedorId } : {}),
+      ...whereLinha(lerLinha(f.linha)),
       OR: [{ ano: { gt: ini.ano } }, { ano: ini.ano, mes: { gte: ini.mes } }],
     };
     const [linhas, vendedores, clientes] = await Promise.all([
