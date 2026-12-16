@@ -63,3 +63,28 @@ describe("relatório de solicitações de amostra", () => {
     expect(ehRelatorioSolicitacoes([[L(["RELATÓRIO DE ACOMPANHAMENTO DE 04/12/2026 A 31/12/2026", 27, 400])]])).toBe(false);
   });
 });
+
+describe("nome parecido do relatório de amostras", () => {
+  const cli = (id: string, razaoSocial: string, nomeCurto: string | null = null) => ({ id, razaoSocial, nomeFantasia: null, nomeCurto, apelidos: [], vendedorId: null, grupo: null });
+  const clientes = [
+    cli("1", "SUL BENEFICIAMENTO DE MALHAS LTDA"),
+    cli("2", "SUPER TNT INDUSTRIA LTDA"),
+    cli("3", "TEXTIL ALFA BETA LTDA"),
+    cli("4", "ALFA BETA COMERCIO LTDA"),
+    cli("5", "CORES E TONS TINTURARIA LTDA"),
+    cli("6", "OMEGA S/A", "OMEGA"),
+  ];
+  it("abreviação, letra trocada, palavras extras", () => {
+    expect(acharCliente("SUL BENEF.", clientes)).toMatchObject({ cliente: { id: "1" }, como: "parecido" });
+    expect(acharCliente("SUPPER TNT (JMS)", clientes)).toMatchObject({ cliente: { id: "2" } });
+    expect(acharCliente("CORES E TONS", clientes)).toMatchObject({ cliente: { id: "5" } });
+    expect(acharCliente("OMEGA - FILIAL", clientes)).toMatchObject({ cliente: { id: "6" } });
+  });
+  it("empate: fica o que mais compra", () => {
+    expect(acharCliente("ALFA BETA", clientes, new Map([["4", 10], ["3", 500]]))).toMatchObject({ cliente: { id: "3" } });
+    expect(acharCliente("ALFA BETA", clientes, new Map([["4", 900], ["3", 500]]))).toMatchObject({ cliente: { id: "4" } });
+  });
+  it("sem nada parecido = cliente novo", () => {
+    expect(acharCliente("ZETA", clientes)).toMatchObject({ cliente: null });
+  });
+});
