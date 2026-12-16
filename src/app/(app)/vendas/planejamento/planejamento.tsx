@@ -150,12 +150,12 @@ function Responsaveis({ ids, equipe, aoMudar, desabilitado }: {
 /** Cartão de um cliente (ou de um grupo de clientes) no Planejamento. */
 interface CartaoCli {
   chave: string; cliente: string; nomes: string[]; principalId: string; vendedorId: string | null; vendedor: string | null;
-  fat: Record<number, number>; comp: [number, number]; grupo: string | null; maior: number; itens: LinhaEstrategia[]; todos: LinhaEstrategia[];
+  fat: Record<number, number>; comp: [number, number]; margem: [number, number]; grupo: string | null; maior: number; itens: LinhaEstrategia[]; todos: LinhaEstrategia[];
 }
 
 const MES_CURTO = ["", "jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 
-export function Planejamento({ ano, ateMes, anosFat, inicial, clientes: clientesIniciais, base, verValores, equipe, produtos: produtosIniciais, podeEditar, eu, filtroInicial }: {
+export function Planejamento({ ano, ateMes, anosFat, anoMargem, inicial, clientes: clientesIniciais, base, verValores, equipe, produtos: produtosIniciais, podeEditar, eu, filtroInicial }: {
   ano: number; inicial: LinhaEstrategia[]; clientes: OpcaoEmpresa[]; equipe: { id: string; nome: string }[];
   /** Clientes do Relatório 12 nos 2 anos antes do plano (aparecem mesmo sem estratégia). */
   base: ClienteBase[]; verValores: boolean;
@@ -163,6 +163,8 @@ export function Planejamento({ ano, ateMes, anosFat, inicial, clientes: clientes
   ateMes: number;
   /** Anos de faturado mostrados em cada cliente: ano atual + 4 anteriores. */
   anosFat: number[];
+  /** Ano do faturado que pondera a margem (MLR) de cada cliente; null = sem permissão para ver margem. */
+  anoMargem: number | null;
   produtos: OpcaoEmpresa[]; filtroInicial: FiltroPlanejamento;
   podeEditar: boolean; eu: string;
 }) {
@@ -324,7 +326,7 @@ export function Planejamento({ ano, ateMes, anosFat, inicial, clientes: clientes
   const grupos = useMemo(() => {
     const m = new Map<string, CartaoCli>();
     const novoCartao = (chave: string, nome: string): CartaoCli =>
-      ({ chave, cliente: nome, nomes: [], principalId: "", vendedorId: null, vendedor: null, fat: {}, comp: [0, 0], grupo: null, maior: -1, itens: [], todos: [] });
+      ({ chave, cliente: nome, nomes: [], principalId: "", vendedorId: null, vendedor: null, fat: {}, comp: [0, 0], margem: [0, 0], grupo: null, maior: -1, itens: [], todos: [] });
     // Todos os clientes do Relatório 12 dos 2 anos anteriores; os do mesmo grupo viram um cartão só
     for (const c of base) {
       const chave = chaveCliente(c);
@@ -332,6 +334,7 @@ export function Planejamento({ ano, ateMes, anosFat, inicial, clientes: clientes
       g.nomes.push(c.nome);
       if (c.grupo) g.grupo = c.grupo;
       g.comp = [g.comp[0] + c.comp[0], g.comp[1] + c.comp[1]];
+      g.margem = [g.margem[0] + c.margem[0], g.margem[1] + c.margem[1]];
       for (const [a, v] of Object.entries(c.fat)) g.fat[Number(a)] = (g.fat[Number(a)] ?? 0) + v;
       // O cliente que mais comprou é o "principal": vendedor do cartão e quem recebe as estratégias novas
       const soma = (c.fat[ano - 2] ?? 0) + (c.fat[ano - 1] ?? 0);
@@ -463,6 +466,17 @@ export function Planejamento({ ano, ateMes, anosFat, inicial, clientes: clientes
                   )}
                 </span>
               </button>
+              {anoMargem !== null && (() => {
+                const m = g.margem[1] > 0 ? g.margem[0] / g.margem[1] : null;
+                return (
+                  <span {...dica(EXPLICA.margemPlanejamento(anoMargem, g.nomes.length > 1 ? g.grupo ?? g.cliente : null), true)}
+                    className="shrink-0 rounded-lg border border-slate-200 bg-white px-2 py-0.5 text-right leading-tight">
+                    <span className="block text-[10px] font-semibold uppercase text-slate-500">MLR {anoMargem}</span>
+                    <span className={`block text-sm font-bold tabular-nums ${m === null ? "text-slate-400" : m < 0 ? "text-red-600" : "text-slate-800"}`}>
+                      {m === null ? "—" : `${m.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`}</span>
+                  </span>
+                );
+              })()}
               {g.todos.length > 0 && (
                 <div className="hidden h-1.5 w-24 overflow-hidden rounded-full bg-slate-200 sm:block" aria-hidden>
                   <div className="h-full bg-green-500" style={{ width: `${(feitas / g.todos.length) * 100}%` }} />
