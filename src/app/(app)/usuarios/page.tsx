@@ -15,7 +15,7 @@ export default async function Usuarios({ searchParams }: { searchParams: Promise
     <div className="space-y-4">
       <h1 className="text-xl font-extrabold sm:text-[28px]">Usuários e permissões</h1>
       <p className="text-sm text-slate-600">
-        O papel define o pacote padrão. Marque ou desmarque permissões para abrir exceções a um usuário. Toda mudança fica na auditoria.
+        O papel define o pacote padrão. Marque ou desmarque permissões para abrir exceções a um usuário. Para alguém ver os números da empresa toda (e não só a própria carteira), marque “Ver os números da empresa toda”. Toda mudança fica na auditoria.
       </p>
       {sp.ok && <p className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{sp.ok.slice(0, 200)}</p>}
       {sp.erro && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{sp.erro.slice(0, 200)}</p>}
@@ -54,6 +54,9 @@ export default async function Usuarios({ searchParams }: { searchParams: Promise
               <div className="min-w-48">
                 <div className="font-medium">{u.nome}</div>
                 <div className="text-xs text-slate-500">{u.email}{u.vendedor ? ` · carteira ${u.vendedor.codigo}` : ""}</div>
+                {u.papel !== "ADMIN" && !ef.has("dados.empresa_toda") && !u.vendedor && (
+                  <div className="text-xs text-amber-700">Sem carteira ligada e sem “empresa toda”: não vê nenhum valor.</div>
+                )}
               </div>
               <select name="papel" defaultValue={u.papel} className="input w-auto">
                 {(Object.keys(NOME_PAPEL) as Papel[]).map((p) => <option key={p} value={p}>{NOME_PAPEL[p]}</option>)}
