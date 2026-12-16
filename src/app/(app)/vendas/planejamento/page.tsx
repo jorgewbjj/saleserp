@@ -3,7 +3,7 @@ import { exigir } from "@/lib/sessao";
 import { pode } from "@/lib/rbac";
 import { comEscopo } from "@/lib/db";
 import { hojeBR } from "@/lib/datas";
-import { ateMesComparavel, clientesBase, listarEstrategias } from "@/lib/planejamento";
+import { anosFaturadoPlanejamento, ateMesComparavel, clientesBase, listarEstrategias } from "@/lib/planejamento";
 import { lerFiltro } from "@/lib/planejamento-filtro";
 import { AbasVendas } from "../abas";
 import { Planejamento } from "./planejamento";
@@ -19,9 +19,10 @@ export default async function PaginaPlanejamento({ searchParams }: { searchParam
   const ano = Number.isInteger(n) && n >= 2020 && n <= 2100 ? n : atual + (hojeBR().getUTCMonth() === 11 ? 1 : 0);
   const verValores = pode(usuario, "faturamento.ver");
   const ateMes = ateMesComparavel(ano, hojeBR());
+  const anosFat = anosFaturadoPlanejamento(hojeBR());
   const [linhas, base, clientes, equipe, produtos] = await Promise.all([
     listarEstrategias(escopo, ano),
-    clientesBase(escopo, ano, ateMes),
+    clientesBase(escopo, ano, ateMes, anosFat),
     comEscopo(escopo, (tx) => tx.cliente.findMany({ orderBy: { razaoSocial: "asc" }, select: { id: true, razaoSocial: true, nomeCurto: true, codigo: true } })),
     comEscopo(escopo, (tx) => tx.vendedor.findMany({ where: { ativo: true }, orderBy: [{ ordem: "asc" }, { nome: "asc" }], select: { id: true, nome: true } })),
     comEscopo(escopo, (tx) => tx.produto.findMany({ where: { ativo: true }, orderBy: { descricao: "asc" }, select: { id: true, descricao: true }, take: 5000 })),
@@ -41,7 +42,7 @@ export default async function PaginaPlanejamento({ searchParams }: { searchParam
         </div>
       </div>
       <Planejamento key={ano} ano={ano} inicial={linhas} eu={usuario.id} verValores={verValores}
-        ateMes={ateMes} base={verValores ? base : base.map((c) => ({ ...c, fat: {}, comp: [0, 0] as [number, number] }))}
+        ateMes={ateMes} anosFat={anosFat} base={verValores ? base : base.map((c) => ({ ...c, fat: {}, comp: [0, 0] as [number, number] }))}
         clientes={clientes.map((c) => ({ id: c.id, nome: nomeCliente(c), codigo: c.codigo, completo: c.razaoSocial }))}
         equipe={equipe} produtos={produtos.map((p) => ({ id: p.id, nome: p.descricao }))} podeEditar={pode(usuario, "cliente.editar")} filtroInicial={lerFiltro(sp)} />
     </div>

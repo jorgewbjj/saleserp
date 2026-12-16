@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ClienteBase, LinhaEstrategia } from "@/lib/planejamento";
 import { BuscaEmpresa, type OpcaoEmpresa } from "@/components/busca-empresa";
 import { FECHADAS, FILTRO_PADRAO, filtroParaQuery, normalizar, passaFiltro, type FiltroPlanejamento } from "@/lib/planejamento-filtro";
@@ -161,12 +161,14 @@ interface CartaoCli {
 
 const MES_CURTO = ["", "jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 
-export function Planejamento({ ano, ateMes, inicial, clientes: clientesIniciais, base, verValores, equipe, produtos: produtosIniciais, podeEditar, eu, filtroInicial }: {
+export function Planejamento({ ano, ateMes, anosFat, inicial, clientes: clientesIniciais, base, verValores, equipe, produtos: produtosIniciais, podeEditar, eu, filtroInicial }: {
   ano: number; inicial: LinhaEstrategia[]; clientes: OpcaoEmpresa[]; equipe: { id: string; nome: string }[];
   /** Clientes do Relatório 12 nos 2 anos antes do plano (aparecem mesmo sem estratégia). */
   base: ClienteBase[]; verValores: boolean;
   /** Crescimento compara jan até este mês nos dois anos (0 = sem comparação). */
   ateMes: number;
+  /** Anos de faturado mostrados em cada cliente: ano atual + 4 anteriores. */
+  anosFat: number[];
   produtos: OpcaoEmpresa[]; filtroInicial: FiltroPlanejamento;
   podeEditar: boolean; eu: string;
 }) {
@@ -338,7 +340,7 @@ export function Planejamento({ ano, ateMes, inicial, clientes: clientesIniciais,
       g.comp = [g.comp[0] + c.comp[0], g.comp[1] + c.comp[1]];
       for (const [a, v] of Object.entries(c.fat)) g.fat[Number(a)] = (g.fat[Number(a)] ?? 0) + v;
       // O cliente que mais comprou é o "principal": vendedor do cartão e quem recebe as estratégias novas
-      const soma = Object.values(c.fat).reduce((x, y) => x + y, 0);
+      const soma = (c.fat[ano - 2] ?? 0) + (c.fat[ano - 1] ?? 0);
       if (soma > g.maior) Object.assign(g, { maior: soma, principalId: c.id, vendedorId: c.vendedorId, vendedor: c.vendedor });
       m.set(chave, g);
     }
@@ -454,14 +456,18 @@ export function Planejamento({ ano, ateMes, inicial, clientes: clientesIniciais,
                   {g.nomes.length > 1 && <span className="block truncate text-[11px] font-semibold text-indigo-700">Grupo: {g.nomes.join(" · ")}</span>}
                   <span className="block text-[11px] text-slate-500">
                     {g.todos.length ? <>{feitas}/{g.todos.length} concluídas</> : "Sem estratégia ainda"}{pot > 0 && <> · {brl0(pot)}</>}{agrupar === "cliente" && g.vendedor && <> · {g.vendedor}</>}
-                    {verValores && [ano - 2, ano - 1].map((a) => (
-                      <span key={a}> · {a}: <span {...dica(EXPLICA.fatPlanejamento(a, a >= anoAtual), true)} className="font-semibold tabular-nums text-slate-700">{brl0(g.fat[a] ?? 0)}</span></span>
+                  </span>
+                  {verValores && (
+                  <span className="block text-[11px] text-slate-500">
+                    {anosFat.map((a, i) => (
+                      <Fragment key={a}>{i > 0 && " · "}<span className="whitespace-nowrap">{a}: <span {...dica(EXPLICA.fatPlanejamento(a, a >= anoAtual), true)} className="font-semibold tabular-nums text-slate-700">{brl0(g.fat[a] ?? 0)}</span></span></Fragment>
                     ))}
-                    {verValores && ateMes > 0 && (
-                      <> · <SetaCrescimento c={crescimento(g.comp[0], g.comp[1])}
-                        dica={dica(EXPLICA.crescPlanejamento(ateMes === 1 ? "jan" : `jan–${MES_CURTO[ateMes]}`, ano - 1, ano - 2, g.nomes.length > 1 ? g.grupo ?? g.cliente : null), true)} /></>
+                    {ateMes > 0 && (
+                      <> · <span className="whitespace-nowrap"><SetaCrescimento c={crescimento(g.comp[0], g.comp[1])}
+                        dica={dica(EXPLICA.crescPlanejamento(ateMes === 1 ? "jan" : `jan–${MES_CURTO[ateMes]}`, ano - 1, ano - 2, g.nomes.length > 1 ? g.grupo ?? g.cliente : null), true)} /></span></>
                     )}
                   </span>
+                  )}
                 </span>
               </button>
               {g.todos.length > 0 && (
