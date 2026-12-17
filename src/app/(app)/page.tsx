@@ -46,7 +46,7 @@ export default async function Programacao({ searchParams }: { searchParams: Prom
     : [null, null, null, null];
 
   // Comparativo com o mesmo período do ano anterior (mesmo nº de dias úteis)
-  let comparativo: { atual: number; anterior: number; variacao: number | null; diaUtil: number } | null = null;
+  let comparativo: { atual: number; anterior: number; variacao: number | null; diaUtil: number; estimado: boolean } | null = null;
   if (serieAtual && serieAnterior) {
     let k = -1;
     serieAtual.acumulado.forEach((v, i) => { if (v !== null) k = i; });
@@ -54,7 +54,7 @@ export default async function Programacao({ searchParams }: { searchParams: Prom
     const ant = idxAnt >= 0 ? serieAnterior.acumulado[idxAnt] : null;
     if (k >= 0 && ant !== null && ant > 0) {
       const atualV = serieAtual.acumulado[k]!;
-      comparativo = { atual: atualV, anterior: ant, variacao: atualV / ant - 1, diaUtil: k + 1 };
+      comparativo = { atual: atualV, anterior: ant, variacao: atualV / ant - 1, diaUtil: k + 1, estimado: !!serieAnterior.estimado?.[idxAnt] };
     }
   }
 
@@ -237,6 +237,7 @@ export default async function Programacao({ searchParams }: { searchParams: Prom
                   </div>
                   <p className="text-sm text-slate-600">
                     {brl(comparativo.atual)} agora x {brl(comparativo.anterior)} em {MESES[mes - 1]}/{String(ano - 1).slice(2)}, ambos até o {comparativo.diaUtil}º dia útil.
+                    {comparativo.estimado && <span {...dica(`Não há foto nem relatório de ${MESES[mes - 1]}/${String(ano - 1).slice(2)} exatamente no ${comparativo.diaUtil}º dia útil: o valor fica entre o dia anterior e o seguinte que têm dado.`)} className="text-slate-500"> (valor de {ano - 1} estimado)</span>}
                   </p>
                 </>
               ) : <p className="text-sm text-slate-500">Sem dados do ano anterior para comparar.</p>}

@@ -15,6 +15,7 @@ export interface SerieMes {
   mes: number;
   dias: string[];                 // dias úteis do mês (AAAA-MM-DD)
   acumulado: (number | null)[];   // faturado acumulado em cada dia útil (null = ainda sem dado)
+  estimado?: boolean[];           // true = dia útil sem foto/relatório próprio (valor entre os vizinhos)
   meta: number;
   fonte: Fonte;
 }
@@ -47,15 +48,30 @@ export function acumularPorDiaUtil(dias: string[], porData: Map<string, number>,
   return r;
 }
 
-/** Repete o último acumulado conhecido (fotos) em cada dia útil, até a última foto. */
+/**
+ * Acumulado em cada dia útil a partir dos acumulados conhecidos (fotos / relatórios), até o último deles.
+ * Dia útil sem dado próprio entre dois dados conhecidos é estimado em linha reta entre eles (pelos dias
+ * corridos), em vez de repetir o anterior: repetir fazia um dia sem foto parecer sem faturamento nenhum.
+ */
 export function carregarAcumulado(dias: string[], acumuladoPorData: Map<string, number>): (number | null)[] {
   const datas = [...acumuladoPorData.keys()].sort();
   const ultima = datas[datas.length - 1];
-  let i = 0, atual: number | null = null;
+  const t = (d: string) => Date.parse(`${d}T00:00:00Z`);
+  let i = 0;
   return dias.map((d) => {
-    while (i < datas.length && datas[i] <= d) atual = acumuladoPorData.get(datas[i++])!;
-    return ultima && d <= ultima ? atual : null;
+    while (i < datas.length && datas[i] <= d) i++;
+    if (!ultima || d > ultima || i === 0) return null;
+    const antes = datas[i - 1];
+    const vAntes = acumuladoPorData.get(antes)!;
+    if (antes === d || i >= datas.length) return vAntes;
+    const depois = datas[i], vDepois = acumuladoPorData.get(depois)!;
+    return vAntes + (vDepois - vAntes) * (t(d) - t(antes)) / (t(depois) - t(antes));
   });
+}
+
+/** Dias úteis cujo valor foi estimado (sem foto/relatório naquele dia). */
+export function diasEstimados(dias: string[], acumulado: (number | null)[], acumuladoPorData: Map<string, number>): boolean[] {
+  return dias.map((d, i) => acumulado[i] !== null && !acumuladoPorData.has(d));
 }
 
 async function metaDoMes(escopo: Escopo, ano: number, mes: number) {
@@ -92,7 +108,8 @@ export async function serieMes(escopo: Escopo, ano: number, mes: number, hoje: D
       porData.set(chave(rel.base), rel.valor);
     }
     const metaHist = meta || Number(historico.at(-1)?.meta ?? 0);
-    return { ano, mes, dias, acumulado: carregarAcumulado(dias, porData), meta: metaHist, fonte: "relatorio" };
+    const acumulado = carregarAcumulado(dias, porData);
+    return { ano, mes, dias, acumulado, estimado: diasEstimados(dias, acumulado, porData), meta: metaHist, fonte: "relatorio" };
   }
 
   if (notas.length > 0) {
@@ -102,7 +119,8 @@ export async function serieMes(escopo: Escopo, ano: number, mes: number, hoje: D
   if (historico.length > 0) {
     const porData = new Map(historico.filter((h) => chave(h.data) <= ate).map((h) => [chave(h.data), Number(h.faturado)]));
     const metaHist = meta || Number(historico[historico.length - 1].meta ?? 0);
-    return { ano, mes, dias, acumulado: carregarAcumulado(dias, porData), meta: metaHist, fonte: "fotos" };
+    const acumulado = carregarAcumulado(dias, porData);
+    return { ano, mes, dias, acumulado, estimado: diasEstimados(dias, acumulado, porData), meta: metaHist, fonte: "fotos" };
   }
   return { ano, mes, dias, acumulado: dias.map((d) => (d <= ate ? 0 : null)), meta, fonte: "nenhuma" };
 }
