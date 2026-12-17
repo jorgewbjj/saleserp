@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { exigir } from "@/lib/sessao";
+import { pode } from "@/lib/rbac";
 import { brl } from "@/lib/indicadores";
 import { deIdx, idxMes } from "@/lib/produtos";
-import { acompanhamento } from "@/lib/acompanhamento";
+import { acompanhamento, acompanhamentoRitmo } from "@/lib/acompanhamento";
+import { VER_RITMO, VistaRitmo, type VerRitmo } from "./ritmo";
 import { hojeBR } from "@/lib/datas";
 import { NOME_MES, rotuloMes } from "@/lib/vendas";
 import { Filtros, qs } from "../filtros";
@@ -10,7 +12,7 @@ import { AbasProdutos } from "../abas";
 import { nomeCliente } from "@/lib/nome-curto";
 import { dica } from "@/lib/explicacoes";
 
-type SP = { de?: string; ate?: string; cliente?: string; vendedor?: string; linha?: string; seq?: string; ver?: string };
+type SP = { de?: string; ate?: string; cliente?: string; vendedor?: string; linha?: string; seq?: string; ver?: string; regra?: string };
 const SEQS = [2, 3, 4, 6];
 const VER = { parou: "Pararam", voltou: "Voltaram", todos: "Todos" } as const;
 type Ver = keyof typeof VER;
@@ -20,14 +22,41 @@ const num = (v: number, d = 0) => v.toLocaleString("pt-BR", { minimumFractionDig
 const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
 
 export default async function Acompanhamento({ searchParams }: { searchParams: Promise<SP> }) {
-  const { escopo } = await exigir("faturamento.ver");
+  const { escopo, usuario } = await exigir("faturamento.ver");
   const sp = await searchParams;
+  const regra = sp.regra === "seguidos" ? "seguidos" : "ritmo";
+  const filtro = { de: sp.de, ate: sp.ate, clienteId: sp.cliente, vendedorId: sp.vendedor, linha: sp.linha };
+  const semVendas = <p className="card text-sm text-slate-600">Ainda não há vendas. Importe o relatório de vendas por produto em <Link className="underline" href="/importar">Importar</Link>.</p>;
+  const trocaRegra = (
+    <nav className="inline-flex gap-1 rounded-xl bg-slate-100 p-1 text-sm">
+      {([["ritmo", "Pelo ritmo de compra"], ["seguidos", "Meses seguidos"]] as const).map(([r, nome]) => (
+        <Link key={r} href={`/produtos/acompanhamento${qs(sp, { regra: r, ver: "" })}`} scroll={false} aria-current={r === regra ? "page" : undefined}
+          className={`rounded-lg px-3 py-1 font-semibold ${r === regra ? "bg-white text-blue-700 shadow-sm" : "text-slate-600"}`}>{nome}</Link>
+      ))}
+    </nav>
+  );
+  if (regra === "ritmo") {
+    const verR: VerRitmo = sp.ver && sp.ver in VER_RITMO ? (sp.ver as VerRitmo) : "atrasado";
+    const r = await acompanhamentoRitmo(escopo, filtro);
+    if (!r) return semVendas;
+    return (
+      <div className="space-y-4 sm:space-y-5">
+        <AbasProdutos atual="acompanhamento" sp={sp} />
+        <div>
+          <h1 className="text-xl font-extrabold sm:text-[28px]">Acompanhamento</h1>
+          <p className="text-sm text-slate-600">Cada cliente × produto no seu ritmo: todo mês, a cada 2 ou 3 meses, sazonal. Situação em <b>{rotuloMes(deIdx(r.ref).ano, deIdx(r.ref).mes)}</b>{r.cliente && <> · cliente <b>{nomeCliente(r.cliente)}</b></>}.</p>
+        </div>
+        {trocaRegra}
+        <Filtros per={r.per} sp={sp} clientes={r.clientes} vendedores={r.vendedores} acao="/produtos/acompanhamento" busca={false}
+          manter={{ regra, ver: verR }} />
+        <VistaRitmo d={r} sp={sp} ver={verR} podeEditar={pode(usuario, "cliente.editar")} />
+      </div>
+    );
+  }
   const seq = SEQS.includes(Number(sp.seq)) ? Number(sp.seq) : 3;
   const ver: Ver = sp.ver && sp.ver in VER ? (sp.ver as Ver) : "parou";
-  const d = await acompanhamento(escopo, { de: sp.de, ate: sp.ate, clienteId: sp.cliente, vendedorId: sp.vendedor, linha: sp.linha }, seq);
-  if (!d) {
-    return <p className="card text-sm text-slate-600">Ainda não há vendas. Importe o relatório de vendas por produto em <Link className="underline" href="/importar">Importar</Link>.</p>;
-  }
+  const d = await acompanhamento(escopo, filtro, seq);
+  if (!d) return semVendas;
   const { per } = d;
   const hoje = hojeBR();
   const mesAtual = idxMes(hoje.getUTCFullYear(), hoje.getUTCMonth() + 1);
@@ -45,7 +74,7 @@ export default async function Acompanhamento({ searchParams }: { searchParams: P
   const soma = (g: { itens: typeof mostrar }) => g.itens.reduce((s, l) => s + (l.voltou === null ? l.mediaValor : 0), 0);
   const grupos = [...porCliente.values()].sort((a, b) => soma(b) - soma(a) || b.itens.length - a.itens.length);
   const periodoTxt = per.de === per.ate ? rot(per.de) : `${rot(per.de)} a ${rot(per.ate)}`;
-  const link = (extra: Record<string, string>) => `/produtos/acompanhamento${qs(sp, { seq: String(seq), ver, ...extra })}`;
+  const link = (extra: Record<string, string>) => `/produtos/acompanhamento${qs(sp, { regra, seq: String(seq), ver, ...extra })}`;
 
   return (
     <div className="space-y-4 sm:space-y-5">
@@ -54,9 +83,10 @@ export default async function Acompanhamento({ searchParams }: { searchParams: P
         <h1 className="text-xl font-extrabold sm:text-[28px]">Acompanhamento</h1>
         <p className="text-sm text-slate-600">Clientes que compravam um produto todo mês e deixaram de comprar em algum mês de <b>{periodoTxt}</b>{d.cliente && <> · cliente <b>{nomeCliente(d.cliente)}</b></>}.</p>
       </div>
+      {trocaRegra}
 
       <Filtros per={per} sp={sp} clientes={d.clientes} vendedores={d.vendedores} acao="/produtos/acompanhamento" busca={false}
-        manter={{ seq: String(seq), ver }} />
+        manter={{ regra, seq: String(seq), ver }} />
 
       <section className="card space-y-3">
         <p className="text-sm">

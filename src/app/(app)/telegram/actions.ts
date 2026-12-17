@@ -7,7 +7,7 @@ import { exigir } from "@/lib/sessao";
 import { enviarTexto, token } from "@/lib/telegram/api";
 import { enviarAgendaGrupo, gravarGrupo, lerGrupo } from "@/lib/telegram/agenda-grupo";
 import { hojeBR } from "@/lib/datas";
-import { AVISOS, enviarRegistrado } from "@/lib/telegram/avisos";
+import { AVISOS, enviarRegistrado, gravarRitmoVendedores } from "@/lib/telegram/avisos";
 import { esc, minutosDe } from "@/lib/telegram/formato";
 import { desvincular, gerarCodigo, VALIDADE_CODIGO_ADMIN_MIN } from "@/lib/telegram/vinculo";
 
@@ -79,6 +79,16 @@ export async function salvarHorarios(form: FormData) {
   await prisma.auditoria.create({ data: { usuarioId: usuario.id, acao: "telegram.horarios", entidade: "configuracao", entidadeId: "telegram.horarios", dados: { manha, resumo, amostras, grupo, visitas } } });
   revalidatePath("/telegram");
   voltar("ok", "Horários salvos.");
+}
+
+/** Libera (ou volta a segurar) o aviso de produtos fora do ritmo de compra para os vendedores. */
+export async function definirRitmoVendedores(form: FormData) {
+  const { usuario } = await exigir("usuario.gerenciar");
+  const ligar = form.get("ligar") === "1";
+  await gravarRitmoVendedores(ligar);
+  await prisma.auditoria.create({ data: { usuarioId: usuario.id, acao: ligar ? "telegram.ritmo_vendedores.ligar" : "telegram.ritmo_vendedores.desligar", entidade: "configuracao", entidadeId: "telegram.ritmo_vendedores" } });
+  revalidatePath("/telegram");
+  voltar("ok", ligar ? "Aviso de ritmo de compra ligado para os vendedores." : "Aviso de ritmo de compra só para administradores.");
 }
 
 /** Administrador gera o código de ligação de outra pessoa (vale 24 h), para mandar a ela por WhatsApp ou mensagem. */
