@@ -533,7 +533,7 @@ export function Planejamento({ ano, ateMes, anosFat, anoMargem, inicial, cliente
               <button type="button" onClick={() => setF(FILTRO_PADRAO)} className="text-xs font-semibold text-blue-700">Limpar filtros</button>
             )}
             <a href={`/api/planejamento/excel?${query}`} className="btn-sec ml-auto px-3 py-1.5 text-sm" download>⬇ Excel</a>
-            <a href={`/relatorio/planejamento?${query}`} target="_blank" rel="noopener" className="btn-sec px-3 py-1.5 text-sm">⬇ PDF</a>
+            <a href={`/api/planejamento/pdf?${query}`} className="btn-sec px-3 py-1.5 text-sm" download>⬇ PDF</a>
             {podeEditar && <button type="button" className="btn px-3 py-1.5 text-sm" onClick={() => setAddCliente((a) => !a)}>+ Cliente</button>}
           </div>
         </div>
