@@ -97,3 +97,17 @@ export function agoraSP(agora = new Date()) {
 export function naJanela(minutos: number, inicio: number, ate: number) {
   return minutos >= inicio && minutos < ate;
 }
+
+/** Data dita numa resposta: AAAA-MM-DD ou dd/mm(/aaaa). Sem ano e já passada = ano que vem. */
+export function lerData(s: unknown, hoje: Date): Date | null {
+  const t = String(s ?? "").trim();
+  let m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(t);
+  if (m) return new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+  m = /(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?/.exec(t);
+  if (!m) return null;
+  let ano = m[3] ? +m[3] : hoje.getUTCFullYear();
+  if (ano < 100) ano += 2000;
+  const d = new Date(Date.UTC(ano, +m[2] - 1, +m[1]));
+  if (!m[3] && d < hoje) d.setUTCFullYear(ano + 1);
+  return Number.isNaN(d.getTime()) ? null : d;
+}

@@ -234,7 +234,7 @@ export async function tarefasPendentes(ctx: Contexto, ate: Date) {
     },
     orderBy: [{ prazo: "asc" }, { prioridade: "desc" }],
     take: 100,
-    select: { titulo: true, prazo: true, produto: true, cliente: { select: { razaoSocial: true, nomeCurto: true } } },
+    select: { id: true, titulo: true, prazo: true, produto: true, cliente: { select: { razaoSocial: true, nomeCurto: true } } },
   }));
 }
 
