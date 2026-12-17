@@ -4,6 +4,7 @@ import { brl } from "@/lib/indicadores";
 import { NOME_MES } from "@/lib/vendas";
 import { dadosAnos, variacao, type LinhaComparada, type Soma } from "@/lib/vendas-anos";
 import { AbasVendas } from "../abas";
+import { GraficoColunas } from "@/components/grafico-colunas";
 import { dica } from "@/lib/explicacoes";
 import { EXPLICA_LINHA, LINHAS, lerLinha } from "@/lib/linha-produto";
 
@@ -12,7 +13,7 @@ type SP = { a?: string; b?: string; ate?: string; linha?: string; vendedor?: str
 const num = (v: number, d = 0) => v.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });
 const kg = (v: number) => `${num(v)} kg`;
 const pm = (s: Soma) => (s.kg ? num(s.valor / s.kg, 2) : "—");
-const COR_A = "#2150E8", COR_B = "#94A3B8";
+const COR_A = "#2150E8", COR_B = "#CBD5E1";
 const MES = (m: number) => NOME_MES[m].charAt(0).toUpperCase() + NOME_MES[m].slice(1);
 
 function Var({ a, b, texto }: { a: number; b: number; texto: string }) {
@@ -63,7 +64,6 @@ export default async function CompararAnos({ searchParams }: { searchParams: Pro
   };
   const tf = "border-t-2 border-slate-300 bg-slate-50 font-bold";
   const precoA = d.totalA.kg ? d.totalA.valor / d.totalA.kg : 0, precoB = d.totalB.kg ? d.totalB.valor / d.totalB.kg : 0;
-  const maxG = Math.max(1, ...d.meses.flatMap((m) => grafKg ? [m.a.kg, m.b.kg] : [m.a.valor, m.b.valor]));
 
   const ABAS_LISTA = [["cresceram", "Mais cresceram"], ["cairam", "Mais caíram"], ["novos", "Novos"], ["perdidos", "Pararam"]] as const;
   type Aba = (typeof ABAS_LISTA)[number][0];
@@ -196,10 +196,10 @@ export default async function CompararAnos({ searchParams }: { searchParams: Pro
       </div>
 
       <div className="card">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-bold">Mês a mês · {grafKg ? "kg" : "faturamento"}</h2>
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-bold">{grafKg ? "Quilos" : "Faturamento"} por mês · {A} × {B}</h2>
           <div className="flex items-center gap-3 text-xs">
-            <span className="inline-flex items-center gap-1"><i className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: COR_A }} />{A}</span>
+            <span className="inline-flex items-center gap-1"><i className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: grafKg ? "#0F9F6E" : COR_A }} />{A}</span>
             <span className="inline-flex items-center gap-1"><i className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: COR_B }} />{B}</span>
             <nav className="inline-flex gap-1 rounded-lg bg-slate-100 p-0.5">
               <Link scroll={false} href={url({ g: "" })} className={`rounded-md px-2 py-0.5 font-semibold ${!grafKg ? "bg-white text-blue-700 shadow-sm" : "text-slate-600"}`}>R$</Link>
@@ -207,22 +207,15 @@ export default async function CompararAnos({ searchParams }: { searchParams: Pro
             </nav>
           </div>
         </div>
-        <div className="flex h-44 items-end gap-1 sm:gap-2" role="img" aria-label={`Gráfico mês a mês ${A} × ${B}`}>
-          {d.meses.map((m) => {
-            const va = grafKg ? m.a.kg : m.a.valor, vb = grafKg ? m.b.kg : m.b.valor;
-            const fmt = (v: number) => (grafKg ? kg(v) : brl(v));
-            return (
-              <div key={m.mes} className="flex h-full flex-1 flex-col justify-end">
-                <div className="flex h-full items-end justify-center gap-0.5" {...dica(`${MES(m.mes)}: ${A} ${fmt(va)} · ${B} ${fmt(vb)}`, true)}>
-                  <div className="w-1/2 max-w-6 rounded-t" style={{ height: `${(va / maxG) * 100}%`, background: COR_A }} />
-                  <div className="w-1/2 max-w-6 rounded-t" style={{ height: `${(vb / maxG) * 100}%`, background: COR_B }} />
-                </div>
-                <span className="mt-1 text-center text-[10px] text-slate-500 sm:text-xs">{NOME_MES[m.mes]}</span>
-              </div>
-            );
-          })}
-        </div>
-
+        <GraficoColunas cor={grafKg ? "#0F9F6E" : COR_A} corComparar={COR_B} colunas={d.meses.map((m) => {
+          const va = grafKg ? m.a.kg : m.a.valor, vb = grafKg ? m.b.kg : m.b.valor;
+          const fmt = (v: number) => (grafKg ? kg(v) : brl(v));
+          const v = variacao(va, vb);
+          return {
+            rotulo: NOME_MES[m.mes], valor: va, comparar: vb, parcial: parcial && m.mes === limite,
+            dica: `${MES(m.mes)}/${A}: ${fmt(va)}\n${MES(m.mes)}/${B}: ${fmt(vb)}${v === null ? "" : `\nVariação: ${v >= 0 ? "+" : "−"}${num(Math.abs(v), 1)}%`}`,
+          };
+        })} />
         <div className="mt-4 overflow-x-auto">
           <table className="tabela tabela-cards text-sm">
             <thead><tr>

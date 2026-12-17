@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { exigir } from "@/lib/sessao";
 import { brl } from "@/lib/indicadores";
-import { dadosVendas, rotuloMes } from "@/lib/vendas";
+import { dadosVendas, NOME_MES, rotuloMes } from "@/lib/vendas";
 import { AbasVendas } from "./abas";
+import { GraficoColunas, Legenda, type Coluna } from "@/components/grafico-colunas";
 import { dica, EXPLICA } from "@/lib/explicacoes";
 import { EXPLICA_LINHA, LINHAS, lerLinha, textoLinha } from "@/lib/linha-produto";
 
@@ -43,7 +44,6 @@ export default async function Vendas({ searchParams }: { searchParams: Promise<{
   const qtdClientes = sp.todos ? d.rankingClientes.length : 20;
   const qtdProdutos = sp.todos ? d.rankingProdutos.length : 20;
   const anterior = d.meses.find((m) => m.ano === d.ant.ano && m.mes === d.ant.mes);
-  const maxMes = Math.max(...d.meses.map((m) => m.valor));
   const emAndamento = !!d.base && d.base.getUTCFullYear() === sel.ano && d.base.getUTCMonth() + 1 === sel.mes;
   const mesSel = rotuloMes(sel.ano, sel.mes);
   const VAR = EXPLICA.variacaoMes(mesSel, rotuloMes(d.ant.ano, d.ant.mes));
@@ -59,6 +59,30 @@ export default async function Vendas({ searchParams }: { searchParams: Promise<{
   const mlrNeg = tNeg ? soma(d.negativos, (n) => n.mlr * n.valor) / tNeg : null;
   const tDia = soma(d.porDia, (p) => p.dia ?? 0);
   const filtroTxt = linha ? ` Só ${LINHAS[linha].toLowerCase()}.` : "";
+  // Gráficos de colunas: 12 meses do ano escolhido (ano anterior em cinza) e um total por ano
+  const AZUL = "#2150E8", VERDE = "#0F9F6E", ROXO = "#5B3FD6", LARANJA = "#E07B12", CINZA = "#CBD5E1";
+  const doMes = (ano: number, mes: number) => d.meses.find((m) => m.ano === ano && m.mes === mes);
+  const fmt = (campo: "valor" | "quantidade", v: number) => (campo === "valor" ? brl(v) : `${num(v)} kg`);
+  const colunasMes = (campo: "valor" | "quantidade"): Coluna[] => Array.from({ length: 12 }, (_, i) => {
+    const m = doMes(sel.ano, i + 1), a = doMes(sel.ano - 1, i + 1);
+    const v = m?.[campo] ?? 0, va = a?.[campo] ?? 0;
+    const parc = emAndamento && i + 1 === sel.mes;
+    return {
+      rotulo: NOME_MES[i + 1], valor: v, comparar: va, destaque: i + 1 === sel.mes, parcial: parc,
+      href: m ? `/vendas?m=${sel.ano}-${i + 1}${linha ? `&linha=${linha}` : ""}` : undefined,
+      dica: `${rotuloMes(sel.ano, i + 1)}: ${fmt(campo, v)}${parc ? " (parcial)" : ""}\n${rotuloMes(sel.ano - 1, i + 1)}: ${fmt(campo, va)}${va && v ? `\nVariação: ${v >= va ? "+" : "−"}${num(Math.abs((v / va - 1) * 100), 1)}%` : ""}\nRelatório 12, sem IPI.${filtroTxt}${m ? " Toque para abrir o mês." : ""}`,
+    };
+  });
+  const anosLista = [...new Set(d.meses.map((m) => m.ano))].sort((x, y) => x - y);
+  const colunasAno = (campo: "valor" | "quantidade"): Coluna[] => anosLista.map((ano) => {
+    const ms = d.meses.filter((m) => m.ano === ano);
+    const v = soma(ms, (m) => m[campo]);
+    const incompleto = ms.length < 12 || (emAndamento && ano === sel.ano);
+    return {
+      rotulo: String(ano), valor: v, destaque: ano === sel.ano, parcial: incompleto, href: `/vendas/anos?a=${ano}&b=${ano - 1}${linha ? `&linha=${linha}` : ""}`,
+      dica: `${ano}: ${fmt(campo, v)} (soma de ${ms.length} ${ms.length === 1 ? "mês" : "meses"}${incompleto ? ", ano incompleto" : ""}).\nRelatório 12, sem IPI.${filtroTxt} Toque para comparar com ${ano - 1}.`,
+    };
+  });
   const gradeMes = "grid grid-cols-[2.75rem_1fr_auto_auto] items-center gap-2 sm:grid-cols-[3.25rem_1fr_auto_auto] sm:gap-3";
   const tf = "border-t-2 border-slate-300 bg-slate-50 font-bold";
   const todasLinhas = (n: number, nome: string) => n > (sp.todos ? Infinity : 20) ? ` Soma todos os ${n} ${nome} do mês, não só os 20 mostrados.` : "";
@@ -100,27 +124,73 @@ export default async function Vendas({ searchParams }: { searchParams: Promise<{
         )}
       </div>
 
-      <div className="card">
-        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="font-bold">Mês a mês</h2>
-          <Link className="text-sm text-blue-700 hover:underline" href={`/vendas/anos?a=${sel.ano}&b=${sel.ano - 1}${linha ? `&linha=${linha}` : ""}`}>Comparar {sel.ano} × {sel.ano - 1} →</Link>
-        </div>
-        <div className="space-y-1.5">
-          {d.meses.map((m) => (
-            <div key={`${m.ano}-${m.mes}`} className={`${gradeMes} text-sm`}>
-              <span className={m === sel ? "font-semibold" : "text-slate-600"}>{rotuloMes(m.ano, m.mes)}</span>
-              <div className="h-4 rounded bg-slate-100"><div className="h-4 rounded" style={{ width: `${(m.valor / maxMes) * 100}%`, background: "#2150E8" }} /></div>
-              <span className="text-right tabular-nums whitespace-nowrap">{brl(m.valor)}</span>
-              <span {...dica(`Soma das quantidades (kg) vendidas em ${rotuloMes(m.ano, m.mes)} no Relatório 12.${filtroTxt}`, true)} className="text-right tabular-nums whitespace-nowrap text-slate-600">{num(m.quantidade)} kg</span>
-            </div>
-          ))}
-          <div className={`${gradeMes} border-t-2 border-slate-300 pt-1.5 text-sm font-bold`}>
-            <span>Total</span>
-            <span className="text-xs font-normal text-slate-500">{d.meses.length} meses<span className="hidden sm:inline"> ({rotuloMes(d.meses[0].ano, d.meses[0].mes)} a {rotuloMes(d.meses.at(-1)!.ano, d.meses.at(-1)!.mes)})</span></span>
-            <span {...dica(`Soma do valor de todos os meses da lista (${d.meses.length} meses, Relatório 12, sem IPI).${filtroTxt}${emAndamento ? " O mês em andamento entra parcial." : ""}`, true)} className="text-right tabular-nums whitespace-nowrap">{brl(soma(d.meses, (m) => m.valor))}</span>
-            <span {...dica(`Soma das quantidades (kg) de todos os meses da lista.${filtroTxt}`, true)} className="text-right tabular-nums whitespace-nowrap">{num(soma(d.meses, (m) => m.quantidade))} kg</span>
+      <div className="grid gap-4 lg:grid-cols-3">
+        <div className="card lg:col-span-2">
+          <div className="mb-5 flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="font-bold">Faturamento por mês · {sel.ano}</h2>
+            <span className="flex flex-wrap items-center gap-3">
+              <Legenda itens={[{ nome: String(sel.ano), cor: AZUL }, { nome: String(sel.ano - 1), cor: CINZA }]} />
+              <Link className="text-sm text-blue-700 hover:underline" href={`/vendas/anos?a=${sel.ano}&b=${sel.ano - 1}${linha ? `&linha=${linha}` : ""}`}>Comparar {sel.ano} × {sel.ano - 1} →</Link>
+            </span>
           </div>
+          <GraficoColunas colunas={colunasMes("valor")} />
         </div>
+        <div className="card">
+          <h2 className="mb-5 font-bold">Faturamento por ano</h2>
+          <GraficoColunas colunas={colunasAno("valor")} />
+        </div>
+        <div className="card lg:col-span-2">
+          <div className="mb-5 flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="font-bold">Quilos por mês · {sel.ano}</h2>
+            <Legenda itens={[{ nome: String(sel.ano), cor: VERDE }, { nome: String(sel.ano - 1), cor: CINZA }]} />
+          </div>
+          <GraficoColunas colunas={colunasMes("quantidade")} cor={VERDE} />
+        </div>
+        <div className="card">
+          <h2 className="mb-5 font-bold">Quilos por ano</h2>
+          <GraficoColunas colunas={colunasAno("quantidade")} cor={VERDE} />
+        </div>
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <div className="card">
+          <h2 className="mb-5 font-bold">Faturamento por cliente · {mesSel}</h2>
+          <GraficoColunas rotuloInclinado colunas={d.rankingClientes.slice(0, 8).map((c) => ({
+            rotulo: c.nome, valor: c.valor, href: `/clientes/${c.id}`,
+            dica: `${c.nome}: ${brl(c.valor)} em ${mesSel} (${num((c.valor / totalCli) * 100, 1)}% do mês). Toque para abrir o cliente.`,
+          }))} cor={ROXO} />
+        </div>
+        <div className="card">
+          <h2 className="mb-5 font-bold">Faturamento por produto · {mesSel}</h2>
+          <GraficoColunas rotuloInclinado colunas={d.rankingProdutos.slice(0, 8).map((p) => ({
+            rotulo: p.nome, valor: p.valor,
+            dica: `${p.nome}: ${brl(p.valor)} · ${num(p.quantidade)} kg em ${mesSel}${p.quantidade ? ` · R$ ${num(p.valor / p.quantidade, 2)}/kg` : ""}.`,
+          }))} cor={LARANJA} />
+        </div>
+      </div>
+
+      <div className="card">
+        <details>
+          <summary className="cursor-pointer font-bold">Tabela mês a mês <span className="text-sm font-normal text-slate-500">(todos os {d.meses.length} meses, valor e kg)</span></summary>
+          <div className="mt-3">
+        <div className="space-y-1.5">
+            {d.meses.map((m) => (
+              <div key={`${m.ano}-${m.mes}`} className={`${gradeMes} text-sm`}>
+                <span className={m === sel ? "font-semibold" : "text-slate-600"}>{rotuloMes(m.ano, m.mes)}</span>
+                <span className="text-xs">{doMes(m.ano - 1, m.mes) ? <>vs {rotuloMes(m.ano - 1, m.mes)}: <Variacao explica={`Variação = ${rotuloMes(m.ano, m.mes)} ÷ ${rotuloMes(m.ano - 1, m.mes)} − 1 (valor).`} atual={m.valor} anterior={doMes(m.ano - 1, m.mes)!.valor} /></> : null}</span>
+                <span className="text-right tabular-nums whitespace-nowrap">{brl(m.valor)}</span>
+                <span {...dica(`Soma das quantidades (kg) vendidas em ${rotuloMes(m.ano, m.mes)} no Relatório 12.${filtroTxt}`, true)} className="text-right tabular-nums whitespace-nowrap text-slate-600">{num(m.quantidade)} kg</span>
+              </div>
+            ))}
+            <div className={`${gradeMes} border-t-2 border-slate-300 pt-1.5 text-sm font-bold`}>
+              <span>Total</span>
+              <span className="text-xs font-normal text-slate-500">{d.meses.length} meses<span className="hidden sm:inline"> ({rotuloMes(d.meses[0].ano, d.meses[0].mes)} a {rotuloMes(d.meses.at(-1)!.ano, d.meses.at(-1)!.mes)})</span></span>
+              <span {...dica(`Soma do valor de todos os meses da lista (${d.meses.length} meses, Relatório 12, sem IPI).${filtroTxt}${emAndamento ? " O mês em andamento entra parcial." : ""}`, true)} className="text-right tabular-nums whitespace-nowrap">{brl(soma(d.meses, (m) => m.valor))}</span>
+              <span {...dica(`Soma das quantidades (kg) de todos os meses da lista.${filtroTxt}`, true)} className="text-right tabular-nums whitespace-nowrap">{num(soma(d.meses, (m) => m.quantidade))} kg</span>
+            </div>
+          </div>
+          </div>
+        </details>
         {d.porDia.length > 1 && (
           <details className="mt-3 text-sm">
             <summary className="cursor-pointer text-slate-600">Vendido por dia (diferença entre relatórios)</summary>
