@@ -1,5 +1,5 @@
 /**
- * Vários produtos num mesmo campo de texto (Planejamento e Projetos do ano).
+ * Vários produtos num mesmo campo de texto (Planejamento e Projetos de produtos).
  * Ficam gravados juntos, separados por "; ", para Excel, PDF, busca e bot lerem sem mudança.
  */
 export const SEPARADOR_PRODUTOS = "; ";

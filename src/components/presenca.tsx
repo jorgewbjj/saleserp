@@ -92,7 +92,7 @@ export const anelEditando = (pessoas: PessoaPresente[]) => (pessoas.length ? `ri
  * (o React propaga foco dos campos de dentro). Ao sair da linha espera um pouco, para pular
  * de um campo a outro da mesma linha sem piscar.
  */
-export function useFocoAoVivo(ano: number, area: "planejamento" | "projetos") {
+export function useFocoAoVivo(ano: number, area: "planejamento" | "projetos" | "comerciais") {
   const atual = useRef<string | null>(null);
   const saida = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const mandar = useCallback((alvo: string | null) => {

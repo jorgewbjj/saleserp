@@ -29,7 +29,7 @@ export default async function PaginaProjetos({ searchParams }: { searchParams: P
       <div className="flex items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-extrabold sm:text-[28px]">Planejamento {ano}</h1>
-          <p className="text-sm text-slate-600">Projetos do ano da empresa: produtos que precisam ser desenvolvidos ou estudados. Tudo salva sozinho e aparece na hora para quem estiver com a tela aberta.</p>
+          <p className="text-sm text-slate-600">Projetos de produtos da empresa: produtos que precisam ser desenvolvidos ou estudados. Tudo salva sozinho e aparece na hora para quem estiver com a tela aberta.</p>
         </div>
         <div className="flex shrink-0 gap-1.5">
           <Link className="btn-sec px-3" href={`/vendas/planejamento/projetos?ano=${ano - 1}`} aria-label={`Ano ${ano - 1}`}>← <span className="hidden sm:inline">{ano - 1}</span></Link>
