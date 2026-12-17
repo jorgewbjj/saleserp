@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { SignJWT, jwtVerify } from "jose";
@@ -51,8 +52,11 @@ export async function apagarCookieSessao() {
 
 export type Sessao = Awaited<ReturnType<typeof obterSessao>>;
 
-/** Usuário logado (relido do banco a cada requisição, então desativar um usuário corta o acesso na hora). */
-export async function obterSessao() {
+/**
+ * Usuário logado (relido do banco a cada requisição, então desativar um usuário corta o acesso na hora).
+ * cache(): o menu (layout) e a página chamam exigir() na mesma requisição; assim o banco é consultado uma vez só.
+ */
+export const obterSessao = cache(async function obterSessao() {
   const id = await lerTokenSessao((await cookies()).get(COOKIE_SESSAO)?.value);
   if (!id) return null;
   const usuario = await prisma.usuario.findUnique({
@@ -65,7 +69,7 @@ export async function obterSessao() {
   if (!usuario || !usuario.ativo) return null;
   const escopo: Escopo = await escopoDoUsuario(usuario);
   return { usuario, escopo, permissoes: permissoesEfetivas(usuario) };
-}
+});
 
 /** Use no topo de cada página/ação: redireciona se não logado ou sem permissão. */
 export async function exigir(permissao?: Permissao) {

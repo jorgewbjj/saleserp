@@ -363,6 +363,7 @@ model VendaMensal {
 
   @@unique([ano, mes, clienteId, produtoId, representante])
   @@index([ano, mes])
+  @@index([clienteId])
   @@index([vendedorId])
   @@index([produtoId])
   @@map("venda_mensal")

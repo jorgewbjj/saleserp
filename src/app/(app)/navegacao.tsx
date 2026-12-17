@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
@@ -29,6 +29,13 @@ export function Icone({ nome, className = "h-6 w-6" }: { nome: keyof typeof ICON
   );
 }
 
+/** Bolinha girando no item clicado enquanto a página nova carrega: mostra na hora que o clique pegou. */
+function Girando({ className = "" }: { className?: string }) {
+  const { pending } = useLinkStatus();
+  if (!pending) return null;
+  return <span aria-hidden className={`h-3.5 w-3.5 animate-spin rounded-full border-2 border-blue-600 border-t-transparent ${className}`} />;
+}
+
 const ativo = (path: string, href: string) => (href === "/" ? path === "/" : path === href || path.startsWith(href + "/"));
 
 /** Menu lateral do computador. Item ativo em Azul 50 com texto Azul Sales. */
@@ -43,6 +50,7 @@ export function MenuLateral({ itens }: { itens: ItemMenu[] }) {
             className={`flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-sm transition ${a ? "bg-blue-50 font-semibold text-blue-600" : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"}`}>
             <Icone nome={m.icone} className="h-5 w-5" />
             {m.rotulo}
+            <Girando className="ml-auto" />
           </Link>
         );
       })}
@@ -67,7 +75,7 @@ export function BarraInferior({ itens, nome, papel, sair }: { itens: ItemMenu[];
             const a = ativo(path, m.href);
             return (
               <Link key={m.href} href={m.href} className={`flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] ${a ? "font-semibold text-blue-600" : "text-slate-500"}`}>
-                <span className={`rounded-full px-4 py-0.5 transition ${a ? "bg-blue-50 text-blue-600" : ""}`}><Icone nome={m.icone} className="h-5 w-5" /></span>
+                <span className={`relative rounded-full px-4 py-0.5 transition ${a ? "bg-blue-50 text-blue-600" : ""}`}><Icone nome={m.icone} className="h-5 w-5" /><Girando className="absolute -right-0.5 top-0" /></span>
                 {m.rotulo}
               </Link>
             );
@@ -89,6 +97,7 @@ export function BarraInferior({ itens, nome, papel, sair }: { itens: ItemMenu[];
               {extras.map((m) => (
                 <Link key={m.href} href={m.href} className={`flex flex-col items-center gap-1 rounded-xl border p-3 text-xs ${ativo(path, m.href) ? "border-blue-200 bg-blue-50 font-semibold text-blue-600" : "border-slate-200"}`}>
                   <Icone nome={m.icone} /> {m.rotulo}
+                  <Girando />
                 </Link>
               ))}
             </div>
