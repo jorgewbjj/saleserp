@@ -4,7 +4,7 @@
  * - Fim da tarde (dias úteis): resumo do faturado do mês x meta (programado separado, nunca como atingido).
  * - 08:00 (dias úteis): pendências do Planejamento dos clientes da agenda de hoje (visitas-pendencias.ts).
  * - Na hora: programado novo lançado na carteira.
- * - Manhã, mensagem própria: produtos fora do ritmo de compra (ritmo-aviso.ts), cada falta uma vez por pessoa.
+ * - Uma vez por mês (manhã do dia útil de 3/4 do mês): produtos fora do ritmo de compra (ritmo-aviso.ts).
  * Cada pessoa recebe só o que o papel e a carteira dela permitem ver, e pode desligar cada tipo.
  */
 import type { Permissao } from "../rbac";
@@ -23,7 +23,7 @@ export const AVISOS = [
   { id: "tarefas", nome: "Tarefas do Planejamento vencendo", quando: "de manhã", permissao: "cliente.ver" },
   { id: "amostras", nome: "Amostras para cobrar retorno", quando: "de manhã", permissao: "cliente.ver" },
   { id: "visitas", nome: "Pendências do Planejamento dos clientes que você visita hoje", quando: "de manhã", permissao: "cliente.ver" },
-  { id: "ritmo", nome: "Produtos fora do ritmo de compra dos clientes", quando: "de manhã", permissao: "faturamento.ver" },
+  { id: "ritmo", nome: "Produtos fora do ritmo de compra dos clientes", quando: "1x por mês, aos 3/4 dos dias úteis", permissao: "faturamento.ver" },
   { id: "programado", nome: "Programado novo lançado", quando: "na hora", permissao: "programacao.ver" },
   { id: "resumo", nome: "Resumo do faturado do mês", quando: "no fim da tarde", permissao: "painel.ver" },
 ] as const satisfies readonly { id: string; nome: string; quando: string; permissao: Permissao }[];

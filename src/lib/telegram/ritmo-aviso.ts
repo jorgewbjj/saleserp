@@ -1,6 +1,7 @@
 /**
  * Aviso de produtos fora do ritmo de compra pelo Telegram (pedido do Jorge 2026-12-17).
- * - De manhã (dias úteis), mensagem própria para cada um: vendedor recebe os clientes da carteira dele,
+ * - Uma vez por mês, na manhã do dia útil que marca 3/4 dos dias úteis do mês (se o servidor estiver fora,
+ *   no próximo dia útil do mês), mensagem própria para cada um: vendedor recebe os clientes da carteira dele,
  *   administrador a empresa toda. Diretor/gerente com acesso à empresa toda não recebe (não duplicar).
  * - Cada falta (cliente × produto × situação × mês esperado) sai uma vez só por pessoa (tabela aviso_ritmo).
  * - A mensagem mostra o ritmo sugerido pelo histórico e pede para o vendedor confirmar ou corrigir
@@ -8,7 +9,7 @@
  *   que passa a valer no lugar do detectado (na tela e nos próximos avisos).
  */
 import { prisma } from "../db";
-import { chave } from "../dias-uteis";
+import { chave, diaTresQuartos } from "../dias-uteis";
 import { acompanhamentoRitmo, type LinhaRitmo } from "../acompanhamento";
 import { lerRespostaRitmo, textoRitmo, type RespostaRitmo, type Ritmo } from "../ritmo-compra";
 import { deIdx } from "../produtos";
@@ -18,8 +19,8 @@ import { contextoPorUsuario, type Contexto } from "./consultas";
 import { brl, esc } from "./formato";
 import { extrairJson } from "./ia";
 
-/** Faltas novas no máximo por manhã (as de maior R$/mês primeiro; o resto vem nos dias seguintes). */
-const MAX_POR_DIA = 10;
+/** Faltas no máximo por mensagem (as de maior R$/mês primeiro; o resto fica na tela e volta no mês seguinte). */
+const MAX_POR_MES = 15;
 const TIPO = "ritmo";
 const PREFIXO = "ritmo:";
 
@@ -41,7 +42,7 @@ export async function faltasNovas(ctx: Contexto, hoje: Date) {
     where: { usuarioId: ctx.usuario.id, chave: { in: candidatos.map(chaveFalta) } }, select: { chave: true },
   })).map((a) => a.chave));
   // A lista já vem do maior R$/mês
-  return { itens: candidatos.filter((l) => !ja.has(chaveFalta(l))).slice(0, MAX_POR_DIA), ref: d.ref };
+  return { itens: candidatos.filter((l) => !ja.has(chaveFalta(l))).slice(0, MAX_POR_MES), ref: d.ref };
 }
 
 export function textoAviso(ctx: Contexto, itens: LinhaRitmo[], ref: number) {
@@ -65,12 +66,23 @@ export function textoAviso(ctx: Contexto, itens: LinhaRitmo[], ref: number) {
   ].join("\n");
 }
 
-/** Manda as faltas novas a cada pessoa ligada. Chamado no horário da manhã. */
+/** Hoje é dia do aviso mensal? A partir do dia útil de 3/4 do mês (o envio é um só por mês e pessoa). */
+export function ehDiaDoAvisoRitmo(hoje: Date, extras: Set<string>) {
+  const dia = diaTresQuartos(hoje.getUTCFullYear(), hoje.getUTCMonth() + 1, extras);
+  return dia !== null && hoje.getTime() >= dia.getTime();
+}
+
+/** Manda as faltas novas a cada pessoa ligada. Chamado no horário da manhã dos dias úteis. */
 export async function enviarRitmo(hoje: Date) {
+  const inicio = new Date(Date.UTC(hoje.getUTCFullYear(), hoje.getUTCMonth(), 1));
+  const fim = new Date(Date.UTC(hoje.getUTCFullYear(), hoje.getUTCMonth() + 1, 1));
+  const extras = new Set((await prisma.diaNaoUtil.findMany({ where: { data: { gte: inicio, lt: fim } }, select: { data: true } })).map((d) => chave(d.data)));
+  if (!ehDiaDoAvisoRitmo(hoje, extras)) return 0;
+  const mes = chave(hoje).slice(0, 7);
   let n = 0;
   const usuarios = await prisma.usuario.findMany({ where: { ativo: true, telegramChatId: { not: null } }, select: { id: true, telegramChatId: true } });
   for (const u of usuarios) {
-    const k = `${TIPO}:${chave(hoje)}:${u.id}`;
+    const k = `${TIPO}:${mes}:${u.id}`;
     if (await prisma.telegramEnvio.findUnique({ where: { chave: k }, select: { id: true } })) continue;
     try {
       const ctx = await contextoPorUsuario(u.id);

@@ -196,7 +196,7 @@ export default async function Telegram({ searchParams }: { searchParams: Promise
           <div className="space-y-2 rounded-lg border border-slate-200 p-3 text-sm">
             <h3 className="font-bold">Produtos fora do ritmo de compra</h3>
             <p className="text-slate-600">
-              No aviso da manhã, cada falta (cliente × produto que passou do ritmo de compra ou época sazonal chegando) sai uma vez só.
+              Uma vez por mês, na manhã do dia útil que marca 3/4 dos dias úteis do mês, cada um recebe os clientes × produtos que passaram do ritmo de compra ou com época sazonal chegando. Cada falta sai uma vez só.
               {ritmoVendedores
                 ? " Ligado para os vendedores: cada um recebe os clientes da carteira dele. Administradores recebem a empresa toda."
                 : " Por enquanto só administradores recebem, para conferir antes de ligar para os vendedores."}
