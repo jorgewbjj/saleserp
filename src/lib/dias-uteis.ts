@@ -71,3 +71,15 @@ export function diasUteisDoMes(ano: number, mes: number, ate: Date, extras: Set<
   }
   return { total, decorridos };
 }
+
+/**
+ * Dia útil que marca 3/4 dos dias úteis do mês (arredonda para cima). Ex.: 20 dias úteis → 15º dia útil.
+ * Usado no aviso mensal de ritmo de compra (pedido do Jorge 2026-12-17).
+ */
+export function diaTresQuartos(ano: number, mes: number, extras: Set<string> = new Set()): Date | null {
+  const ultimo = new Date(Date.UTC(ano, mes, 0)).getUTCDate();
+  const uteis: Date[] = [];
+  for (let dia = 1; dia <= ultimo; dia++) { const d = dataUTC(ano, mes, dia); if (ehDiaUtil(d, extras)) uteis.push(d); }
+  if (!uteis.length) return null;
+  return uteis[Math.ceil(uteis.length * 3 / 4) - 1];
+}

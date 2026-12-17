@@ -3,12 +3,12 @@ import { exigir } from "@/lib/sessao";
 import { NOME_PAPEL } from "@/lib/rbac";
 import { token } from "@/lib/telegram/api";
 import { estadoBot } from "@/lib/telegram/estado";
-import { AVISOS, lerHorarios } from "@/lib/telegram/avisos";
+import { AVISOS, lerHorarios, lerRitmoVendedores } from "@/lib/telegram/avisos";
 import { COMANDOS } from "@/lib/telegram/formato";
 import { lerGrupo } from "@/lib/telegram/agenda-grupo";
 import { iaLigada, limiteDiario, modeloAtual, provedor } from "@/lib/telegram/ia";
 import {
-  confirmarGrupo, definirAcessoTotal, definirPerguntaAgenda, enviarAgendaAgora, removerGrupo, desligarMeuTelegram, desligarTelegramDe, enviarAvisoManual, gerarCodigoDe, gerarMeuCodigo, salvarHorarios, salvarMeusAvisos,
+  confirmarGrupo, definirAcessoTotal, definirPerguntaAgenda, enviarAgendaAgora, removerGrupo, desligarMeuTelegram, desligarTelegramDe, enviarAvisoManual, gerarCodigoDe, gerarMeuCodigo, salvarHorarios, salvarMeusAvisos, definirRitmoVendedores,
 } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -30,6 +30,7 @@ export default async function Telegram({ searchParams }: { searchParams: Promise
   const linkBot = estadoBot.usuarioBot ? `https://t.me/${estadoBot.usuarioBot}` : null;
 
   const [grupo, grupoPendente] = admin ? await Promise.all([lerGrupo("confirmado"), lerGrupo("pendente")]) : [null, null];
+  const ritmoVendedores = admin ? await lerRitmoVendedores() : false;
   const [pessoas, horarios, ultimos] = await Promise.all([
     avisa || admin
       ? prisma.usuario.findMany({
@@ -192,6 +193,19 @@ export default async function Telegram({ searchParams }: { searchParams: Promise
             </label>
             <button className="btn-sec">Salvar horários</button>
           </form>
+          <div className="space-y-2 rounded-lg border border-slate-200 p-3 text-sm">
+            <h3 className="font-bold">Produtos fora do ritmo de compra</h3>
+            <p className="text-slate-600">
+              Uma vez por mês, na manhã do dia útil que marca 3/4 dos dias úteis do mês, cada um recebe os clientes × produtos que passaram do ritmo de compra ou com época sazonal chegando. Cada falta sai uma vez só.
+              {ritmoVendedores
+                ? " Ligado para os vendedores: cada um recebe os clientes da carteira dele. Administradores recebem a empresa toda."
+                : " Por enquanto só administradores recebem, para conferir antes de ligar para os vendedores."}
+            </p>
+            <form action={definirRitmoVendedores}>
+              <input type="hidden" name="ligar" value={ritmoVendedores ? "0" : "1"} />
+              <button className="btn-sec">{ritmoVendedores ? "Voltar a mandar só para administradores" : "Ligar para os vendedores"}</button>
+            </form>
+          </div>
           <div className="space-y-2 rounded-lg border border-slate-200 p-3 text-sm">
             <h3 className="font-bold">Grupo da agenda de visitas</h3>
             <p className="text-slate-600">

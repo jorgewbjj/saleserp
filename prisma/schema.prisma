@@ -70,6 +70,8 @@ model Usuario {
   amostras                 Amostra[]
   estrategias              Estrategia[]
   projetosAno              ProjetoAno[]
+  avisosRitmo              AvisoRitmo[]
+  ritmosManuais            RitmoManual[]
   /// Chat privado do Telegram ligado a este usuário (avisos e consultas pelo bot)
   telegramChatId           BigInt?         @unique @map("telegram_chat_id")
   /// Nome da conta do Telegram no momento do vínculo (só para mostrar na tela)
@@ -148,6 +150,7 @@ model Cliente {
   amostras        Amostra[]
   estrategias     Estrategia[]
   criadoEm        DateTime       @default(now()) @map("criado_em")
+  ritmosManuais   RitmoManual[]
 
   @@index([vendedorId])
   @@index([grupo])
@@ -168,16 +171,17 @@ model Contato {
 }
 
 model Produto {
-  id        String         @id @default(cuid())
-  codigo    String         @unique
-  descricao String
-  grupo     String?
-  unidade   String?
-  preco     Decimal?       @db.Decimal(14, 4)
-  custo     Decimal?       @db.Decimal(14, 4)
-  ativo     Boolean        @default(true)
-  vendas    VendaMensal[]
-  precos    PrecoCliente[]
+  id            String         @id @default(cuid())
+  codigo        String         @unique
+  descricao     String
+  grupo         String?
+  unidade       String?
+  preco         Decimal?       @db.Decimal(14, 4)
+  custo         Decimal?       @db.Decimal(14, 4)
+  ativo         Boolean        @default(true)
+  vendas        VendaMensal[]
+  precos        PrecoCliente[]
+  ritmosManuais RitmoManual[]
 
   @@map("produto")
 }
@@ -594,4 +598,47 @@ model IaPergunta {
   @@index([usuarioId, criadoEm])
   @@index([criadoEm])
   @@map("ia_pergunta")
+}
+
+/// Aviso de produto fora do ritmo de compra já mandado no Telegram (uma vez por falta e por pessoa).
+/// chave = "<cliente>|<produto>|<estado>|<mês esperado>"
+model AvisoRitmo {
+  id        String   @id @default(cuid())
+  usuarioId String   @map("usuario_id")
+  usuario   Usuario  @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  chave     String
+  criadoEm  DateTime @default(now()) @map("criado_em")
+
+  @@unique([usuarioId, chave])
+  @@map("aviso_ritmo")
+}
+
+enum TipoRitmoManual {
+  CICLO
+  SAZONAL
+  SEM_AVISO
+}
+
+/// Ritmo de compra de um cliente × produto informado ou confirmado pelo vendedor (Telegram ou tela).
+/// Vale mais que o detectado pelo histórico. SEM_AVISO = não avisar mais (ex.: cliente deixou de usar).
+model RitmoManual {
+  id           String          @id @default(cuid())
+  clienteId    String          @map("cliente_id")
+  cliente      Cliente         @relation(fields: [clienteId], references: [id], onDelete: Cascade)
+  produtoId    String          @map("produto_id")
+  produto      Produto         @relation(fields: [produtoId], references: [id], onDelete: Cascade)
+  tipo         TipoRitmoManual
+  /// Meses entre compras (CICLO)
+  ciclo        Int?
+  /// Meses do ano da época (SAZONAL), em ordem a partir do primeiro
+  meses        Int[]           @default([])
+  /// "telegram", "tela" ou "confirmado" (vendedor concordou com o sugerido)
+  origem       String
+  observacao   String?
+  usuarioId    String?         @map("usuario_id")
+  usuario      Usuario?        @relation(fields: [usuarioId], references: [id], onDelete: SetNull)
+  atualizadoEm DateTime        @default(now()) @updatedAt @map("atualizado_em")
+
+  @@unique([clienteId, produtoId])
+  @@map("ritmo_manual")
 }

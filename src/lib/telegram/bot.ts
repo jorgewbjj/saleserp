@@ -1,7 +1,7 @@
 /**
  * Bot do Telegram rodando dentro do próprio servidor do ERP.
  * - Recebe mensagens por "long polling" (getUpdates): não precisa abrir porta nem mexer no Caddy.
- * - Agenda os avisos (manhã, resumo do fim da tarde e programado novo) verificando a cada minuto.
+ * - Agenda os avisos (manhã, ritmo de compra, resumo do fim da tarde e programado novo) verificando a cada minuto.
  * Só liga se TELEGRAM_BOT_TOKEN estiver no .env do servidor.
  */
 import { comEscopo, prisma } from "../db";
@@ -14,6 +14,7 @@ import { COMANDOS, agoraSP, ehCodigo, esc, interpretar, minutosDe, naJanela } fr
 import { vincularPorCodigo, desvincular } from "./vinculo";
 import { aguardandoAgenda, pareceConsulta, perguntarAgenda, registrarAgendaDoDia } from "./agenda-dia";
 import { amostraDaMensagem, cobrarAmostras, responderCobranca } from "./amostras-cobranca";
+import { enviarRitmo, responderRitmo, ritmoDaMensagem } from "./ritmo-aviso";
 import { ErroVoz, transcrever, vozLigada, type Audio } from "./voz";
 import {
   SEM_PERMISSAO, contextoPorChat, podeComando, textoAgenda, textoAmostras, textoAniversariantes, textoCliente,
@@ -36,6 +37,12 @@ async function responderComando(ctx: Contexto, texto: string, chatId: bigint, re
   if (amostraRespondida) {
     const parar = manterDigitando(chatId);
     try { return (await responderCobranca(ctx, texto, hojeBR(), amostraRespondida))!; } finally { parar(); }
+  }
+  // "Responder" num aviso de ritmo de compra: confirma ou corrige o ritmo dos itens
+  const ritmoRespondido = await ritmoDaMensagem(ctx.usuario.id, respondeA);
+  if (ritmoRespondido) {
+    const parar = manterDigitando(chatId);
+    try { return await responderRitmo(ctx, texto, ritmoRespondido); } finally { parar(); }
   }
   // Resposta à pergunta da manhã ("qual a programação de hoje?") vira visitas na agenda
   if (!pareceConsulta(texto) && await aguardandoAgenda(ctx.usuario.id, hojeBR())) {
@@ -264,6 +271,7 @@ async function verificarAgenda() {
     if (manha !== null && naJanela(minutos, manha, manha + 180)) {
       await enviarManha(hoje);
       await perguntarAgenda(hoje);
+      await enviarRitmo(hoje);
     }
     const amostras = minutosDe(h.amostras);
     if (amostras !== null && naJanela(minutos, amostras, amostras + 180)) await cobrarAmostras(hoje);
