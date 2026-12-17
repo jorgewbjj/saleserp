@@ -56,7 +56,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         </div>
       </header>
 
-      <main className="pb-seguro mx-auto max-w-7xl px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8 lg:pb-10">{children}</main>
+      <main className="pb-seguro mx-auto max-w-7xl px-3 pt-4 sm:px-6 sm:pt-6 lg:px-8 lg:pt-8 lg:pb-10">{children}</main>
       <DicaGlobal />
       <SugestaoProduto />
       <AvisoAtualizacao />

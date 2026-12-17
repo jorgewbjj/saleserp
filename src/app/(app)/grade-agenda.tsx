@@ -198,7 +198,7 @@ function Dialogo({ edicao, dias, pessoas, clientes, fechar }: {
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 sm:items-start sm:p-4 sm:pt-20" onClick={fechar}>
-      <div role="dialog" aria-modal="true" className="card safe-bottom max-h-[92dvh] w-full max-w-md space-y-3 overflow-y-auto rounded-b-none p-4 sm:rounded-b-xl" onClick={(e) => e.stopPropagation()}
+      <div role="dialog" aria-modal="true" className="card max-h-[92dvh] w-full max-w-md space-y-3 overflow-y-auto rounded-b-none p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:rounded-b-xl" onClick={(e) => e.stopPropagation()}
         onKeyDown={(e) => e.key === "Escape" && fechar()}>
         <h2 className="text-lg font-bold">{it ? "Editar visita" : "Alocar na agenda"}</h2>
         <label className="block text-sm">Pessoa
