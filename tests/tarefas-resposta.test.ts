@@ -58,7 +58,7 @@ describe("referência das tarefas no envio", () => {
     expect(idsPendenciasVisita([t("sem", null), t("depois", d("2026-12-20")), t("antes", d("2026-12-01"))])).toEqual(["antes", "depois", "sem"]);
   });
   it("acha as tarefas da mensagem respondida", async () => {
-    banco.envios = [{ referencia: "tarefas:a,b", mensagemId: 10n }];
+    banco.envios = [{ referencia: "tarefas:a,b", mensagemId: BigInt(10) }];
     expect(await tarefasDaMensagem("u1", 10)).toEqual(["a", "b"]);
     expect(await tarefasDaMensagem("u1", 11)).toBeNull();
     expect(await tarefasDaMensagem("u1", undefined)).toBeNull();
