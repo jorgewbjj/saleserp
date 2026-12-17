@@ -5,8 +5,8 @@ import { barramento, entrar, focar, quemEsta, sair, type AvisoMudanca, type Pres
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-// area=projetos: Projetos do ano; padrão: estratégias por cliente
-const canalDe = (ano: unknown, area: unknown) => `${area === "projetos" ? "projetos" : "planejamento"}:${Number(ano)}`;
+// area=projetos: Projetos de produtos; area=comerciais: Projetos comerciais; padrão: estratégias por cliente
+const canalDe = (ano: unknown, area: unknown) => `${area === "projetos" || area === "comerciais" ? area : "planejamento"}:${Number(ano)}`;
 
 /** Avisa em que linha o usuário está digitando agora (ou null ao sair dela), para os outros verem "Fulano editando". */
 export async function POST(req: NextRequest) {

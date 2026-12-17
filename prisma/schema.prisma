@@ -149,6 +149,7 @@ model Cliente {
   agenda          AgendaVisita[]
   amostras        Amostra[]
   estrategias     Estrategia[]
+  projetosAno     ProjetoAno[]
   criadoEm        DateTime       @default(now()) @map("criado_em")
   ritmosManuais   RitmoManual[]
 
@@ -518,13 +519,26 @@ enum TipoProjeto {
   OUTRO
 }
 
+enum AreaProjeto {
+  PRODUTO
+  COMERCIAL
+}
+
 /// Projetos do ano da empresa (Vendas > Planejamento > Projetos do ano): produtos a desenvolver ou estudar.
 /// Não é por cliente nem por carteira: todos que veem o Planejamento veem os projetos.
 model ProjetoAno {
   id            String           @id @default(cuid())
   ano           Int
   titulo        String
+  /// PRODUTO = Projetos de produtos; COMERCIAL = Projetos comerciais (clientes grandes do ano)
+  area          AreaProjeto      @default(PRODUTO)
   tipo          TipoProjeto      @default(PRODUTO_NOVO)
+  /// Projetos comerciais: cliente do projeto (nome guardado para quem não vê a carteira dele)
+  clienteId     String?          @map("cliente_id")
+  cliente       Cliente?         @relation(fields: [clienteId], references: [id], onDelete: SetNull)
+  clienteNome   String?          @map("cliente_nome")
+  /// Posição no ranking dos projetos comerciais (1º, 2º…)
+  ordem         Int              @default(0)
   produto       String?
   /// Clientes ou mercado que o projeto atende (texto livre)
   clientes      String?
@@ -539,7 +553,7 @@ model ProjetoAno {
   atualizadoEm  DateTime         @default(now()) @updatedAt @map("atualizado_em")
   atualizadoPor String?          @map("atualizado_por")
 
-  @@index([ano])
+  @@index([ano, area])
   @@map("projeto_ano")
 }
 
