@@ -9,6 +9,7 @@ import { enviarAgendaGrupo, gravarGrupo, lerGrupo } from "@/lib/telegram/agenda-
 import { hojeBR } from "@/lib/datas";
 import { AVISOS, enviarRegistrado, gravarRitmoVendedores } from "@/lib/telegram/avisos";
 import { esc, minutosDe } from "@/lib/telegram/formato";
+import { textosExemploTarefas } from "@/lib/telegram/visitas-pendencias";
 import { desvincular, gerarCodigo, VALIDADE_CODIGO_ADMIN_MIN } from "@/lib/telegram/vinculo";
 
 const voltar = (tipo: "ok" | "erro", msg: string): never => redirect(`/telegram?${tipo}=${encodeURIComponent(msg)}`);
@@ -167,4 +168,22 @@ export async function enviarAgendaAgora() {
   revalidatePath("/telegram");
   if (erro) voltar("erro", `Não enviou: ${erro}`);
   voltar("ok", "Agenda enviada ao grupo.");
+}
+
+/** Manda para o próprio Telegram do administrador um exemplo dos avisos de tarefas do Planejamento. */
+export async function enviarExemploTarefas() {
+  const { usuario } = await exigir("usuario.gerenciar");
+  const eu = await prisma.usuario.findUniqueOrThrow({ where: { id: usuario.id }, select: { telegramChatId: true } });
+  if (!eu.telegramChatId) voltar("erro", "Ligue o seu Telegram primeiro (Meu Telegram, acima).");
+  const ex = await textosExemploTarefas(hojeBR());
+  if (!ex) voltar("erro", "Não há tarefas abertas no Planejamento para montar o exemplo.");
+  const erros: string[] = [];
+  for (const texto of [ex!.manha, ex!.visita]) {
+    if (!texto) continue;
+    const erro = await enviarRegistrado({ usuarioId: usuario.id, chatId: eu.telegramChatId! }, "exemplo", texto);
+    if (erro) erros.push(erro);
+  }
+  revalidatePath("/telegram");
+  if (erros.length) voltar("erro", `Não enviou: ${erros[0]}`);
+  voltar("ok", "Exemplo enviado para o seu Telegram.");
 }

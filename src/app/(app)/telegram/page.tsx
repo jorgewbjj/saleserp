@@ -8,7 +8,7 @@ import { COMANDOS } from "@/lib/telegram/formato";
 import { lerGrupo } from "@/lib/telegram/agenda-grupo";
 import { iaLigada, limiteDiario, modeloAtual, provedor } from "@/lib/telegram/ia";
 import {
-  confirmarGrupo, definirAcessoTotal, definirPerguntaAgenda, enviarAgendaAgora, removerGrupo, desligarMeuTelegram, desligarTelegramDe, enviarAvisoManual, gerarCodigoDe, gerarMeuCodigo, salvarHorarios, salvarMeusAvisos, definirRitmoVendedores,
+  confirmarGrupo, definirAcessoTotal, enviarExemploTarefas, definirPerguntaAgenda, enviarAgendaAgora, removerGrupo, desligarMeuTelegram, desligarTelegramDe, enviarAvisoManual, gerarCodigoDe, gerarMeuCodigo, salvarHorarios, salvarMeusAvisos, definirRitmoVendedores,
 } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -234,6 +234,14 @@ export default async function Telegram({ searchParams }: { searchParams: Promise
                 <code>/grupo{estadoBot.usuarioBot ? `@${estadoBot.usuarioBot}` : ""}</code> e depois recarregue esta página e toque em Confirmar.
               </p>
             )}
+          </div>
+          <div className="space-y-2 rounded-lg border p-3 text-sm">
+            <h3 className="font-semibold">Exemplo dos avisos de tarefas</h3>
+            <p className="text-slate-600">
+              Manda para o <b>seu</b> Telegram como chegam aos vendedores as tarefas do Planejamento: o bloco da manhã
+              (vencidas e para hoje) e o aviso de visita (pendências do cliente). Usa o cliente com mais tarefas abertas.
+            </p>
+            <form action={enviarExemploTarefas}><button className="btn-sec min-h-9 px-2 py-1">Enviar exemplo para mim</button></form>
           </div>
           <div className="rounded-lg bg-slate-50 p-3 text-sm">
             <b>Perguntas livres (IA):</b>{" "}
