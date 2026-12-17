@@ -16,6 +16,7 @@ import { aguardandoAgenda, pareceConsulta, perguntarAgenda, registrarAgendaDoDia
 import { amostraDaMensagem, cobrarAmostras, responderCobranca } from "./amostras-cobranca";
 import { enviarRitmo, responderRitmo, ritmoDaMensagem } from "./ritmo-aviso";
 import { responderTarefas, tarefasDaMensagem } from "./tarefas-resposta";
+import { esquecerRascunho, pedeTarefaNova, rascunhoDe, tratarTarefaNova } from "./tarefa-nova";
 import { ErroVoz, transcrever, vozLigada, type Audio } from "./voz";
 import {
   SEM_PERMISSAO, contextoPorChat, podeComando, textoAgenda, textoAmostras, textoAniversariantes, textoCliente,
@@ -50,6 +51,15 @@ async function responderComando(ctx: Contexto, texto: string, chatId: bigint, re
   if (tarefasRespondidas) {
     const parar = manterDigitando(chatId);
     try { return (await responderTarefas(ctx, texto, hojeBR(), tarefasRespondidas))!; } finally { parar(); }
+  }
+  // Criar tarefa no Planejamento ("cria uma tarefa na Malwee…") ou responder ao que o bot perguntou dela
+  if (texto.startsWith("/")) esquecerRascunho(ctx.usuario.id);
+  else if (rascunhoDe(ctx.usuario.id) || pedeTarefaNova(texto)) {
+    const parar = manterDigitando(chatId);
+    try {
+      const r = await tratarTarefaNova(ctx, texto, hojeBR());
+      if (r) return r;
+    } finally { parar(); }
   }
   // Resposta à pergunta da manhã ("qual a programação de hoje?") vira visitas na agenda
   if (!pareceConsulta(texto) && await aguardandoAgenda(ctx.usuario.id, hojeBR())) {
