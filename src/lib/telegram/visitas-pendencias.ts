@@ -11,7 +11,7 @@ import { chave } from "../dias-uteis";
 import { chaveCliente } from "../grupos-cliente";
 import { nomeCliente } from "../nome-curto";
 import { avisoLigado, enviarRegistrado } from "./avisos";
-import { contextoPorUsuario } from "./consultas";
+import { contextoPorUsuario, linhaTarefa } from "./consultas";
 import { dataBR, esc, listar } from "./formato";
 import { DICA_RESPONDER, refTarefas } from "./tarefas-resposta";
 
@@ -121,4 +121,44 @@ export async function enviarPendenciasVisitas(hoje: Date) {
     }
   }
   return n;
+}
+
+/**
+ * Exemplo para o administrador ver como chegam as mensagens (Telegram > Administração > Enviar exemplo).
+ * Usa o cliente com mais tarefas abertas e o vendedor da carteira dele. Não guarda a referência das tarefas:
+ * responder ao exemplo não altera nada.
+ */
+export async function textosExemploTarefas(hoje: Date) {
+  return comEscopo(ESCOPO_SISTEMA, async (tx) => {
+    const abertas = await tx.estrategia.groupBy({
+      by: ["clienteId"], where: { status: { in: ["A_FAZER", "EM_ANDAMENTO"] } },
+      _count: { _all: true }, orderBy: { _count: { clienteId: "desc" } }, take: 1,
+    });
+    if (!abertas.length) return null;
+    const cliente = await tx.cliente.findUniqueOrThrow({
+      where: { id: abertas[0].clienteId }, select: { id: true, razaoSocial: true, nomeCurto: true, vendedorId: true },
+    });
+    const tarefas = await tx.estrategia.findMany({
+      where: { clienteId: cliente.id, status: { in: ["A_FAZER", "EM_ANDAMENTO"] } },
+      select: { id: true, titulo: true, produto: true, status: true, prazo: true, responsaveis: true },
+    });
+    const vid = cliente.vendedorId;
+    const daCarteira = vid ? await tx.estrategia.findMany({
+      where: { status: { in: ["A_FAZER", "EM_ANDAMENTO"] }, prazo: { not: null, lte: hoje }, responsaveis: { has: vid } },
+      orderBy: [{ prazo: "asc" }, { prioridade: "desc" }], take: 100,
+      select: { id: true, titulo: true, prazo: true, produto: true, cliente: { select: { razaoSocial: true, nomeCurto: true } } },
+    }) : [];
+    const nomes = new Map((await tx.vendedor.findMany({ select: { id: true, nome: true } })).map((v) => [v.id, v.nome]));
+    const vendedor = vid ? nomes.get(vid) ?? null : null;
+    const lista: TarefaVisita[] = tarefas.map((t) => ({
+      id: t.id, titulo: t.titulo, produto: t.produto, status: t.status as TarefaVisita["status"], prazo: t.prazo,
+      responsaveis: t.responsaveis.map((id) => nomes.get(id)).filter((x): x is string => Boolean(x)), outroCliente: null,
+    }));
+    const aviso = `🧪 <i>Exemplo do que ${vendedor ? `o ${esc(vendedor)} recebe` : "o vendedor recebe"}. Responder a este exemplo não altera nada.</i>`;
+    const visita = `${aviso}\n\n${textoPendenciasVisita(nomeCliente(cliente), "assunto da visita", lista, hoje, vendedor)}`;
+    const manha = daCarteira.length
+      ? `${aviso}\n\n☀️ <b>Bom dia, ${esc((vendedor ?? "").split(/\s+/)[0])}!</b>\n\n<b>📋 Planejamento: vencidas e para hoje</b>\n${listar(daCarteira, linhaTarefa(hoje), 20)}\n${DICA_RESPONDER}`
+      : null;
+    return { manha, visita };
+  });
 }
