@@ -13,6 +13,7 @@ import { chave } from "../dias-uteis";
 import { enviarTextoComId } from "./api";
 import { brl, dataBR, esc, listar } from "./formato";
 import { nomeCliente } from "../nome-curto";
+import { DICA_RESPONDER, refTarefas } from "./tarefas-resposta";
 import {
   amostrasACobrar, aniversariantes, contextoPorUsuario, linhaAmostra, linhaAniversario, linhaTarefa,
   tarefasPendentes, textoFaturado, type Contexto,
@@ -129,13 +130,18 @@ export async function gravarRitmoVendedores(ligar: boolean) {
 /** `saudar` = false quando já falou com a pessoa hoje: abre só com o dia, sem "Bom dia". */
 export async function textoManha(ctx: Contexto, hoje: Date, saudar = true) {
   const blocos: string[] = [];
+  /** Tarefas mostradas (ordem da mensagem), para a resposta atualizar o Planejamento */
+  let tarefas: string[] = [];
   if (avisoLigado(ctx, "aniversarios")) {
     const lista = (await aniversariantes(ctx.escopo, hoje, 0));
     if (lista.length) blocos.push(`<b>🎂 Aniversariantes de hoje</b>\n${listar(lista, linhaAniversario, 25)}`);
   }
   if (avisoLigado(ctx, "tarefas")) {
     const lista = await tarefasPendentes(ctx, hoje);
-    if (lista.length) blocos.push(`<b>📋 Planejamento: vencidas e para hoje</b>\n${listar(lista, linhaTarefa(hoje), 20)}`);
+    if (lista.length) {
+      blocos.push(`<b>📋 Planejamento: vencidas e para hoje</b>\n${listar(lista, linhaTarefa(hoje), 20)}\n${DICA_RESPONDER}`);
+      tarefas = lista.slice(0, 20).map((t) => t.id);
+    }
   }
   if (avisoLigado(ctx, "amostras")) {
     const lista = await amostrasACobrar(ctx.escopo, hoje);
@@ -145,7 +151,7 @@ export async function textoManha(ctx: Contexto, hoje: Date, saudar = true) {
   const nome = esc(ctx.usuario.nome.trim().split(/\s+/)[0]);
   const dia = `${DIAS[hoje.getUTCDay()]}, ${dataBR(hoje)}`;
   const topo = saudar ? `☀️ <b>Bom dia, ${nome}!</b> ${dia}` : `📅 <b>${dia[0].toUpperCase()}${dia.slice(1)}</b>`;
-  return [topo, ...blocos].join("\n\n");
+  return { texto: [topo, ...blocos].join("\n\n"), tarefas };
 }
 
 export async function enviarManha(hoje: Date) {
@@ -156,10 +162,10 @@ export async function enviarManha(hoje: Date) {
     try {
       const ctx = await contextoPorUsuario(u.id);
       if (!ctx) continue;
-      const texto = await textoManha(ctx, hoje, !(await jaFalouHoje(u.id, hoje)));
+      const m = await textoManha(ctx, hoje, !(await jaFalouHoje(u.id, hoje)));
       // Nada a avisar: registra mesmo assim para não recalcular a cada minuto
-      if (!texto) { await prisma.telegramEnvio.create({ data: { usuarioId: u.id, tipo: "manha", texto: SEM_AVISO, ok: true, chave: k } }); continue; }
-      if (!(await enviarRegistrado({ usuarioId: u.id, chatId: u.telegramChatId! }, "manha", texto, { chave: k }))) n++;
+      if (!m) { await prisma.telegramEnvio.create({ data: { usuarioId: u.id, tipo: "manha", texto: SEM_AVISO, ok: true, chave: k } }); continue; }
+      if (!(await enviarRegistrado({ usuarioId: u.id, chatId: u.telegramChatId! }, "manha", m.texto, { chave: k, referencia: refTarefas(m.tarefas) }))) n++;
     } catch (e) {
       console.warn("[telegram] aviso da manhã falhou:", (e as Error).message);
     }

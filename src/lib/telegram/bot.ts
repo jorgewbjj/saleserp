@@ -15,6 +15,7 @@ import { vincularPorCodigo, desvincular } from "./vinculo";
 import { aguardandoAgenda, pareceConsulta, perguntarAgenda, registrarAgendaDoDia } from "./agenda-dia";
 import { amostraDaMensagem, cobrarAmostras, responderCobranca } from "./amostras-cobranca";
 import { enviarRitmo, responderRitmo, ritmoDaMensagem } from "./ritmo-aviso";
+import { responderTarefas, tarefasDaMensagem } from "./tarefas-resposta";
 import { ErroVoz, transcrever, vozLigada, type Audio } from "./voz";
 import {
   SEM_PERMISSAO, contextoPorChat, podeComando, textoAgenda, textoAmostras, textoAniversariantes, textoCliente,
@@ -44,6 +45,12 @@ async function responderComando(ctx: Contexto, texto: string, chatId: bigint, re
     const parar = manterDigitando(chatId);
     try { return await responderRitmo(ctx, texto, ritmoRespondido); } finally { parar(); }
   }
+  // "Responder" num aviso com tarefas do Planejamento (manhã ou visita): atualiza as tarefas
+  const tarefasRespondidas = await tarefasDaMensagem(ctx.usuario.id, respondeA);
+  if (tarefasRespondidas) {
+    const parar = manterDigitando(chatId);
+    try { return (await responderTarefas(ctx, texto, hojeBR(), tarefasRespondidas))!; } finally { parar(); }
+  }
   // Resposta à pergunta da manhã ("qual a programação de hoje?") vira visitas na agenda
   if (!pareceConsulta(texto) && await aguardandoAgenda(ctx.usuario.id, hojeBR())) {
     const parar = manterDigitando(chatId);
@@ -55,6 +62,9 @@ async function responderComando(ctx: Contexto, texto: string, chatId: bigint, re
     try {
       const r = await responderCobranca(ctx, texto, hojeBR(), null);
       if (r) return r;
+      // Mensagem solta sobre tarefas avisadas nos últimos dias (ex.: "a cotação da Karsten está feita")
+      const t = await responderTarefas(ctx, texto, hojeBR(), null);
+      if (t) return t;
     } finally { parar(); }
   }
   // Pergunta livre (sem barra) vai para o Claude quando a IA está ligada

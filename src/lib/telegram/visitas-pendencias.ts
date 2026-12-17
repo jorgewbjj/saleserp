@@ -13,8 +13,10 @@ import { nomeCliente } from "../nome-curto";
 import { avisoLigado, enviarRegistrado } from "./avisos";
 import { contextoPorUsuario } from "./consultas";
 import { dataBR, esc, listar } from "./formato";
+import { DICA_RESPONDER, refTarefas } from "./tarefas-resposta";
 
 export interface TarefaVisita {
+  id?: string;
   titulo: string;
   produto: string | null;
   status: "A_FAZER" | "EM_ANDAMENTO";
@@ -39,13 +41,20 @@ export const linhaTarefaVisita = (hoje: Date, euNome: string | null) => (t: Tare
   return `${marca} ${t.outroCliente ? `[${esc(t.outroCliente)}] ` : ""}${esc(t.titulo)}${t.produto ? ` (${esc(t.produto)})` : ""}${status}${resp}`;
 };
 
+const MAX_VISITA = 15;
+
+/** Ids das tarefas na ordem em que aparecem na mensagem (para a resposta atualizar o Planejamento). */
+export const idsPendenciasVisita = (tarefas: TarefaVisita[]) =>
+  ordenarTarefas(tarefas).slice(0, MAX_VISITA).map((t) => t.id).filter((x): x is string => Boolean(x));
+
 export function textoPendenciasVisita(
   cliente: string, assunto: string | null, tarefas: TarefaVisita[], hoje: Date, euNome: string | null,
 ) {
   return [
     `<b>🚗 Visita hoje: ${esc(cliente)}</b>${assunto ? ` · ${esc(assunto)}` : ""}`,
     `Pendências do Planejamento (${tarefas.length}):`,
-    listar(ordenarTarefas(tarefas), linhaTarefaVisita(hoje, euNome), 15),
+    listar(ordenarTarefas(tarefas), linhaTarefaVisita(hoje, euNome), MAX_VISITA),
+    DICA_RESPONDER,
   ].join("\n");
 }
 
@@ -74,7 +83,7 @@ export async function enviarPendenciasVisitas(hoje: Date) {
     const todos = new Map([...visitas.map((v) => v.cliente!), ...membros].map((c) => [c.id, c]));
     const tarefas = await tx.estrategia.findMany({
       where: { clienteId: { in: [...todos.keys()] }, status: { in: ["A_FAZER", "EM_ANDAMENTO"] } },
-      select: { clienteId: true, titulo: true, produto: true, status: true, prazo: true, responsaveis: true },
+      select: { id: true, clienteId: true, titulo: true, produto: true, status: true, prazo: true, responsaveis: true },
     });
     if (!tarefas.length) return null;
     const nomes = new Map((await tx.vendedor.findMany({
@@ -101,12 +110,12 @@ export async function enviarPendenciasVisitas(hoje: Date) {
       const ctx = await contextoPorUsuario(u.id);
       if (!ctx || !avisoLigado(ctx, "visitas")) continue;
       const lista: TarefaVisita[] = daqui.map((t) => ({
-        titulo: t.titulo, produto: t.produto, status: t.status as TarefaVisita["status"], prazo: t.prazo,
+        id: t.id, titulo: t.titulo, produto: t.produto, status: t.status as TarefaVisita["status"], prazo: t.prazo,
         responsaveis: t.responsaveis.map((id) => nomes.get(id)).filter((x): x is string => Boolean(x)),
         outroCliente: t.clienteId !== c.id ? nomeCliente(todos.get(t.clienteId)!) : null,
       }));
       const texto = textoPendenciasVisita(nomeCliente(c), v.assunto, lista, hoje, u.vendedor?.nome ?? null);
-      if (!(await enviarRegistrado({ usuarioId: u.id, chatId: u.telegramChatId! }, "visitas", texto, { chave: chaveEnvio }))) n++;
+      if (!(await enviarRegistrado({ usuarioId: u.id, chatId: u.telegramChatId! }, "visitas", texto, { chave: chaveEnvio, referencia: refTarefas(idsPendenciasVisita(lista)) }))) n++;
     } catch (e) {
       console.warn("[telegram] pendências da visita falharam:", (e as Error).message);
     }
