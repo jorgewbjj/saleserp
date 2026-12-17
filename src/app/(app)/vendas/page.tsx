@@ -101,7 +101,10 @@ export default async function Vendas({ searchParams }: { searchParams: Promise<{
       </div>
 
       <div className="card">
-        <h2 className="mb-3 font-bold">Mês a mês</h2>
+        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="font-bold">Mês a mês</h2>
+          <Link className="text-sm text-blue-700 hover:underline" href={`/vendas/anos?a=${sel.ano}&b=${sel.ano - 1}${linha ? `&linha=${linha}` : ""}`}>Comparar {sel.ano} × {sel.ano - 1} →</Link>
+        </div>
         <div className="space-y-1.5">
           {d.meses.map((m) => (
             <div key={`${m.ano}-${m.mes}`} className={`${gradeMes} text-sm`}>
