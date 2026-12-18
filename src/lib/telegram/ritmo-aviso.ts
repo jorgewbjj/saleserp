@@ -14,7 +14,7 @@ import { acompanhamentoRitmo, type LinhaRitmo } from "../acompanhamento";
 import { lerRespostaRitmo, textoRitmo, type RespostaRitmo, type Ritmo } from "../ritmo-compra";
 import { deIdx } from "../produtos";
 import { rotuloMes } from "../vendas";
-import { avisoLigado, enviarRegistrado, lerRitmoVendedores } from "./avisos";
+import { COM_CANAL, avisoLigado, enviarRegistrado, lerRitmoVendedores } from "./avisos";
 import { contextoPorUsuario, type Contexto } from "./consultas";
 import { brl, esc } from "./formato";
 import { extrairJson } from "./ia";
@@ -80,7 +80,7 @@ export async function enviarRitmo(hoje: Date) {
   if (!ehDiaDoAvisoRitmo(hoje, extras)) return 0;
   const mes = chave(hoje).slice(0, 7);
   let n = 0;
-  const usuarios = await prisma.usuario.findMany({ where: { ativo: true, telegramChatId: { not: null } }, select: { id: true, telegramChatId: true } });
+  const usuarios = await prisma.usuario.findMany({ where: { ativo: true, ...COM_CANAL }, select: { id: true, telegramChatId: true } });
   for (const u of usuarios) {
     const k = `${TIPO}:${mes}:${u.id}`;
     if (await prisma.telegramEnvio.findUnique({ where: { chave: k }, select: { id: true } })) continue;
@@ -90,7 +90,7 @@ export async function enviarRitmo(hoje: Date) {
       const { itens, ref: mesRef } = await faltasNovas(ctx, hoje);
       if (!itens.length) continue;
       const ref: ItemEnviado[] = itens.map((l) => ({ c: l.clienteId, p: l.produtoId, cli: l.cliente, prod: l.produto, r: l.ritmo }));
-      const erro = await enviarRegistrado({ usuarioId: u.id, chatId: u.telegramChatId! }, TIPO, textoAviso(ctx, itens, mesRef), { chave: k, referencia: PREFIXO + JSON.stringify(ref) });
+      const erro = await enviarRegistrado({ usuarioId: u.id, chatId: u.telegramChatId }, TIPO, textoAviso(ctx, itens, mesRef), { chave: k, referencia: PREFIXO + JSON.stringify(ref) });
       if (erro) continue;
       n++;
       await prisma.avisoRitmo.createMany({ data: itens.map((l) => ({ usuarioId: u.id, chave: chaveFalta(l) })), skipDuplicates: true });

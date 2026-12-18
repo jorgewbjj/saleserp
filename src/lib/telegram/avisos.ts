@@ -11,6 +11,7 @@ import type { Permissao } from "../rbac";
 import { ESCOPO_SISTEMA, comEscopo, prisma } from "../db";
 import { chave } from "../dias-uteis";
 import { enviarTextoComId } from "./api";
+import { enviarPushDoAviso } from "../push";
 import { brl, dataBR, esc, listar } from "./formato";
 import { nomeCliente } from "../nome-curto";
 import { DICA_RESPONDER, refTarefas } from "./tarefas-resposta";
@@ -89,11 +90,12 @@ export async function jaFalouHoje(usuarioId: string, hoje: Date) {
 
 /** Envia e registra. Com `chave`, o mesmo aviso nunca sai duas vezes (ex.: reinício do servidor). */
 export async function enviarRegistrado(
-  destino: { usuarioId: string | null; chatId: bigint },
+  destino: { usuarioId: string | null; chatId: bigint | null },
   tipo: string, html: string, opcoes: { chave?: string; enviadoPorId?: string; referencia?: string } = {},
 ) {
   if (opcoes.chave && await prisma.telegramEnvio.findUnique({ where: { chave: opcoes.chave }, select: { id: true } })) return "repetido";
-  const { erro, mensagemId } = await enviarTextoComId(destino.chatId, html);
+  // Sem Telegram ligado (só notificações do app): registra como enviado e segue só para o push
+  const { erro, mensagemId } = destino.chatId === null ? { erro: null, mensagemId: null } : await enviarTextoComId(destino.chatId, html);
   await prisma.telegramEnvio.create({
     data: {
       usuarioId: destino.usuarioId, tipo, texto: html.slice(0, 4000), ok: !erro, erro,
@@ -102,11 +104,17 @@ export async function enviarRegistrado(
       mensagemId: mensagemId === null ? null : BigInt(mensagemId), referencia: opcoes.referencia ?? null,
     },
   }).catch(() => undefined);
+  // Mesmo aviso, resumido, nas notificações do app (aparelhos que ativaram). Não atrapalha o Telegram se falhar.
+  // Aviso com chave que falhou no Telegram é tentado de novo a cada volta: aí a notificação espera dar certo, para não repetir.
+  if (destino.usuarioId && !(erro && opcoes.chave)) await enviarPushDoAviso(destino.usuarioId, tipo, html).catch((e) => console.warn("[push]", (e as Error).message));
   return erro;
 }
 
+/** Quem recebe avisos: Telegram ligado ou notificações do app ativadas em algum aparelho. */
+export const COM_CANAL = { OR: [{ telegramChatId: { not: null } }, { pushAssinaturas: { some: {} } }] };
+
 const vinculados = () => prisma.usuario.findMany({
-  where: { ativo: true, telegramChatId: { not: null } },
+  where: { ativo: true, ...COM_CANAL },
   select: { id: true, telegramChatId: true },
 });
 
@@ -165,7 +173,7 @@ export async function enviarManha(hoje: Date) {
       const m = await textoManha(ctx, hoje, !(await jaFalouHoje(u.id, hoje)));
       // Nada a avisar: registra mesmo assim para não recalcular a cada minuto
       if (!m) { await prisma.telegramEnvio.create({ data: { usuarioId: u.id, tipo: "manha", texto: SEM_AVISO, ok: true, chave: k } }); continue; }
-      if (!(await enviarRegistrado({ usuarioId: u.id, chatId: u.telegramChatId! }, "manha", m.texto, { chave: k, referencia: refTarefas(m.tarefas) }))) n++;
+      if (!(await enviarRegistrado({ usuarioId: u.id, chatId: u.telegramChatId }, "manha", m.texto, { chave: k, referencia: refTarefas(m.tarefas) }))) n++;
     } catch (e) {
       console.warn("[telegram] aviso da manhã falhou:", (e as Error).message);
     }
@@ -184,7 +192,7 @@ export async function enviarResumo(hoje: Date) {
       const ctx = await contextoPorUsuario(u.id);
       if (!ctx || !avisoLigado(ctx, "resumo")) continue;
       const texto = await textoFaturado(ctx, hoje, "🌙 Resumo do dia");
-      if (!(await enviarRegistrado({ usuarioId: u.id, chatId: u.telegramChatId! }, "resumo", texto, { chave: k }))) n++;
+      if (!(await enviarRegistrado({ usuarioId: u.id, chatId: u.telegramChatId }, "resumo", texto, { chave: k }))) n++;
     } catch (e) {
       console.warn("[telegram] resumo falhou:", (e as Error).message);
     }
@@ -222,7 +230,7 @@ export async function avisarProgramadosNovos(hoje: Date) {
         `<b>📦 ${meus.length === 1 ? "Programado novo" : `${meus.length} programados novos`}</b>${meus.length > 1 ? ` · ${brl(total)}` : ""}`,
         listar(meus, (p) => `${p.dataPrevista < hoje ? "⚠️ " : ""}${dataBR(p.dataPrevista)} ${esc(nomeCliente(p.cliente))} — <b>${brl(Number(p.valor))}</b>${ctx.escopo.tudo && p.vendedor ? ` · ${esc(p.vendedor.nome)}` : ""}`, 25),
       ].join("\n");
-      if (!(await enviarRegistrado({ usuarioId: u.id, chatId: u.telegramChatId! }, "programado", texto))) n++;
+      if (!(await enviarRegistrado({ usuarioId: u.id, chatId: u.telegramChatId }, "programado", texto))) n++;
     } catch (e) {
       console.warn("[telegram] aviso de programado falhou:", (e as Error).message);
     }
