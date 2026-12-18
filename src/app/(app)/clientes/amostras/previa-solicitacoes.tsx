@@ -20,7 +20,7 @@ export async function PreviaSolicitacoes({ id, arquivo, rel }: { id: string; arq
     select: { id: true, razaoSocial: true, nomeCurto: true, codigo: true }, orderBy: { razaoSocial: "asc" }, take: 3000,
   }));
   const opcoes = todos.map((c) => ({ id: c.id, nome: nomeCliente(c), codigo: c.codigo, completo: c.razaoSocial }));
-  const conferir = clientes.filter((c) => !c.cliente || c.como === "provavel");
+  const conferir = clientes.filter((c) => !c.cliente || c.como === "provavel" || c.como === "parecido");
   const n = (a: LinhaSolicitacao["acao"]) => linhas.filter((l) => l.acao === a).length;
   const somaQtd = rel.itens.reduce((s, i) => s + i.quantidade, 0);
   const bate = rel.resumo.linhas === rel.itens.length && rel.resumo.quantidade !== null && Math.abs(rel.resumo.quantidade - somaQtd) < 0.01;
@@ -59,7 +59,7 @@ export async function PreviaSolicitacoes({ id, arquivo, rel }: { id: string; arq
         <span className="rounded-full bg-emerald-50 px-2.5 py-1 font-semibold text-emerald-800">{n("nova")} novas</span>
         <span className="rounded-full bg-blue-50 px-2.5 py-1 font-semibold text-blue-800">{n("atualiza")} atualizam</span>
         <span className="rounded-full bg-slate-100 px-2.5 py-1 text-slate-600">{n("igual")} já iguais</span>
-        {n("sem_cliente") > 0 && <span className="rounded-full bg-amber-50 px-2.5 py-1 font-semibold text-amber-800">{n("sem_cliente")} sem cliente</span>}
+        {conferir.some((c) => !c.cliente) && <span className="rounded-full bg-amber-50 px-2.5 py-1 font-semibold text-amber-800">{conferir.filter((c) => !c.cliente).length} clientes novos</span>}
       </div>
 
       <form action={confirmarAmostras} className="space-y-3">
@@ -67,12 +67,12 @@ export async function PreviaSolicitacoes({ id, arquivo, rel }: { id: string; arq
         {conferir.length > 0 && (
           <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-3">
             <h3 className="text-sm font-bold text-amber-900">Confira os clientes</h3>
-            <p className="text-xs text-amber-800">O relatório usa nomes curtos. Escolha o cliente de cada nome abaixo; o ERP guarda a escolha e da próxima vez acha sozinho. Nome sem cliente escolhido não é gravado.</p>
+            <p className="text-xs text-amber-800">O relatório usa nomes curtos. Estes foram achados pelo nome mais parecido (ou serão cadastrados como cliente novo). Se algum estiver errado, troque; o ERP guarda e da próxima vez acha direto.</p>
             <div className="mt-2 grid gap-2 sm:grid-cols-2">
               {conferir.map((c) => (
                 <div key={c.nome} className="text-xs font-medium text-slate-700">
-                  {c.nome} <span className="font-normal text-slate-500">({rel.itens.filter((i) => i.cliente === c.nome).length} linhas){c.cliente ? " · achado pelo nome parecido" : c.opcoes.length ? ` · pode ser: ${c.opcoes.map((o) => o.nome).join(", ")}` : " · não achei"}</span>
-                  <BuscaEmpresa className="mt-1" name={`cli:${c.nome}`} valor={c.cliente?.id ?? ""} opcoes={opcoes} vazio="Não gravar este cliente" />
+                  {c.nome} <span className="font-normal text-slate-500">({rel.itens.filter((i) => i.cliente === c.nome).length} linhas){c.cliente ? ` → ${c.cliente.nome}` : " → cliente novo (nenhum nome parecido)"}</span>
+                  <BuscaEmpresa className="mt-1" name={`cli:${c.nome}`} valor={c.cliente?.id ?? ""} opcoes={opcoes} placeholder={c.cliente ? "Digite para trocar o cliente" : "Cliente novo · digite para escolher um existente"} />
                 </div>
               ))}
             </div>
