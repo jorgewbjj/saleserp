@@ -28,8 +28,7 @@ export const refTarefas = (ids: string[]) => (ids.length ? PREFIXO_TAREFAS + ids
 export const idsDaRef = (ref: string | null | undefined) =>
   ref?.startsWith(PREFIXO_TAREFAS) ? ref.slice(PREFIXO_TAREFAS.length).split(",").filter(Boolean) : [];
 
-export const DICA_RESPONDER =
-  "↩️ <i>Toque em Responder nesta mensagem (pode ser áudio) para atualizar: feito, em andamento, adiar para 20/12, cancelar…</i>";
+export const DICA_RESPONDER = "↩️ <i>Responda: feito, em andamento ou nova data</i>";
 
 const SELECAO = {
   id: true, ano: true, titulo: true, produto: true, status: true, prazo: true, descricao: true,
@@ -70,7 +69,7 @@ const STATUS_IA: Record<string, StatusEstrategia> = {
   a_fazer: "A_FAZER", em_andamento: "EM_ANDAMENTO", concluida: "CONCLUIDA", pausada: "PAUSADA", cancelada: "CANCELADA",
 };
 export const ROTULO_STATUS: Record<StatusEstrategia, string> = {
-  A_FAZER: "📋 a fazer", EM_ANDAMENTO: "🔄 em andamento", CONCLUIDA: "✅ concluída", PAUSADA: "⏸️ pausada", CANCELADA: "❌ cancelada",
+  A_FAZER: "a fazer", EM_ANDAMENTO: "em andamento", CONCLUIDA: "concluída", PAUSADA: "pausada", CANCELADA: "cancelada",
 };
 
 /** Sem IA: palavras-chave (só usado quando dá para saber de qual tarefa se trata). */
@@ -110,7 +109,7 @@ export async function responderTarefas(ctx: Contexto, texto: string, hoje: Date,
   let lista: Tarefa[];
   if (idsRespondidos) {
     lista = (await carregar(idsRespondidos)).filter((t) => t.status === "A_FAZER" || t.status === "EM_ANDAMENTO");
-    if (!lista.length) return "As tarefas dessa mensagem já não estão abertas no Planejamento (foram concluídas, pausadas ou excluídas).";
+    if (!lista.length) return "Essas tarefas já foram fechadas.";
   } else {
     lista = await avisadasRecentes(ctx.usuario.id, hoje);
     if (!lista.length) return null;
@@ -138,7 +137,7 @@ export async function responderTarefas(ctx: Contexto, texto: string, hoje: Date,
     // Sem IA (ou IA sem resposta útil): só quando dá para saber de qual tarefa se trata
     const m = lerRespostaTarefa(texto, hoje);
     if (lista.length !== 1 || (!m.status && !m.prazo)) {
-      return "Não entendi qual tarefa atualizar. Diga o cliente ou a tarefa e o que aconteceu, ex.: <i>Karsten feito</i>, <i>cotação da Malwee em andamento</i>, <i>adiar a visita da Rovitex para 20/12</i>.";
+      return "Qual tarefa? Ex.: <i>Karsten feito</i>.";
     }
     mudancas = [{ t: lista[0], m }];
   }
@@ -148,7 +147,7 @@ export async function responderTarefas(ctx: Contexto, texto: string, hoje: Date,
   for (const { t, m } of mudancas) {
     const nome = `<b>${esc(nomeCliente(t.cliente))}</b> · ${esc(t.titulo)}`;
     const pode = (vid && (t.responsaveis.includes(vid) || t.vendedorId === vid)) || ctx.permissoes.has("cliente.editar");
-    if (!pode) { linhas.push(`🔒 ${nome}: sem permissão para alterar.`); continue; }
+    if (!pode) { linhas.push(`🔒 ${nome}: sem permissão.`); continue; }
     const obs = m.observacao ? `${dataBR(hoje)} (Telegram, ${ctx.usuario.nome}): ${m.observacao}` : null;
     await comEscopo(ESCOPO_SISTEMA, async (tx) => {
       await tx.estrategia.update({
@@ -167,7 +166,7 @@ export async function responderTarefas(ctx: Contexto, texto: string, hoje: Date,
     });
     avisar({ canal: `planejamento:${t.ano}`, id: t.id, tipo: "editou", por: ctx.usuario.id, porNome: ctx.usuario.nome });
     const partes = [m.status ? ROTULO_STATUS[m.status] : null, m.prazo ? `prazo ${dataBR(m.prazo)}` : null].filter(Boolean);
-    linhas.push(`• ${nome}: ${partes.join(", ") || "observação anotada"}${m.observacao ? `\n  <i>${esc(m.observacao)}</i>` : ""}`);
+    linhas.push(`✅ ${nome}: ${partes.join(", ") || "anotado"}`);
   }
-  return [`📝 <b>Planejamento atualizado:</b>`, ...linhas].join("\n");
+  return linhas.join("\n");
 }

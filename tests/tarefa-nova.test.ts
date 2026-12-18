@@ -61,7 +61,7 @@ describe("criar tarefa pelo Telegram", () => {
   it("cria direto quando tem tudo", async () => {
     banco.ia = [{ cliente: "Malwee", tarefa: "Apresentar o Hanierperse", produto: "Hanierperse", prazo: "2027-01-20", responsaveis: ["Sandro"] }];
     const r = await tratarTarefaNova(ctx(), "criar tarefa na Malwee: apresentar o Hanierperse até 20/01, responsável Sandro", hoje);
-    expect(r).toContain("Tarefa criada no Planejamento 2027");
+    expect(r).toContain("Tarefa criada");
     expect(banco.criadas[0]).toMatchObject({ ano: 2027, clienteId: "c1", vendedorId: "v1", titulo: "Apresentar o Hanierperse", produto: "Hanierperse", responsaveis: ["v1"], prioridade: "MEDIA" });
     expect(rascunhoDe("u1")).toBeNull();
   });
@@ -69,20 +69,20 @@ describe("criar tarefa pelo Telegram", () => {
   it("pergunta o que falta e completa com a resposta", async () => {
     banco.ia = [{ cliente: "Malwee", tarefa: "Levar amostra" }];
     const r1 = await tratarTarefaNova(ctx(), "nova tarefa na Malwee, levar amostra", hoje);
-    expect(r1).toContain("Qual o <b>prazo</b>?");
+    expect(r1).toContain("Qual o prazo?");
     expect(r1).toContain("MALWEE MALHAS LTDA");
     expect(banco.criadas).toHaveLength(0);
     banco.ia = [{ sem_prazo: true }];
     const r2 = await tratarTarefaNova(ctx(), "sem prazo", hoje);
-    expect(r2).toContain("Prazo: sem prazo");
-    expect(r2).toContain("Responsável: Sandro"); // carteira do cliente
+    expect(r2).toContain("sem prazo");
+    expect(r2).toContain("· Sandro"); // carteira do cliente
     expect(banco.criadas[0]).toMatchObject({ ano: 2026, prazo: null, responsaveis: ["v1"] });
   });
 
   it("cliente parecido com mais de um: pergunta qual e aceita o número", async () => {
     banco.ia = [{ cliente: "Karsten", tarefa: "Visitar", prazo: "2026-12-20" }];
     const r1 = await tratarTarefaNova(ctx(), "tarefa nova na Karsten: visitar dia 20", hoje);
-    expect(r1).toContain("Achei mais de um cliente");
+    expect(r1).toContain("Qual cliente?");
     expect(r1).toContain("2. KARSTEN NORDESTE SA");
     banco.ia = [{ cliente_opcao: 2 }];
     expect(await tratarTarefaNova(ctx(), "a segunda", hoje)).toContain("Tarefa criada");
@@ -92,10 +92,10 @@ describe("criar tarefa pelo Telegram", () => {
   it("cliente não achado e responsável fora da Equipe viram pergunta", async () => {
     banco.ia = [{ cliente: "Zzz Têxtil", tarefa: "Cotar", prazo: "2026-12-30", responsaveis: ["Fulano"] }];
     const r = await tratarTarefaNova(ctx(), "cria tarefa na Zzz Têxtil, cotar até 30/12, responsável Fulano", hoje);
-    expect(r).toContain("Não achei o cliente");
-    expect(r).toContain("Não achei na Equipe: <b>Fulano</b>");
+    expect(r).toContain("Não achei \"Zzz Têxtil\"");
+    expect(r).toContain("Não achei Fulano na Equipe");
     banco.ia = [{ cliente: "Malwee", responsaveis: ["eu"] }];
-    expect(await tratarTarefaNova(ctx(), "é a Malwee, e o responsável sou eu", hoje)).toContain("Responsável: Beto");
+    expect(await tratarTarefaNova(ctx(), "é a Malwee, e o responsável sou eu", hoje)).toContain("· Beto");
   });
 
   it("cancelar desiste; sem permissão não cria", async () => {

@@ -34,10 +34,11 @@ export function ordenarTarefas<T extends { prazo: Date | null }>(lista: T[]) {
 
 export const linhaTarefaVisita = (hoje: Date, euNome: string | null) => (t: TarefaVisita) => {
   const h = chave(hoje), k = t.prazo ? chave(t.prazo) : null;
-  const marca = !k ? "•" : k < h ? `⚠️ venceu ${dataBR(t.prazo!)}` : k === h ? "⏰ hoje" : `📌 ${dataBR(t.prazo!)}`;
-  const status = t.status === "EM_ANDAMENTO" ? " <i>(em andamento)</i>" : "";
+  const marca = !k ? "•" : k < h ? `⚠️ ${dataBR(t.prazo!)}` : k === h ? "⏰ hoje" : `• ${dataBR(t.prazo!)}`;
+  const status = t.status === "EM_ANDAMENTO" ? " · em andamento" : "";
+  // Responsável só quando não é quem recebe
   const outros = t.responsaveis.filter((n) => n !== euNome);
-  const resp = outros.length ? ` · resp.: ${esc(t.responsaveis.join(", "))}` : "";
+  const resp = outros.length ? ` · ${esc(outros.join(", "))}` : "";
   return `${marca} ${t.outroCliente ? `[${esc(t.outroCliente)}] ` : ""}${esc(t.titulo)}${t.produto ? ` (${esc(t.produto)})` : ""}${status}${resp}`;
 };
 
@@ -50,9 +51,9 @@ export const idsPendenciasVisita = (tarefas: TarefaVisita[]) =>
 export function textoPendenciasVisita(
   cliente: string, assunto: string | null, tarefas: TarefaVisita[], hoje: Date, euNome: string | null,
 ) {
+  void assunto; // a pessoa já sabe o assunto da visita: mensagem curta (Jorge, 2026-12-17)
   return [
-    `<b>🚗 Visita hoje: ${esc(cliente)}</b>${assunto ? ` · ${esc(assunto)}` : ""}`,
-    `Pendências do Planejamento (${tarefas.length}):`,
+    `🚗 <b>Visita: ${esc(cliente)}</b>`,
     listar(ordenarTarefas(tarefas), linhaTarefaVisita(hoje, euNome), MAX_VISITA),
     DICA_RESPONDER,
   ].join("\n");
@@ -154,10 +155,10 @@ export async function textosExemploTarefas(hoje: Date) {
       id: t.id, titulo: t.titulo, produto: t.produto, status: t.status as TarefaVisita["status"], prazo: t.prazo,
       responsaveis: t.responsaveis.map((id) => nomes.get(id)).filter((x): x is string => Boolean(x)), outroCliente: null,
     }));
-    const aviso = `🧪 <i>Exemplo do que ${vendedor ? `o ${esc(vendedor)} recebe` : "o vendedor recebe"}. Responder a este exemplo não altera nada.</i>`;
+    const aviso = `🧪 <i>Exemplo${vendedor ? ` (${esc(vendedor)})` : ""}. Responder não altera nada.</i>`;
     const visita = `${aviso}\n\n${textoPendenciasVisita(nomeCliente(cliente), "assunto da visita", lista, hoje, vendedor)}`;
     const manha = daCarteira.length
-      ? `${aviso}\n\n☀️ <b>Bom dia, ${esc((vendedor ?? "").split(/\s+/)[0])}!</b>\n\n<b>📋 Planejamento: vencidas e para hoje</b>\n${listar(daCarteira, linhaTarefa(hoje), 20)}\n${DICA_RESPONDER}`
+      ? `${aviso}\n\n☀️ <b>Bom dia, ${esc((vendedor ?? "").split(/\s+/)[0])}!</b>\n\n<b>📋 Tarefas para hoje</b>\n${listar(daCarteira, linhaTarefa(hoje), 20)}\n${DICA_RESPONDER}`
       : null;
     return { manha, visita };
   });

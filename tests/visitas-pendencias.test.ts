@@ -17,11 +17,10 @@ describe("pendências do Planejamento na visita", () => {
       t({ titulo: "Visita técnica", prazo: hoje, status: "EM_ANDAMENTO", responsaveis: ["Sandro", "Beto"] }),
       t({ titulo: "Cotação", outroCliente: "Filial" }),
     ], hoje, "Sandro");
-    expect(txt).toContain("🚗 Visita hoje: Cliente &lt;X&gt;</b> · apresentar linha");
-    expect(txt).toContain("Pendências do Planejamento (3)");
-    expect(txt).toContain("⚠️ venceu 10/12 Oferecer reativo (HANIERCRON)");
-    expect(txt).not.toContain("Oferecer reativo (HANIERCRON) · resp.");
-    expect(txt).toContain("⏰ hoje Visita técnica <i>(em andamento)</i> · resp.: Sandro, Beto");
+    expect(txt).toContain("🚗 <b>Visita: Cliente &lt;X&gt;</b>");
+    expect(txt).not.toContain("apresentar linha");
+    expect(txt).toContain("⚠️ 10/12 Oferecer reativo (HANIERCRON)\n");
+    expect(txt).toContain("⏰ hoje Visita técnica · em andamento · Beto");
     expect(txt).toContain("• [Filial] Cotação");
     expect(txt.indexOf("Oferecer")).toBeLessThan(txt.indexOf("Cotação"));
   });
