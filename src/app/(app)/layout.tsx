@@ -6,6 +6,7 @@ import { BarraInferior, MenuLateral, type ItemMenu } from "./navegacao";
 import { DicaGlobal } from "@/components/dica";
 import { SugestaoProduto } from "@/components/sugestao-produto";
 import { AvisoAtualizacao } from "@/components/aviso-atualizacao";
+import { AppInstalado } from "@/components/app-instalado";
 
 const MENU: (ItemMenu & { permissao: Permissao | null })[] = [
   { href: "/", rotulo: "Programação", icone: "agenda", permissao: "agenda.ver" },
@@ -19,6 +20,8 @@ const MENU: (ItemMenu & { permissao: Permissao | null })[] = [
   { href: "/usuarios", rotulo: "Usuários", icone: "usuarios", permissao: "usuario.gerenciar" },
   // Todo usuário liga o próprio Telegram
   { href: "/telegram", rotulo: "Telegram", icone: "telegram", permissao: null },
+  // Instalar no celular e ativar notificações (todos)
+  { href: "/app", rotulo: "App no celular", icone: "celular", permissao: null },
 ];
 
 /** Logo horizontal oficial (símbolo S + "Sales ERP"). */
@@ -56,7 +59,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         </div>
       </header>
 
-      <main className="pb-seguro mx-auto max-w-7xl px-3 pt-4 sm:px-6 sm:pt-6 lg:px-8 lg:pt-8 lg:pb-10">{children}</main>
+      <main className="pb-seguro mx-auto max-w-7xl px-3 pt-4 sm:px-6 sm:pt-6 lg:px-8 lg:pt-8 lg:pb-10"><AppInstalado />{children}</main>
       <DicaGlobal />
       <SugestaoProduto />
       <AvisoAtualizacao />

@@ -11,9 +11,13 @@ function versao() {
 }
 
 const nextConfig: NextConfig = {
-  serverExternalPackages: ["pdfjs-dist"],
+  serverExternalPackages: ["pdfjs-dist", "web-push"],
   experimental: { serverActions: { bodySizeLimit: "60mb" } },
   env: { NEXT_PUBLIC_VERSAO: versao() },
+  // Service worker das notificações: sempre a versão nova, valendo para o site todo
+  async headers() {
+    return [{ source: "/sw.js", headers: [{ key: "Cache-Control", value: "no-cache" }, { key: "Service-Worker-Allowed", value: "/" }] }];
+  },
 };
 
 export default nextConfig;

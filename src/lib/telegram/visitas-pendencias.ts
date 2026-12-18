@@ -10,7 +10,7 @@ import { ESCOPO_SISTEMA, comEscopo, prisma } from "../db";
 import { chave } from "../dias-uteis";
 import { chaveCliente } from "../grupos-cliente";
 import { nomeCliente } from "../nome-curto";
-import { avisoLigado, enviarRegistrado } from "./avisos";
+import { COM_CANAL, avisoLigado, enviarRegistrado } from "./avisos";
 import { contextoPorUsuario, linhaTarefa } from "./consultas";
 import { dataBR, esc, listar } from "./formato";
 import { DICA_RESPONDER, refTarefas } from "./tarefas-resposta";
@@ -61,7 +61,7 @@ export function textoPendenciasVisita(
 /** Manda, a cada pessoa com Telegram, as pendências dos clientes da agenda de hoje. Devolve quantas mensagens saíram. */
 export async function enviarPendenciasVisitas(hoje: Date) {
   const usuarios = await prisma.usuario.findMany({
-    where: { ativo: true, telegramChatId: { not: null }, vendedorId: { not: null } },
+    where: { ativo: true, ...COM_CANAL, vendedorId: { not: null } },
     select: { id: true, telegramChatId: true, vendedorId: true, vendedor: { select: { nome: true } } },
   });
   if (!usuarios.length) return 0;
@@ -115,7 +115,7 @@ export async function enviarPendenciasVisitas(hoje: Date) {
         outroCliente: t.clienteId !== c.id ? nomeCliente(todos.get(t.clienteId)!) : null,
       }));
       const texto = textoPendenciasVisita(nomeCliente(c), v.assunto, lista, hoje, u.vendedor?.nome ?? null);
-      if (!(await enviarRegistrado({ usuarioId: u.id, chatId: u.telegramChatId! }, "visitas", texto, { chave: chaveEnvio, referencia: refTarefas(idsPendenciasVisita(lista)) }))) n++;
+      if (!(await enviarRegistrado({ usuarioId: u.id, chatId: u.telegramChatId }, "visitas", texto, { chave: chaveEnvio, referencia: refTarefas(idsPendenciasVisita(lista)) }))) n++;
     } catch (e) {
       console.warn("[telegram] pendências da visita falharam:", (e as Error).message);
     }
