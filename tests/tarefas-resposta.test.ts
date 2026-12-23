@@ -84,8 +84,8 @@ describe("atualizar tarefas pela resposta", () => {
       { tarefa: 2, situacao: "", prazo: "2026-12-22", observacao: "cliente pediu nova cotação" },
     ] };
     const r = await responderTarefas(ctx(), "a primeira feita, a outra fica pro dia 22", hoje, ["a", "b"]);
-    expect(r).toContain("Planejamento atualizado");
-    expect(r).toContain("✅ concluída");
+    expect(r).toContain("✅ <b>Cli a</b> · Tarefa a: concluída");
+    expect(r).toContain("concluída");
     expect(r).toContain("prazo 22/12");
     expect(banco.updates[0]).toMatchObject({ where: { id: "a" }, data: { status: "CONCLUIDA", atualizadoPor: "Sandro" } });
     const b = banco.updates[1].data;
@@ -123,12 +123,12 @@ describe("atualizar tarefas pela resposta", () => {
     expect(await responderTarefas(ctx(), "feito", hoje, ["a"])).toContain("concluída");
     banco.tarefas = [tarefa("a"), tarefa("b")];
     banco.updates = [];
-    expect(await responderTarefas(ctx(), "feito", hoje, ["a", "b"])).toContain("Não entendi qual tarefa");
+    expect(await responderTarefas(ctx(), "feito", hoje, ["a", "b"])).toContain("Qual tarefa?");
     expect(banco.updates).toHaveLength(0);
   });
 
   it("tarefas já fechadas avisam em vez de mudar", async () => {
     banco.tarefas = [tarefa("a", { status: "CONCLUIDA" })];
-    expect(await responderTarefas(ctx(), "feito", hoje, ["a"])).toContain("já não estão abertas");
+    expect(await responderTarefas(ctx(), "feito", hoje, ["a"])).toContain("já foram fechadas");
   });
 });

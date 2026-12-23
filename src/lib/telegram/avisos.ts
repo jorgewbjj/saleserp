@@ -147,7 +147,7 @@ export async function textoManha(ctx: Contexto, hoje: Date, saudar = true) {
   if (avisoLigado(ctx, "tarefas")) {
     const lista = await tarefasPendentes(ctx, hoje);
     if (lista.length) {
-      blocos.push(`<b>📋 Planejamento: vencidas e para hoje</b>\n${listar(lista, linhaTarefa(hoje), 20)}\n${DICA_RESPONDER}`);
+      blocos.push(`<b>📋 Tarefas para hoje</b>\n${listar(lista, linhaTarefa(hoje), 20)}\n${DICA_RESPONDER}`);
       tarefas = lista.slice(0, 20).map((t) => t.id);
     }
   }

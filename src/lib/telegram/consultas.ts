@@ -240,8 +240,8 @@ export async function tarefasPendentes(ctx: Contexto, ate: Date) {
 
 export const linhaTarefa = (hoje: Date) => (t: Awaited<ReturnType<typeof tarefasPendentes>>[number]) => {
   const k = chave(t.prazo!), h = chave(hoje);
-  const marca = k < h ? "⚠️ venceu" : k === h ? "⏰ hoje" : "📌";
-  return `${marca} ${dataBR(t.prazo!)} · <b>${esc(nomeCliente(t.cliente))}</b>: ${esc(t.titulo)}${t.produto ? ` (${esc(t.produto)})` : ""}`;
+  const marca = k < h ? `⚠️ ${dataBR(t.prazo!)}` : k === h ? "⏰ hoje" : `• ${dataBR(t.prazo!)}`;
+  return `${marca} <b>${esc(nomeCliente(t.cliente))}</b>: ${esc(t.titulo)}${t.produto ? ` (${esc(t.produto)})` : ""}`;
 };
 
 export async function textoTarefas(ctx: Contexto, hoje: Date) {

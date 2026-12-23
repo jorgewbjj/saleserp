@@ -99,23 +99,23 @@ export function juntar(r: Rascunho, j: Record<string, unknown>, hoje: Date) {
 export function faltando(r: Rascunho): string[] {
   const f: string[] = [];
   if (!r.cliente) {
-    if (r.opcoes.length) f.push(`Achei mais de um cliente parecido. Qual deles?\n${r.opcoes.map((o, i) => `  ${i + 1}. ${esc(o.nome)}`).join("\n")}`);
-    else if (r.clienteDito) f.push(`Não achei o cliente "<b>${esc(r.clienteDito)}</b>" na sua carteira. Qual é o nome dele no sistema?`);
-    else f.push("Em qual <b>cliente</b>?");
+    if (r.opcoes.length) f.push(`Qual cliente?\n${r.opcoes.map((o, i) => `${i + 1}. ${esc(o.nome)}`).join("\n")}`);
+    else if (r.clienteDito) f.push(`Não achei "${esc(r.clienteDito)}". Qual cliente?`);
+    else f.push("Qual cliente?");
   }
-  if (!r.titulo) f.push("O que é a <b>tarefa</b>? (ex.: apresentar o Hanierperse, levar amostra)");
-  if (r.responsaveisNaoAchados.length) f.push(`Não achei na Equipe: <b>${esc(r.responsaveisNaoAchados.join(", "))}</b>. Quem é o responsável?`);
-  if (!r.prazo && !r.semPrazo) f.push("Qual o <b>prazo</b>? (ex.: 20/01, fim do mês, ou <i>sem prazo</i>)");
+  if (!r.titulo) f.push("Qual a tarefa?");
+  if (r.responsaveisNaoAchados.length) f.push(`Não achei ${esc(r.responsaveisNaoAchados.join(", "))} na Equipe. Quem é o responsável?`);
+  if (!r.prazo && !r.semPrazo) f.push("Qual o prazo? (ou <i>sem prazo</i>)");
   return f;
 }
 
 function resumo(r: Rascunho) {
   return [
-    r.cliente ? `Cliente: <b>${esc(r.cliente.nome)}</b>` : null,
-    r.titulo ? `Tarefa: ${esc(r.titulo)}${r.produto ? ` (${esc(r.produto)})` : ""}` : null,
-    r.prazo ? `Prazo: ${dataBR(r.prazo)}` : null,
-    r.responsaveis.length ? `Responsável: ${esc(r.responsaveis.map((x) => x.nome).join(", "))}` : null,
-  ].filter(Boolean).join("\n");
+    r.cliente ? `<b>${esc(r.cliente.nome)}</b>` : null,
+    r.titulo ? `${esc(r.titulo)}${r.produto ? ` (${esc(r.produto)})` : ""}` : null,
+    r.prazo ? dataBR(r.prazo) : null,
+    r.responsaveis.length ? esc(r.responsaveis.map((x) => x.nome).join(", ")) : null,
+  ].filter(Boolean).join(" · ");
 }
 
 async function acharResponsaveis(ctx: Contexto, nomes: string[]) {
@@ -139,14 +139,14 @@ async function acharResponsaveis(ctx: Contexto, nomes: string[]) {
  * (ex.: uma pergunta no meio): o rascunho é descartado e a mensagem segue o fluxo normal.
  */
 export async function tratarTarefaNova(ctx: Contexto, texto: string, hoje: Date): Promise<string | null> {
-  if (!ctx.permissoes.has("cliente.editar")) { esquecerRascunho(ctx.usuario.id); return "🔒 Seu usuário não pode criar tarefas no Planejamento."; }
+  if (!ctx.permissoes.has("cliente.editar")) { esquecerRascunho(ctx.usuario.id); return "🔒 Você não pode criar tarefas."; }
   const atual = rascunhoDe(ctx.usuario.id) ?? vazio();
   const j = (await extrairJson(INSTRUCAO_NOVA(atual, hoje), texto)) as Record<string, unknown> | null;
   if (!j) {
     esquecerRascunho(ctx.usuario.id);
-    return "Para criar tarefa pelo Telegram preciso da IA, que não respondeu agora. Tente de novo em instantes ou crie na tela do Planejamento.";
+    return "A IA não respondeu agora. Tente de novo em instantes.";
   }
-  if (j.cancelar === true) { esquecerRascunho(ctx.usuario.id); return "👍 Ok, não criei a tarefa."; }
+  if (j.cancelar === true) { esquecerRascunho(ctx.usuario.id); return "Ok, não criei a tarefa."; }
   const temAlgo = Object.entries(j).some(([k, v]) => k !== "cancelar" && (v === true || (typeof v === "number" && v > 0) || (typeof v === "string" && v.trim() !== "") || (Array.isArray(v) && v.length > 0)));
   if (!temAlgo && !pedeTarefaNova(texto)) { esquecerRascunho(ctx.usuario.id); return null; }
 
@@ -171,7 +171,7 @@ export async function tratarTarefaNova(ctx: Contexto, texto: string, hoje: Date)
   if (falta.length) {
     rascunhos.set(ctx.usuario.id, rascunho);
     const feito = resumo(rascunho);
-    return [`📋 <b>Nova tarefa no Planejamento</b>`, ...(feito ? [feito] : []), "", ...falta, "", "<i>Responda aqui (pode ser áudio) ou diga cancelar.</i>"].join("\n");
+    return [`📋 <b>Nova tarefa</b>${feito ? ` · ${feito}` : ""}`, ...falta].join("\n");
   }
 
   // Tudo certo: cria
@@ -196,15 +196,11 @@ export async function tratarTarefaNova(ctx: Contexto, texto: string, hoje: Date)
     const nomes = (await tx.vendedor.findMany({ where: { id: { in: responsaveis } }, select: { nome: true } })).map((v) => v.nome);
     return { ...e, nomes };
   });
-  if (!criada) return "Esse cliente não está mais disponível para você no sistema. Não criei a tarefa.";
+  if (!criada) return "Cliente não encontrado. Não criei a tarefa.";
   avisar({ canal: `planejamento:${criada.ano}`, id: criada.id, tipo: "criou", por: ctx.usuario.id, porNome: ctx.usuario.nome });
-  return [
-    `✅ <b>Tarefa criada no Planejamento ${criada.ano}</b>`,
-    `Cliente: <b>${esc(c.nome)}</b>`,
-    `Tarefa: ${esc(rascunho.titulo!)}${rascunho.produto ? ` (${esc(rascunho.produto)})` : ""}`,
-    `Prazo: ${rascunho.prazo ? dataBR(rascunho.prazo) : "sem prazo"}`,
-    `Responsável: ${esc(criada.nomes.join(", ") || "ninguém")}`,
-    rascunho.prioridade && rascunho.prioridade !== "MEDIA" ? `Prioridade: ${rascunho.prioridade.toLowerCase()}` : null,
-    rascunho.descricao ? `<i>${esc(rascunho.descricao)}</i>` : null,
-  ].filter(Boolean).join("\n");
+  const partes = [
+    `<b>${esc(c.nome)}</b>`, `${esc(rascunho.titulo!)}${rascunho.produto ? ` (${esc(rascunho.produto)})` : ""}`,
+    rascunho.prazo ? dataBR(rascunho.prazo) : "sem prazo", esc(criada.nomes.join(", ") || "sem responsável"),
+  ];
+  return `✅ Tarefa criada: ${partes.join(" · ")}`;
 }
