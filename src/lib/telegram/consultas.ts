@@ -264,12 +264,6 @@ export async function amostrasACobrar(escopo: Escopo, ate: Date) {
 export const linhaAmostra = (hoje: Date) => (a: Awaited<ReturnType<typeof amostrasACobrar>>[number]) =>
   `${chave(a.cobrarEm!) <= chave(hoje) ? "⚠️" : "🧪"} ${dataBR(a.cobrarEm!)} · <b>${esc(nomeCliente(a.cliente))}</b>: ${esc(a.produto)}${a.contato ? ` · falar com ${esc(a.contato)}` : ""} <i>(enviada ${dataBR(a.dataEnvio)})</i>`;
 
-export async function textoAmostras(ctx: Contexto, hoje: Date) {
-  const lista = await amostrasACobrar(ctx.escopo, somarDias(hoje, 3));
-  if (!lista.length) return "🧪 Nenhuma amostra para cobrar retorno agora.";
-  return [`<b>🧪 Amostras para cobrar retorno</b>`, "", listar(lista, linhaAmostra(hoje), 30)].join("\n");
-}
-
 // ---------- Cliente ----------
 
 export async function textoCliente(ctx: Contexto, hoje: Date, busca: string) {

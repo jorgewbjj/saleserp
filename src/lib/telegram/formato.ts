@@ -37,7 +37,7 @@ export const COMANDOS: { cmd: Comando; descricao: string }[] = [
   { cmd: "agenda", descricao: "Sua agenda da semana (/agenda todos: a de hoje de todos)" },
   { cmd: "aniversariantes", descricao: "Aniversariantes de hoje e dos próximos 7 dias" },
   { cmd: "tarefas", descricao: "Estratégias do Planejamento vencendo" },
-  { cmd: "amostras", descricao: "Amostras para cobrar retorno" },
+  { cmd: "amostras", descricao: "Amostras pendentes, para ver e atualizar" },
   { cmd: "cliente", descricao: "Resumo de um cliente: /cliente nome" },
   { cmd: "avisos", descricao: "Quais avisos automáticos você recebe" },
   { cmd: "ajuda", descricao: "Lista de comandos" },
