@@ -187,7 +187,7 @@ function rotuloFerramenta(nome: string, x: { texto: string; erro: boolean }) {
  * Pede à IA um JSON (sem ferramentas). Usado para entender a programação do dia falada ou escrita.
  * Devolve null se a IA não estiver ligada ou falhar.
  */
-export async function extrairJson(instrucao: string, texto: string): Promise<unknown | null> {
+export async function extrairJson(instrucao: string, texto: string, maxTokens = 800): Promise<unknown | null> {
   const p = provedor();
   if (!p) return null;
   try {
@@ -198,14 +198,14 @@ export async function extrairJson(instrucao: string, texto: string): Promise<unk
         model: m,
         messages: [{ role: "system", content: instrucao }, { role: "user", content: texto }],
         response_format: { type: "json_object" },
-        max_completion_tokens: 800,
+        max_completion_tokens: maxTokens,
         temperature: 0,
         ...(m.startsWith("openai/gpt-oss") ? { reasoning_effort: "low", include_reasoning: false } : {}),
       });
       saida = r.choices[0]?.message.content ?? "";
     } else {
       const r = await apiAnthropic().messages.create({
-        model: modeloAtual(), max_tokens: 800, system: `${instrucao}\nResponda só com o JSON, sem texto em volta.`,
+        model: modeloAtual(), max_tokens: maxTokens, system: `${instrucao}\nResponda só com o JSON, sem texto em volta.`,
         messages: [{ role: "user", content: texto }],
       });
       saida = r.content.filter((b): b is Anthropic.TextBlock => b.type === "text").map((b) => b.text).join("");

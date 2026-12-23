@@ -107,6 +107,8 @@ O bot roda dentro do próprio app (long polling: não precisa abrir porta nem me
   para o vendedor dono da amostra (até 8 por pessoa por dia). A resposta (texto ou áudio, de preferência com "Responder" na mensagem)
   atualiza situação, observação (em resultado) e nova data de cobrança (em teste sem data = +7 dias), com confirmação.
   Amostras de quem não tem Telegram ligado vão num aviso diário para quem tem `telegram.avisar`.
+- **Amostras pendentes a pedido**: `/amostras`, "quais amostras tenho pendentes?", "amostras do Sandro" ou "da Karsten" trazem a lista numerada (20 por vez, `mais` continua).
+  A pessoa responde por texto ou áudio ("1 aprovada, 2 em teste até 10/01, 3 reprovada cor fraca") ou direto ("amostra da Karsten aprovada"): atualiza situação, comentário e data de cobrança.
 - **Técnicos** (pessoa da Equipe com tipo Técnico) nunca recebem valores pelo Telegram: faturado, metas, programado, preços e margem
   são cortados no servidor (comandos, avisos e IA), seja qual for o papel do usuário.
 - Código em `src/lib/telegram/`. Para testes, `TELEGRAM_API_URL`, `GROQ_BASE_URL` e `ANTHROPIC_BASE_URL` apontam para servidores falsos.

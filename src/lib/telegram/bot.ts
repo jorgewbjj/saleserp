@@ -7,19 +7,20 @@
 import { comEscopo, prisma } from "../db";
 import { chave, ehDiaUtil } from "../dias-uteis";
 import { hojeBR } from "../datas";
-import { chamar, digitando, enviarTexto, token, type Atualizacao } from "./api";
+import { chamar, digitando, enviarTexto, enviarTextoComId, token, type Atualizacao } from "./api";
 import { esquecerConversa, iaLigada, perguntarIA } from "./ia";
 import { estadoBot } from "./estado";
 import { COMANDOS, agoraSP, ehCodigo, esc, interpretar, minutosDe, naJanela } from "./formato";
 import { vincularPorCodigo, desvincular } from "./vinculo";
 import { aguardandoAgenda, pareceConsulta, perguntarAgenda, registrarAgendaDoDia } from "./agenda-dia";
-import { amostraDaMensagem, cobrarAmostras, responderCobranca } from "./amostras-cobranca";
+import { amostraDaMensagem, cobrarAmostras, falaDeResultado, responderAmostras } from "./amostras-cobranca";
+import { listaDaMensagem, listarPendentes, pedeAmostras, pedeMais, proximaPagina, type RespostaComRef } from "./amostras-lista";
 import { enviarRitmo, responderRitmo, ritmoDaMensagem } from "./ritmo-aviso";
 import { responderTarefas, tarefasDaMensagem } from "./tarefas-resposta";
 import { esquecerRascunho, pedeTarefaNova, rascunhoDe, tratarTarefaNova } from "./tarefa-nova";
 import { ErroVoz, transcrever, vozLigada, type Audio } from "./voz";
 import {
-  SEM_PERMISSAO, contextoPorChat, podeComando, textoAgenda, textoAmostras, textoAniversariantes, textoCliente,
+  SEM_PERMISSAO, contextoPorChat, podeComando, textoAgenda, textoAniversariantes, textoCliente,
   textoAjuda, textoFaturado, textoProgramado, textoTarefas, type Contexto,
 } from "./consultas";
 import { enviarPendenciasVisitas } from "./visitas-pendencias";
@@ -32,13 +33,22 @@ const NAO_VINCULADO =
 
 // ---------- Respostas ----------
 
-async function responderComando(ctx: Contexto, texto: string, chatId: bigint, respondeA?: number): Promise<string> {
+async function responderComando(ctx: Contexto, texto: string, chatId: bigint, respondeA?: number): Promise<string | RespostaComRef> {
   registrarConversa(ctx.usuario.id);
   // "Responder" numa cobrança de amostra: atualiza aquela amostra
   const amostraRespondida = await amostraDaMensagem(ctx.usuario.id, respondeA);
   if (amostraRespondida) {
     const parar = manterDigitando(chatId);
-    try { return (await responderCobranca(ctx, texto, hojeBR(), amostraRespondida))!; } finally { parar(); }
+    try { return (await responderAmostras(ctx, texto, hojeBR(), { amostra: amostraRespondida }))!; } finally { parar(); }
+  }
+  // "Responder" na lista de amostras pendentes: "1 aprovada, 2 reprovada"
+  const listaRespondida = texto.startsWith("/") || pedeMais(texto) ? null : await listaDaMensagem(ctx.usuario.id, respondeA);
+  if (listaRespondida) {
+    const parar = manterDigitando(chatId);
+    try {
+      const r = await responderAmostras(ctx, texto, hojeBR(), { lista: listaRespondida });
+      if (r) return r;
+    } finally { parar(); }
   }
   // "Responder" num aviso de ritmo de compra: confirma ou corrige o ritmo dos itens
   const ritmoRespondido = await ritmoDaMensagem(ctx.usuario.id, respondeA);
@@ -61,16 +71,30 @@ async function responderComando(ctx: Contexto, texto: string, chatId: bigint, re
       if (r) return r;
     } finally { parar(); }
   }
+  // "Quais amostras tenho pendentes?": lista numerada para atualizar; "mais" traz a próxima página
+  if (podeComando(ctx, "amostras")) {
+    const r = pedeAmostras(texto) ? await listarPendentes(ctx, texto, hojeBR()) : pedeMais(texto) ? await proximaPagina(ctx, hojeBR()) : null;
+    if (r) return r;
+  }
+  // Resultado de amostra ("a da Karsten aprovou") não pode virar visita na agenda: vem antes da pergunta da manhã
+  const resultado = !pareceConsulta(texto) && falaDeResultado(texto);
+  if (resultado) {
+    const parar = manterDigitando(chatId);
+    try {
+      const r = await responderAmostras(ctx, texto, hojeBR(), null);
+      if (r) return r;
+    } finally { parar(); }
+  }
   // Resposta à pergunta da manhã ("qual a programação de hoje?") vira visitas na agenda
   if (!pareceConsulta(texto) && await aguardandoAgenda(ctx.usuario.id, hojeBR())) {
     const parar = manterDigitando(chatId);
     try { return await registrarAgendaDoDia(ctx, texto, hojeBR()); } finally { parar(); }
   }
-  // Mensagem solta sobre amostras cobradas (ex.: "a Karsten aprovou")
+  // Mensagem solta sobre amostras da última lista ou cobradas (ex.: "na 2 o cliente pediu mais prazo")
   if (!pareceConsulta(texto)) {
     const parar = manterDigitando(chatId);
     try {
-      const r = await responderCobranca(ctx, texto, hojeBR(), null);
+      const r = resultado ? null : await responderAmostras(ctx, texto, hojeBR(), null);
       if (r) return r;
       // Mensagem solta sobre tarefas avisadas nos últimos dias (ex.: "a cotação da Karsten está feita")
       const t = await responderTarefas(ctx, texto, hojeBR(), null);
@@ -95,7 +119,7 @@ async function responderComando(ctx: Contexto, texto: string, chatId: bigint, re
     case "agenda": return textoAgenda(ctx, hoje, arg);
     case "aniversariantes": return textoAniversariantes(ctx, hoje);
     case "tarefas": return textoTarefas(ctx, hoje);
-    case "amostras": return textoAmostras(ctx, hoje);
+    case "amostras": return (await listarPendentes(ctx, arg, hoje, true))!;
     case "cliente": return textoCliente(ctx, hoje, arg);
     case "avisos": {
       const { manha, resumo } = await lerHorarios();
@@ -111,6 +135,16 @@ async function responderComando(ctx: Contexto, texto: string, chatId: bigint, re
   }
 }
 
+/** Manda a resposta; a que tem referência (lista de amostras) fica registrada para reconhecer a resposta a ela. */
+async function enviarResposta(ctx: Contexto, chatId: bigint, r: string | RespostaComRef, antes = "") {
+  if (typeof r === "string") { await enviarTexto(chatId, antes + r); return; }
+  const { erro, mensagemId } = await enviarTextoComId(chatId, antes + r.html);
+  await prisma.telegramEnvio.create({ data: {
+    usuarioId: ctx.usuario.id, tipo: r.tipo, texto: r.html.slice(0, 4000), ok: !erro, erro,
+    mensagemId: mensagemId === null ? null : BigInt(mensagemId), referencia: r.referencia,
+  } });
+}
+
 export async function tratarAtualizacao(a: Atualizacao) {
   const m = a.message;
   if (!m || m.from?.is_bot) return;
@@ -120,7 +154,7 @@ export async function tratarAtualizacao(a: Atualizacao) {
   const audio = m.voice ?? m.audio;
   if (!m.text && audio) { await tratarVoz(chatId, audio, m.reply_to_message?.message_id); return; }
   if (!m.text) return;
-  const texto = m.text.trim().slice(0, 500);
+  const texto = m.text.trim().slice(0, 1500);
 
   const ctx = await contextoPorChat(chatId);
   if (ctx === "inativo") { await enviarTexto(chatId, "Seu acesso ao Sales ERP está desativado."); return; }
@@ -144,7 +178,7 @@ export async function tratarAtualizacao(a: Atualizacao) {
 
   if (!ctx) { await enviarTexto(chatId, NAO_VINCULADO); return; }
   try {
-    await enviarTexto(chatId, await responderComando(ctx, texto, chatId, m.reply_to_message?.message_id));
+    await enviarResposta(ctx, chatId, await responderComando(ctx, texto, chatId, m.reply_to_message?.message_id));
   } catch (e) {
     console.warn("[telegram] erro na consulta:", (e as Error).message);
     await enviarTexto(chatId, "Deu um erro ao buscar essa informação. Tente de novo em instantes.");
@@ -197,7 +231,7 @@ async function tratarVoz(chatId: bigint, audio: Audio, respondeA?: number) {
   const parar = manterDigitando(chatId);
   let texto: string;
   try {
-    texto = (await transcrever(audio, await nomesDeClientes(ctx))).slice(0, 500);
+    texto = (await transcrever(audio, await nomesDeClientes(ctx))).slice(0, 1500);
   } catch (e) {
     parar();
     const msg = e instanceof ErroVoz ? e.message : "Não consegui ouvir o áudio agora.";
@@ -214,7 +248,7 @@ async function tratarVoz(chatId: bigint, audio: Audio, respondeA?: number) {
     const resposta = pedido && (pedido.cmd === "sair" || pedido.cmd === "start")
       ? "Por voz eu só respondo perguntas. Para sair, digite /sair."
       : await responderComando(ctx, seguro, chatId, respondeA);
-    await enviarTexto(chatId, `🎤 <i>Entendi:</i> "${esc(texto)}"\n\n${resposta}`);
+    await enviarResposta(ctx, chatId, resposta, `🎤 <i>Entendi:</i> "${esc(texto)}"\n\n`);
   } catch (e) {
     console.warn("[telegram] erro na consulta por voz:", (e as Error).message);
     await enviarTexto(chatId, "Deu um erro ao buscar essa informação. Tente de novo em instantes.");

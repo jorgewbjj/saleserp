@@ -540,7 +540,7 @@ const FERRAMENTAS: Ferramenta[] = [
     permissao: "cliente.ver",
     definicao: {
       name: "amostras_pendentes",
-      description: "Amostras enviadas que ainda aguardam retorno do teste (enviada ou em teste), com data para cobrar.",
+      description: "Amostras enviadas que ainda aguardam retorno do teste (enviada ou em teste), com data para cobrar. Para atualizar, a pessoa escreve no próprio chat, ex.: \"amostra da Karsten aprovada\"; /amostras mostra a lista numerada.",
       input_schema: obj({ ate_dias: { type: "integer", description: "Cobrança até N dias à frente (padrão 30)" } }),
     },
     async executar(ctx, a, hoje) {
