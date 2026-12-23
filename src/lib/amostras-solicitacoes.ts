@@ -9,21 +9,61 @@ export const PRAZO_COBRAR = 15;
 const ABERTAS: StatusAmostra[] = ["ENVIADA", "EM_TESTE"];
 const ORDEM: Record<StatusAmostra, number> = { ENVIADA: 0, EM_TESTE: 1, APROVADA: 2, REPROVADA: 2, SEM_RETORNO: 2 };
 
-type Cli = ClienteBusca & { apelidos: string[]; vendedorId: string | null };
+type Cli = ClienteBusca & { apelidos: string[]; vendedorId: string | null; grupo?: string | null };
 export type ClienteDoRelatorio =
-  | { nome: string; cliente: { id: string; nome: string }; como: "apelido" | "exato" | "provavel" }
+  | { nome: string; cliente: { id: string; nome: string }; como: "apelido" | "exato" | "provavel" | "parecido" }
   | { nome: string; cliente: null; opcoes: { id: string; nome: string }[] };
 
 const mostrar = (c: ClienteBusca) => c.nomeCurto || c.razaoSocial;
 
-/** Acha o cliente cadastrado pelo nome curto do relatório (apelido salvo antes, nome curto, razão social ou fantasia). */
-export function acharCliente(nome: string, clientes: Cli[]): ClienteDoRelatorio {
+// Palavras que não identificam a empresa
+const GENERICAS = new Set(["LTDA", "S", "A", "SA", "ME", "EPP", "EIRELI", "CIA", "IND", "INDUSTRIA", "INDUSTRIAL", "COM", "COMERCIO", "TEXTIL", "TEXTEIS",
+  "MALHAS", "MALHARIA", "CONFECCOES", "CONFECCAO", "DE", "DO", "DA", "DOS", "DAS", "E", "IMPORT", "EXP", "IMPORTACAO", "EXPORTACAO", "FILIAL", "MATRIZ", "LTD"]);
+const palavras = (s: string) => normalizarNome(s).split(" ").filter(Boolean);
+const significativas = (s: string) => { const p = palavras(s); const f = p.filter((w) => !GENERICAS.has(w)); return f.length ? f : p; };
+
+function distancia(a: string, b: string) {
+  if (Math.abs(a.length - b.length) > 1) return 2;
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++)
+    d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  return d[a.length][b.length];
+}
+/** Palavra do relatório bate com a do cadastro: igual, abreviada ("BENEF." = BENEFICIAMENTO) ou com 1 letra diferente. */
+function bate(r: string, c: string) {
+  if (r === c) return true;
+  if (r.length >= 3 && c.startsWith(r)) return true;
+  if (c.length >= 4 && r.startsWith(c)) return true;
+  return r.length >= 5 && c.length >= 5 && distancia(r, c) <= 1;
+}
+/** Quanto o nome do relatório se parece com um nome do cadastro (0 a 1). A primeira palavra do relatório precisa aparecer no cadastro. */
+export function semelhanca(relatorio: string, cadastro: string): number {
+  const r = significativas(relatorio), c = palavras(cadastro);
+  if (!r.length || !c.length) return 0;
+  // Junto sem espaços (ex.: "SUPPERTNT" x "SUPPER TNT")
+  if (r.join("") === c.join("") || r.join("") === significativas(cadastro).join("")) return 1;
+  const ok = r.map((w) => c.some((x) => bate(w, x)));
+  if (!ok[0]) return 0;
+  return ok.filter(Boolean).length / r.length;
+}
+
+/**
+ * Acha o cliente cadastrado pelo nome curto do relatório: apelido salvo antes, nome igual (curto, razão, fantasia),
+ * e por último o nome mais parecido (desempate: quem mais compra). Sem nenhum parecido = cliente novo.
+ */
+export function acharCliente(nome: string, clientes: Cli[], vendas: Map<string, number> = new Map()): ClienteDoRelatorio {
   const alvo = normalizarNome(nome);
   const ap = clientes.find((c) => c.apelidos.some((a) => normalizarNome(a) === alvo));
   if (ap) return { nome, cliente: { id: ap.id, nome: mostrar(ap) }, como: "apelido" };
   const s = sugerirCliente(nome, clientes);
-  if (s.tipo === "exato" || s.tipo === "provavel") return { nome, cliente: { id: s.cliente.id, nome: mostrar(s.cliente) }, como: s.tipo };
-  return { nome, cliente: null, opcoes: s.tipo === "duvida" ? s.opcoes.map((o) => ({ id: o.id, nome: mostrar(o) })) : [] };
+  if (s.tipo === "exato") return { nome, cliente: { id: s.cliente.id, nome: mostrar(s.cliente) }, como: "exato" };
+  const notas = clientes
+    .map((c) => ({ c, nota: Math.max(...[c.razaoSocial, c.nomeFantasia, c.nomeCurto, c.grupo].filter((x): x is string => !!x).map((n) => semelhanca(nome, n))) }))
+    .filter((x) => x.nota >= 0.5)
+    .sort((a, b) => b.nota - a.nota || (vendas.get(b.c.id) ?? 0) - (vendas.get(a.c.id) ?? 0));
+  if (notas.length) return { nome, cliente: { id: notas[0].c.id, nome: mostrar(notas[0].c) }, como: notas[0].nota === 1 && s.tipo === "provavel" ? "provavel" : "parecido" };
+  return { nome, cliente: null, opcoes: [] };
 }
 
 export type AcaoLinha = "nova" | "atualiza" | "igual" | "sem_cliente";
@@ -73,9 +113,12 @@ function planejar(it: SolicitacaoAmostra, a: Existente | undefined, status: Stat
 }
 
 async function carregar(tx: Prisma.TransactionClient, r: RelatorioSolicitacoes) {
-  const clientes = await tx.cliente.findMany({ select: { id: true, razaoSocial: true, nomeFantasia: true, nomeCurto: true, apelidos: true, vendedorId: true } });
+  const clientes = await tx.cliente.findMany({ select: { id: true, razaoSocial: true, nomeFantasia: true, nomeCurto: true, apelidos: true, vendedorId: true, grupo: true } });
+  // Quanto cada cliente comprou: desempata nomes parecidos (fica o cliente ativo)
+  const somas = await tx.vendaMensal.groupBy({ by: ["clienteId"], _sum: { valor: true } });
+  const vendas = new Map(somas.map((v) => [v.clienteId, Number(v._sum.valor ?? 0)]));
   const nomes = [...new Set(r.itens.map((i) => i.cliente))];
-  const mapa = new Map(nomes.map((n) => [n, acharCliente(n, clientes)]));
+  const mapa = new Map(nomes.map((n) => [n, acharCliente(n, clientes, vendas)]));
   const existentes: Existente[] = await tx.amostra.findMany({
     where: { OR: [{ numero: { in: [...new Set(r.itens.map((i) => i.numero))] } }, { numero: null }] },
     select: { id: true, clienteId: true, produto: true, dataEnvio: true, numero: true, status: true, resultado: true, quantidade: true, importacaoId: true, cobrarEm: true },
@@ -92,7 +135,8 @@ export async function compararSolicitacoes(r: RelatorioSolicitacoes, escolhas: R
       const m = mapa.get(item.cliente)!;
       const clienteId = escolhas[item.cliente] || m.cliente?.id || null;
       const { status, reconhecido } = situacaoDoResultado(item.resultado);
-      if (!clienteId) return { item, clienteId, status, reconhecido, acao: "sem_cliente", mudancas: [] };
+      // Sem cliente parecido: entra como nova e o cliente é cadastrado com o nome do relatório
+      if (!clienteId) return { item, clienteId, status, reconhecido, acao: "nova", mudancas: ["cliente novo"] };
       const a = acharExistente(item, clienteId, existentes, usadas);
       if (a) usadas.add(a.id);
       const p = planejar(item, a, status);
@@ -110,19 +154,29 @@ export async function gravarSolicitacoes(r: RelatorioSolicitacoes, escolhas: Rec
   return comEscopo(ESCOPO_SISTEMA, async (tx) => {
     const { clientes, mapa, existentes } = await carregar(tx, r);
     const porId = new Map(clientes.map((c) => [c.id, c]));
-    // Apelidos novos (só o que a pessoa escolheu e não foi achado sozinho)
-    for (const [nome, id] of Object.entries(escolhas)) {
-      const c = porId.get(id);
-      if (!c || mapa.get(nome)?.cliente?.id === id) continue;
-      if (!c.apelidos.some((a) => normalizarNome(a) === normalizarNome(nome))) {
+    // Cliente de cada nome: o escolhido na tela, o achado sozinho, ou um cliente novo com o nome do relatório.
+    // O nome do relatório vira apelido (quando não era igual), para a próxima importação achar direto.
+    const clienteDoNome = new Map<string, string>();
+    for (const nome of mapa.keys()) {
+      const m = mapa.get(nome)!;
+      let id = (escolhas[nome] && porId.has(escolhas[nome]) ? escolhas[nome] : null) ?? m.cliente?.id ?? null;
+      if (!id) {
+        const novo = await tx.cliente.create({ data: { razaoSocial: nome, nomeCurto: nome, apelidos: [nome] }, select: { id: true, razaoSocial: true, nomeFantasia: true, nomeCurto: true, apelidos: true, vendedorId: true, grupo: true } });
+        porId.set(novo.id, novo);
+        id = novo.id;
+      }
+      const c = porId.get(id)!;
+      const exato = !!m.cliente && m.cliente.id === id && "como" in m && (m.como === "exato" || m.como === "apelido");
+      if (!exato && !c.apelidos.some((a) => normalizarNome(a) === normalizarNome(nome))) {
         c.apelidos.push(nome);
         await tx.cliente.update({ where: { id }, data: { apelidos: c.apelidos } });
       }
+      clienteDoNome.set(nome, id);
     }
     const usadas = new Set<string>();
     let novas = 0, atualizadas = 0, semCliente = 0;
     for (const it of r.itens) {
-      const clienteId = escolhas[it.cliente] || mapa.get(it.cliente)?.cliente?.id || null;
+      const clienteId = clienteDoNome.get(it.cliente);
       const cli = clienteId ? porId.get(clienteId) : null;
       if (!cli) { semCliente++; continue; }
       const { status } = situacaoDoResultado(it.resultado);
